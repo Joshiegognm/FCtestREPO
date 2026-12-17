@@ -103,6 +103,7 @@ async function startGame() {
         let followPlayer = true;
         let matchFinished = false;
         let ballControlled = true;
+        let awayHasBall = false;
         let possessionTime = 0;
         let previousBallX = -2.8;
         let powerShotPressed = false;
@@ -134,6 +135,7 @@ async function startGame() {
             ball.setPosition(-2.8, 0.58, 0);
             ballVelocity.set(0, 0, 0);
             ballControlled = true;
+            awayHasBall = false;
             powerShotPressed = false;
             tackleCooldown = 0;
             dribbleTouchTimer = 0;
@@ -715,6 +717,26 @@ async function startGame() {
                     const playerBallGap = Math.hypot(ballPosition.x - playerPosition.x, ballPosition.z - playerPosition.z);
                     if (playerBallGap > 2.65) ballControlled = false;
                     possessionTime += dt;
+                } else if (awayHasBall) {
+                    const carrier = stadium.opponents[6];
+                    const carrierPosition = carrier.getPosition();
+                    const attackZ = clamp(-carrierPosition.z * 0.18, -1.1, 1.1);
+                    carrierPosition.x = Math.max(-51.5, carrierPosition.x - 2.05 * dt);
+                    carrierPosition.z = clamp(carrierPosition.z + attackZ * dt, -31, 31);
+                    carrier.setPosition(carrierPosition);
+                    ballPosition.set(carrierPosition.x - 0.92, 0.58, carrierPosition.z);
+                    ball.setPosition(ballPosition);
+                    ballVelocity.set(0, 0, 0);
+                    const userChallengeDistance = Math.hypot(
+                        playerPosition.x - ballPosition.x,
+                        playerPosition.z - ballPosition.z
+                    );
+                    if (userChallengeDistance < 1.22 && tackleCooldown <= 0) {
+                        awayHasBall = false;
+                        ballControlled = true;
+                        tackleCooldown = 1.1;
+                        dribbleTouchTimer = 0;
+                    }
                 } else {
                     ballVelocity.y -= 9.81 * dt;
                     ballPosition.x += ballVelocity.x * dt;
@@ -748,6 +770,7 @@ async function startGame() {
                 const keeperTargetZ = ballPosition.x > 32 ? clamp(ballPosition.z * 0.62, -2.7, 2.7) : 0;
                 keeper.setPosition(48, 0, keeperPosition.z + clamp(keeperTargetZ - keeperPosition.z, -3.2 * dt, 3.2 * dt));
 
+                if (!awayHasBall) {
                 const defender = stadium.opponents[6];
                 const defenderPosition = defender.getPosition();
                 const toPlayerX = playerPosition.x - defenderPosition.x;
@@ -765,9 +788,11 @@ async function startGame() {
                     const tackleZ = ballPosition.z - defenderPosition.z;
                     const tackleLength = Math.max(0.001, Math.hypot(tackleX, tackleZ));
                     ballControlled = false;
-                    ballVelocity.set((tackleX / tackleLength) * 5.2, 1.1, (tackleZ / tackleLength) * 5.2);
+                    awayHasBall = true;
+                    ballVelocity.set(0, 0, 0);
                     tackleCooldown = 1.65;
                     possessionTime = 0;
+                }
                 }
 
                 if (goalTimer <= 0 && ballPosition.x >= 52.8 && Math.abs(ballPosition.z) <= 3.65 && ballPosition.y <= 2.55) {
@@ -799,7 +824,9 @@ async function startGame() {
                     if (unit !== player) animatePlayerUnit(unit, elapsed * 2.1 + index * 0.37, 0.035);
                 });
                 if (followPlayer) updateCamera();
-                possessionLabel.textContent = ballControlled ? 'POSSESSION: HOME' : 'BALL LOOSE';
+                possessionLabel.textContent = ballControlled
+                    ? 'POSSESSION: HOME'
+                    : awayHasBall ? 'POSSESSION: AWAY' : 'BALL LOOSE';
                 document.querySelector('#match-clock').textContent = formatClock(matchSeconds);
             }
 
