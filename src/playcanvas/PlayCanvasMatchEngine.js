@@ -897,6 +897,22 @@ export class PlayCanvasMatchEngine {
   tryTackle(tackler, lunging = false) {
     if (!tackler || !this.owner || this.owner.team === tackler.team || tackler.actionCooldown > 0) return;
     const carrier = this.owner;
+    const carrierDx = carrier.x - tackler.x;
+    const carrierDz = carrier.z - tackler.z;
+    const carrierDistance = Math.hypot(carrierDx, carrierDz);
+    if (lunging && carrierDistance > 1.62) {
+      const targetDx = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
+        ? this.mouseTarget.x - tackler.x : carrierDx;
+      const targetDz = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
+        ? this.mouseTarget.z - tackler.z : carrierDz;
+      const targetLength = Math.hypot(targetDx, targetDz) || 1;
+      const defensiveBoost = 1 + (tackler.card.stats.def / 100) * 0.2;
+      tackler.vx += (targetDx / targetLength) * 7.4 * defensiveBoost;
+      tackler.vz += (targetDz / targetLength) * 7.4 * defensiveBoost;
+      tackler.tackleTimer = 0.34;
+      tackler.actionCooldown = 0.14;
+      return;
+    }
     const result = resolveTackleContest(
       {
         x: carrier.x, z: carrier.z, facing: carrier.facing,
@@ -907,7 +923,7 @@ export class PlayCanvasMatchEngine {
       {
         x: tackler.x, z: tackler.z, vx: tackler.vx, vz: tackler.vz,
         def: tackler.card.stats.def, phy: tackler.card.stats.phy,
-        isLunging: lunging,
+        isLunging: lunging || tackler.tackleTimer > 0,
         bruiserTier: getPlayStyleTier(tackler.card.playstyles || [], 'bruiser'),
       },
       this.ball.x, this.ball.z
@@ -1125,7 +1141,11 @@ export class PlayCanvasMatchEngine {
 
     if (this.owner !== user && this.owner?.team === 'away') {
       const gap = Math.hypot(this.owner.x - user.x, this.owner.z - user.z);
-      if (gap < 1.7 && user.actionCooldown <= 0 && this.heldKeys.has(kb.tackle)) this.tryTackle(user, true);
+      if (gap < 2.45 && user.actionCooldown <= 0 && user.tackleTimer > 0) {
+        this.tryTackle(user, false);
+      } else if (gap < 1.7 && user.actionCooldown <= 0 && this.heldKeys.has(kb.tackle)) {
+        this.tryTackle(user, true);
+      }
     }
 
     this.justPressed.clear();
