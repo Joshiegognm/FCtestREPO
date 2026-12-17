@@ -23,7 +23,7 @@ function material(name, diffuse, options = {}) {
 function box(parent, name, position, scale, mat, rotation = [0, 0, 0]) {
     const entity = new pc.Entity(name);
     entity.addComponent('render', { type: 'box', material: mat });
-    entity.setPosition(position[0], position[1], position[2]);
+    entity.setLocalPosition(position[0], position[1], position[2]);
     entity.setLocalScale(scale[0], scale[1], scale[2]);
     entity.setEulerAngles(rotation[0], rotation[1], rotation[2]);
     parent.addChild(entity);
@@ -33,7 +33,7 @@ function box(parent, name, position, scale, mat, rotation = [0, 0, 0]) {
 function sphere(parent, name, position, scale, mat) {
     const entity = new pc.Entity(name);
     entity.addComponent('render', { type: 'sphere', material: mat });
-    entity.setPosition(position[0], position[1], position[2]);
+    entity.setLocalPosition(position[0], position[1], position[2]);
     entity.setLocalScale(scale[0], scale[1], scale[2]);
     parent.addChild(entity);
     return entity;
@@ -42,7 +42,7 @@ function sphere(parent, name, position, scale, mat) {
 function capsule(parent, name, position, scale, mat) {
     const entity = new pc.Entity(name);
     entity.addComponent('render', { type: 'capsule', material: mat });
-    entity.setPosition(position[0], position[1], position[2]);
+    entity.setLocalPosition(position[0], position[1], position[2]);
     entity.setLocalScale(scale[0], scale[1], scale[2]);
     parent.addChild(entity);
     return entity;
@@ -210,13 +210,13 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     unit.setPosition(position[0], 0, position[1]);
     parent.addChild(unit);
 
-    capsule(unit, \`\${name} body\`, [0, 1.25, 0], [0.84, 1.38, 0.72], shirt);
-    sphere(unit, \`\${name} head\`, [0, 2.32, 0], [0.4, 0.44, 0.4], mats.skin);
-    box(unit, \`\${name} shorts\`, [0, 0.55, 0], [0.76, 0.42, 0.7], shorts);
-    capsule(unit, \`\${name} left arm\`, [-0.49, 1.22, 0], [0.27, 0.78, 0.3], shirt);
-    capsule(unit, \`\${name} right arm\`, [0.49, 1.22, 0], [0.27, 0.78, 0.3], shirt);
-    box(unit, \`\${name} left boot\`, [-0.22, 0.13, 0.08], [0.28, 0.22, 0.48], mats.boots);
-    box(unit, \`\${name} right boot\`, [0.22, 0.13, 0.08], [0.28, 0.22, 0.48], mats.boots);
+    capsule(unit, `${name} body`, [0, 1.25, 0], [0.84, 1.38, 0.72], shirt);
+    sphere(unit, `${name} head`, [0, 2.32, 0], [0.4, 0.44, 0.4], mats.skin);
+    box(unit, `${name} shorts`, [0, 0.55, 0], [0.76, 0.42, 0.7], shorts);
+    capsule(unit, `${name} left arm`, [-0.49, 1.22, 0], [0.27, 0.78, 0.3], shirt);
+    capsule(unit, `${name} right arm`, [0.49, 1.22, 0], [0.27, 0.78, 0.3], shirt);
+    box(unit, `${name} left boot`, [-0.22, 0.13, 0.08], [0.28, 0.22, 0.48], mats.boots);
+    box(unit, `${name} right boot`, [0.22, 0.13, 0.08], [0.28, 0.22, 0.48], mats.boots);
     return unit;
 }
 
@@ -232,7 +232,7 @@ function createPlayers(root, mats) {
 
     const home = homeFormation.map((position, index) => createPlayerUnit(
         root,
-        \`Home player \${index + 1}\`,
+        `Home player ${index + 1}`,
         position,
         index === 0 ? mats.homeKeeper : mats.homeKit,
         index === 0 ? mats.homeKeeperShorts : mats.homeShorts,
@@ -241,7 +241,7 @@ function createPlayers(root, mats) {
 
     const away = awayFormation.map((position, index) => createPlayerUnit(
         root,
-        \`Away player \${index + 1}\`,
+        `Away player ${index + 1}`,
         position,
         index === 0 ? mats.awayKeeper : mats.awayKit,
         index === 0 ? mats.awayKeeperShorts : mats.awayShorts,
