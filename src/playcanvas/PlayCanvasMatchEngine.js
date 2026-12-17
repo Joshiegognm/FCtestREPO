@@ -102,6 +102,9 @@ export class PlayCanvasMatchEngine {
     this.graphicsDevice = null;
     this.particles = [];
     this.particleMaterials = new Map();
+    this.ballBaseScale = 0.58;
+    this.ballImpactTimer = 0;
+    this.ballImpactStrength = 0;
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'pc-match-canvas';
     this.canvas.setAttribute('aria-label', 'PlayCanvas 3D football match');
@@ -199,6 +202,8 @@ export class PlayCanvasMatchEngine {
     this.cameraEntity = camera;
 
     this.stadium = buildStadium(this.app);
+    const initialBallScale = this.stadium.ball.getLocalScale();
+    this.ballBaseScale = initialBallScale.x;
     this.home = [...this.stadium.homePlayers, this.stadium.player];
     this.away = [...this.stadium.opponents];
     this.createPlayerStates();
@@ -231,7 +236,8 @@ export class PlayCanvasMatchEngine {
           decisionTimer: Math.random() * 0.25,
           aiDecisionTimer: Math.random() * 0.18,
           touchCooldown: 0,
-          actionCooldown: 0, kickTimer: 0, diveTimer: 0,
+          actionCooldown: 0, kickTimer: 0, kickDuration: 0, kickStyle: 'pass',
+          kickFoot: 1, diveTimer: 0,
           tackleTimer: 0, skillTimer: 0, skillKind: null, stumbleTimer: 0,
           diveSide: 1, diveDuration: 0.62,
         };
@@ -412,6 +418,9 @@ export class PlayCanvasMatchEngine {
     player.touchCooldown = 0;
     player.actionCooldown = 0;
     player.kickTimer = 0;
+    player.kickDuration = 0;
+    player.kickStyle = 'pass';
+    player.kickFoot = Math.sin(player.stride) >= 0 ? 1 : -1;
     player.diveTimer = 0;
     player.tackleTimer = 0;
     player.skillTimer = 0;
@@ -761,8 +770,17 @@ export class PlayCanvasMatchEngine {
               : 'run';
     const actionPhase = player.diveTimer > 0
       ? clamp(1 - player.diveTimer / Math.max(0.01, player.diveDuration), 0, 1)
-      : player.stride;
-    animatePlayerUnit(player.entity, actionPhase, clamp(moving / Math.max(0.1, maxSpeed), 0, 1), action, player.diveSide);
+      : player.kickTimer > 0
+        ? clamp(1 - player.kickTimer / Math.max(0.01, player.kickDuration), 0, 1)
+        : player.stride;
+    animatePlayerUnit(
+      player.entity,
+      actionPhase,
+      clamp(moving / Math.max(0.1, maxSpeed), 0, 1),
+      action,
+      player.diveSide,
+      { progress: actionPhase, foot: player.kickFoot, style: player.kickStyle }
+    );
 
     const relentlessRecovery =
       relentlessTier === 'gold_plus' ? 2.5 :
@@ -859,6 +877,33 @@ export class PlayCanvasMatchEngine {
     }
   }
 
+  triggerKickAnimation(player, duration, style) {
+    if (!player) return;
+    player.kickTimer = duration;
+    player.kickDuration = duration;
+    player.kickStyle = style;
+    player.kickFoot = Math.sin(player.stride) >= 0 ? 1 : -1;
+    const impactStrength = style === 'shot' ? 0.9 : style === 'clear' ? 0.82 : style === 'lob' ? 0.68 : 0.48;
+    this.triggerBallImpact(impactStrength);
+  }
+
+  triggerBallImpact(strength = 0.5) {
+    this.ballImpactTimer = 0.18;
+    this.ballImpactStrength = Math.max(this.ballImpactStrength, clamp(strength, 0, 1));
+  }
+
+  updateBallImpact(dt) {
+    if (!this.stadium?.ball) return;
+    this.ballImpactTimer = Math.max(0, this.ballImpactTimer - dt);
+    const progress = 1 - this.ballImpactTimer / 0.18;
+    const pulse = this.ballImpactTimer > 0
+      ? Math.sin(Math.PI * clamp(progress, 0, 1)) * this.ballImpactStrength
+      : 0;
+    const scale = this.ballBaseScale * (1 + pulse * 0.075);
+    this.stadium.ball.setLocalScale(scale, scale, scale);
+    if (this.ballImpactTimer <= 0) this.ballImpactStrength = 0;
+  }
+
   executePass(passer, type = 'pass', power01 = 0.5) {
     if (!passer || (this.owner && this.owner !== passer)) return;
     if (!this.owner && !this.canUserPlayBall(passer)) return;
@@ -904,8 +949,9 @@ export class PlayCanvasMatchEngine {
     this.passBufferMode = null;
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
-    passer.kickTimer = type === 'lob' ? 0.36 : 0.30;
+    this.triggerKickAnimation(passer, type === 'lob' ? 0.36 : 0.30, type === 'lob' ? 'lob' : 'pass');
     if (tikiTier) this.triggerPlayStyleFlash('TIKI-TAKA', tikiTier, '#10b981');
+    soundEngine.playKick(type === 'lob' ? 0.68 : 0.5);
     this.syncBall();
   }
 
@@ -947,7 +993,8 @@ export class PlayCanvasMatchEngine {
     this.owner = null;
     this.passBufferTimer = 0;
     this.passBufferMode = null;
-    shooter.kickTimer = 0.34;
+    this.triggerKickAnimation(shooter, mode === 'power' ? 0.48 : 0.42, 'shot');
+    soundEngine.playKick(mode === 'power' ? 0.9 : 0.82);
     if (shooter.team === 'home') {
       this.stats.homeShots += 1;
       if (Math.abs(aimZ) < 0.82) this.stats.homeShotsOnTarget += 1;
@@ -1179,7 +1226,7 @@ export class PlayCanvasMatchEngine {
           this.ball.vz = (player.z >= 0 ? 1 : -1) * 8;
           this.ball.lastTouchTeam = player.team;
           this.ball.lastTouchPlayerName = player.card.shortName;
-          player.kickTimer = 0.48;
+          this.triggerKickAnimation(player, 0.48, 'clear');
           player.touchCooldown = 0.35;
           soundEngine.playKick(0.7);
           this.syncBall();
@@ -1210,7 +1257,7 @@ export class PlayCanvasMatchEngine {
           this.ball.spinY = shot.spinY;
           this.ball.lastTouchTeam = player.team;
           this.ball.lastTouchPlayerName = player.card.shortName;
-          player.kickTimer = 0.42;
+          this.triggerKickAnimation(player, 0.42, 'shot');
           player.touchCooldown = 0.35;
           if (player.team === 'home') {
             this.stats.homeShots += 1;
@@ -1243,7 +1290,7 @@ export class PlayCanvasMatchEngine {
             this.ball.vy = 0.45;
             this.ball.lastTouchTeam = player.team;
             this.ball.lastTouchPlayerName = player.card.shortName;
-            player.kickTimer = 0.30;
+            this.triggerKickAnimation(player, 0.30, 'pass');
             player.touchCooldown = 0.32;
             soundEngine.playKick(0.5);
             this.syncBall();
@@ -1679,6 +1726,7 @@ export class PlayCanvasMatchEngine {
     dt = clamp(dt, 0.001, 0.05);
     this.elapsed += dt;
     this.updateParticles(dt);
+    this.updateBallImpact(dt);
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
       if (this.bannerTimer === 0) { this.bannerText = null; this.bannerSubtext = null; }
