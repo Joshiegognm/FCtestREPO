@@ -9,7 +9,8 @@ import { UltimateTeamHub } from './components/UltimateTeamHub';
 import { RETRO_CLUBS } from './data/retroDatabase';
 import { soundEngine } from './engine/audioEngine';
 import { advanceTournamentRound, getMatchTrainingPoints } from './engine/gameLogic';
-import { HudSnapshot, StadiumMatchEngine } from './engine/stadiumScene';
+import type { HudSnapshot } from './engine/stadiumScene';
+import { PlayCanvasMatchEngine } from './playcanvas/PlayCanvasMatchEngine.js';
 import {
   AppScreen,
   CameraPreset,
@@ -68,7 +69,7 @@ const DEFAULT_MATCH_CONFIG: MatchConfig = {
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const engineRef = useRef<StadiumMatchEngine | null>(null);
+  const engineRef = useRef<PlayCanvasMatchEngine | null>(null);
 
   const [screen, setScreen] = useState<AppScreen>('title');
   const [returnScreenAfterControls, setReturnScreenAfterControls] = useState<AppScreen>('title');
