@@ -397,7 +397,7 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         return;
     }
 
-    unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2);
+    unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2 + (unit.__turnRate || 0) * 24);
     unit.rig.leftLeg.setLocalEulerAngles(swing, 0, 0);
     unit.rig.rightLeg.setLocalEulerAngles(counterSwing, 0, 0);
     unit.rig.leftShin.setLocalEulerAngles(kneeLeft, 0, 0);
