@@ -275,7 +275,7 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     return unit;
 }
 
-export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run') {
+export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', direction = 1) {
     if (!unit?.rig) return;
     const amount = Math.max(0, Math.min(1, intensity));
     const swing = Math.sin(phase) * amount * 33;
@@ -325,9 +325,9 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run') {
     }
     if (action === 'dive') {
         unit.rig.torso.setLocalPosition(0, 1.12, 0);
-        unit.rig.torso.setLocalEulerAngles(0, 0, 58);
-        unit.rig.leftArm.setLocalEulerAngles(-25, 0, -80);
-        unit.rig.rightArm.setLocalEulerAngles(-25, 0, 80);
+        unit.rig.torso.setLocalEulerAngles(0, 0, 58 * direction);
+        unit.rig.leftArm.setLocalEulerAngles(-25, 0, -80 * direction);
+        unit.rig.rightArm.setLocalEulerAngles(-25, 0, 80 * direction);
         unit.rig.leftLeg.setLocalEulerAngles(18, 0, 0);
         unit.rig.rightLeg.setLocalEulerAngles(-18, 0, 0);
         return;
@@ -354,6 +354,20 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run') {
         unit.rig.rightShin.setLocalEulerAngles(48, 0, 0);
         unit.rig.leftArm.setLocalEulerAngles(-42, 0, -34);
         unit.rig.rightArm.setLocalEulerAngles(-42, 0, 34);
+        return;
+    }
+
+    if (action === 'stumble') {
+        unit.rig.torso.setLocalPosition(0, 1.20, 0);
+        unit.rig.torso.setLocalEulerAngles(18, 0, Math.sin(phase) * 18);
+        unit.rig.leftLeg.setLocalEulerAngles(Math.sin(phase) * 22, 0, -8);
+        unit.rig.rightLeg.setLocalEulerAngles(-Math.sin(phase) * 22, 0, 8);
+        unit.rig.leftShin.setLocalEulerAngles(34, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(28, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(-35, 0, -40);
+        unit.rig.rightArm.setLocalEulerAngles(-35, 0, 40);
+        unit.rig.leftForearm.setLocalEulerAngles(-52, 0, 0);
+        unit.rig.rightForearm.setLocalEulerAngles(-52, 0, 0);
         return;
     }
 
