@@ -496,7 +496,7 @@ export class PlayCanvasMatchEngine {
   canUserPlayBall(user) {
     return Boolean(
       user &&
-      this.owner !== this.owner?.team === 'away' &&
+      (!this.owner || this.owner === user) &&
       Math.hypot(this.ball.x - user.x, this.ball.z - user.z) < 2.85 &&
       this.ball.y < 2.05
     );
@@ -510,7 +510,10 @@ export class PlayCanvasMatchEngine {
     if (!this.keyBindings.mouseClickPassShoot) return;
 
     if (event.button === 0) {
-      if (this.heldKeys.has(this.keyBindings.lobCross)) {
+      const user = this.currentUser();
+      if (this.owner && this.owner.team === 'away') {
+        this.justPressed.add('__MOUSE_LUNGE__');
+      } else if (this.heldKeys.has(this.keyBindings.lobCross)) {
         this.requestPass('lob');
       } else if (this.heldKeys.has(this.keyBindings.throughBall)) {
         this.requestPass('through');
@@ -786,8 +789,10 @@ export class PlayCanvasMatchEngine {
     }
   }
 
-  executePass(passer, type = 'pass') {
-    if (!passer || this.owner !== passer) return;
+  executePass(passer, type = 'pass', power01 = 0.5) {
+    if (!passer || (this.owner && this.owner !== passer)) return;
+    if (!this.owner && !this.canUserPlayBall(passer)) return;
+    this.owner = passer;
     const team = passer.team === 'home' ? this.home : this.away;
     const attackSign = this.teamAttackSign(passer.team);
     let aimX = attackSign;
@@ -809,23 +814,35 @@ export class PlayCanvasMatchEngine {
       dz = target.targetZ - passer.z;
       distance = Math.hypot(dx, dz) || 1;
     }
-    const baseSpeed = type === 'through' ? 20 : type === 'lob' ? 15 : 14.5;
+    const chargeScale = 0.82 + clamp(power01, 0.15, 1) * 0.32;
+    const passStat = 0.88 + (passer.card.stats.pas / 100) * 0.26;
+    const tikiTier = getPlayStyleTier(passer.card.playstyles || [], 'tikitaka');
+    const tikiSpeed = tikiTier === 'gold_plus' ? 1.38 : tikiTier === 'gold' ? 1.24 : tikiTier === 'silver' ? 1.12 : 1;
+    const baseSpeed = (type === 'through' ? 23 : type === 'lob' ? 15.5 : 19.5) * passStat * tikiSpeed * chargeScale;
     this.ball.x = passer.x + Math.cos(passer.facing) * 0.7;
     this.ball.y = BALL_RADIUS;
     this.ball.z = passer.z + Math.sin(passer.facing) * 0.7;
-    this.ball.vx = (dx / distance) * Math.min(type === 'through' ? 27 : 22, baseSpeed + distance * 0.16);
-    this.ball.vz = (dz / distance) * Math.min(type === 'through' ? 27 : 22, baseSpeed + distance * 0.16);
-    this.ball.vy = type === 'lob' ? 7.2 : type === 'through' ? 1.1 : 0.6;
+    const passSpeed = Math.min(type === 'through' ? 34 : 30, Math.max(14, baseSpeed + distance * 0.16));
+    this.ball.vx = (dx / distance) * passSpeed;
+    this.ball.vz = (dz / distance) * passSpeed;
+    this.ball.vy = type === 'lob' ? 5.5 + clamp(power01, 0.15, 1) * 3 : type === 'through' ? 1.45 : 0.38;
     this.ball.spinY = 0;
     this.ball.lastTouchTeam = passer.team;
     this.ball.lastTouchPlayerName = passer.card.name;
     this.owner = null;
-    passer.kickTimer = 0.28;
+    this.passBufferTimer = 0;
+    this.passBufferMode = null;
+    this.lastShotPowerTier = null;
+    this.lastShotFinesseTier = null;
+    passer.kickTimer = type === 'lob' ? 0.36 : 0.30;
+    if (tikiTier) this.triggerPlayStyleFlash('TIKI-TAKA', tikiTier, '#10b981');
     this.syncBall();
   }
 
   executeShot(shooter, power01 = 0.68, mode = 'normal') {
-    if (!shooter || this.owner !== shooter) return;
+    if (!shooter || (this.owner && this.owner !== shooter)) return;
+    if (!this.owner && !this.canUserPlayBall(shooter)) return;
+    this.owner = shooter;
     const attackSign = this.teamAttackSign(shooter.team);
     let aimX = attackSign;
     let aimZ = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
@@ -837,11 +854,17 @@ export class PlayCanvasMatchEngine {
       if (Math.abs(dx) > 0.2) aimX = dx;
       if (Math.abs(dz) > 0.2) aimZ = dz;
     }
+    const finesseTier = getPlayStyleTier(shooter.card.playstyles || [], 'finesse');
+    const powerTier = getPlayStyleTier(shooter.card.playstyles || [], 'powershot');
     const velocity = computeShotVelocity(
       shooter.x, shooter.z, attackSign * HALF_LENGTH, aimX, aimZ,
       clamp(power01, 0.15, 1), shooter.card.stats.sho, mode,
       Math.random, shooter.card.playstyles
     );
+    this.lastShotPowerTier = powerTier;
+    this.lastShotFinesseTier = finesseTier;
+    if (mode === 'power' && powerTier) this.triggerPlayStyleFlash('POWER SHOT', powerTier, '#f97316');
+    if (mode === 'finesse' && finesseTier) this.triggerPlayStyleFlash('FINESSE', finesseTier, '#a78bfa');
     this.ball.x = shooter.x + Math.cos(shooter.facing) * 0.75;
     this.ball.y = BALL_RADIUS + 0.08;
     this.ball.z = shooter.z + Math.sin(shooter.facing) * 0.75;
@@ -852,6 +875,8 @@ export class PlayCanvasMatchEngine {
     this.ball.lastTouchTeam = shooter.team;
     this.ball.lastTouchPlayerName = shooter.card.name;
     this.owner = null;
+    this.passBufferTimer = 0;
+    this.passBufferMode = null;
     shooter.kickTimer = 0.34;
     if (shooter.team === 'home') {
       this.stats.homeShots += 1;
@@ -1104,7 +1129,8 @@ export class PlayCanvasMatchEngine {
       ballVx: this.ball.vx, ballVy: this.ball.vy, ballVz: this.ball.vz,
       ballSpinY: this.ball.spinY, attackSign,
       difficulty: this.matchConfig.difficulty,
-      shotPowerStyleTier: null, shotFinesseStyleTier: null,
+      shotPowerStyleTier: this.lastShotPowerTier,
+      shotFinesseStyleTier: this.lastShotFinesseTier,
     });
     if (result.outcome === 'caught') {
       this.owner = keeper;
@@ -1346,6 +1372,7 @@ export class PlayCanvasMatchEngine {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onWindowBlur);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.canvas.removeEventListener('pointermove', this.onPointerMove);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
