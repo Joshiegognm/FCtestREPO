@@ -21,6 +21,8 @@ jobs:
           bun-version: latest
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Unit tests
+        run: bun run test
       - name: Type-check
         run: bun run lint
       - name: Build production bundle
