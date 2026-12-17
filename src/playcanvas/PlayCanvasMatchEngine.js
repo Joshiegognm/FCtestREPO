@@ -1842,12 +1842,12 @@ export class PlayCanvasMatchEngine {
     const name = error?.name || 'RuntimeError';
     const message = error?.message || String(error);
     const stack = typeof error?.stack === 'string'
-      ? '\\n' + error.stack.split('\\n').slice(0, 4).join('\\n')
+      ? '\n' + error.stack.split('\n').slice(0, 4).join('\n')
       : '';
     if (this.errorOverlay) {
       this.errorOverlay.textContent =
-        '3D MATCH ENGINE STOPPED\\n' +
-        'Phase: ' + phase + '\\n' +
+        '3D MATCH ENGINE STOPPED\n' +
+        'Phase: ' + phase + '\n' +
         name + ': ' + message + stack;
       this.errorOverlay.style.display = 'block';
     }
