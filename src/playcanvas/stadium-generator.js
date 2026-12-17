@@ -423,7 +423,7 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     unit.rig.leftForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
     unit.rig.rightForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
     unit.rig.torso.setLocalPosition(0, 1.30 + Math.abs(Math.sin(phase * 2)) * amount * 0.06, 0);
-    unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2);
+    unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2 + (unit.__turnRate || 0) * 24);
 }
 function createPlayers(root, mats) {
     const homeFormation = [
