@@ -149,6 +149,7 @@ async function startGame() {
             goalBanner.classList.add('is-visible');
             goalTimer = 2.4;
             ballControlled = false;
+            awayHasBall = false;
             ballVelocity.set(0, 0, 0);
         }
 
