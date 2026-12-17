@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "visual-overhaul/**"
+      - "playcanvas-feature-parity"
   pull_request:
     branches:
       - main
@@ -21,6 +22,8 @@ jobs:
           bun-version: latest
       - name: Install dependencies
         run: bun install
+      - name: Run gameplay logic tests
+        run: bun run test
       - name: Type-check
         run: bun run lint
       - name: Build production bundle
