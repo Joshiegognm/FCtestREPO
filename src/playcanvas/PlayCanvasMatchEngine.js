@@ -390,7 +390,7 @@ export class PlayCanvasMatchEngine {
     tintChild(' left sock', sockColour);
     tintChild(' right sock', sockColour);
     tintChild(' front shirt panel', isKeeper ? (player.team === 'home' ? '#92400e' : '#075985') : club.secondaryColor);
-    const patternName = String(club.name || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+    const patternName = String(club.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const code = String(club.shortCode || club.id || '').toLowerCase();
     let pattern = 'sash';
     if (isKeeper) pattern = 'keeper';
