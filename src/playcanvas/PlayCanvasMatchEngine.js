@@ -13,6 +13,7 @@ import {
   computeGkTarget,
   computePassTarget,
   computeShotVelocity,
+  computeSmoothCameraTarget,
   getPlayStyleTier,
   resolveGkSaveContest,
   resolveTackleContest,
@@ -97,6 +98,10 @@ export class PlayCanvasMatchEngine {
     this.lastFrameTime = 0;
     this.cameraAngle = 0;
     this.cameraEntity = null;
+    this.cameraFocusX = 0;
+    this.cameraFocusZ = 0;
+    this.cameraLookX = 0;
+    this.cameraLookZ = 0;
     this.stadium = null;
     this.app = null;
     this.graphicsDevice = null;
@@ -1688,38 +1693,47 @@ export class PlayCanvasMatchEngine {
   updateCamera(dt) {
     if (!this.cameraEntity) return;
     const user = this.currentUser();
-    let x = 0;
-    let y = 34;
-    let z = 43;
-    let lookX = 0;
-    let lookZ = 0;
     if (this.mode === 'title') {
       this.cameraAngle += dt * 0.045;
-      x = Math.cos(this.cameraAngle) * 76;
-      z = Math.sin(this.cameraAngle) * 54;
-      y = 34;
-    } else if (this.cameraPreset === 'broadcast') {
-      x = 0; y = 46; z = 76;
-      lookX = this.ball.x * 0.15; lookZ = this.ball.z * 0.15;
-    } else {
-      const focusX = user ? user.x * 0.55 + this.ball.x * 0.45 : this.ball.x;
-      const focusZ = user ? user.z * 0.55 + this.ball.z * 0.45 : this.ball.z;
-      const attack = user ? this.teamAttackSign(user.team) : 1;
-      const spread = this.cameraPreset === 'pro' ? 10 : this.cameraPreset === 'dynamic' ? 17 : 24;
-      const height = this.cameraPreset === 'pro' ? 8 : this.cameraPreset === 'dynamic' ? 14 : 22;
-      x = focusX - attack * spread;
-      y = height;
-      z = focusZ + (this.cameraPreset === 'pro' ? 8 : 18);
-      lookX = focusX + attack * 5;
-      lookZ = focusZ;
+      const x = Math.cos(this.cameraAngle) * 76;
+      const z = Math.sin(this.cameraAngle) * 54;
+      const current = this.cameraEntity.getPosition();
+      this.cameraEntity.setPosition(
+        damp(current.x, x, 2.8, dt),
+        damp(current.y, 34, 2.8, dt),
+        damp(current.z, z, 2.8, dt)
+      );
+      this.cameraEntity.lookAt(new pc.Vec3(0, 0.8, 0));
+      return;
     }
+
+    // Reuse the original camera focus/velocity lead and all four camera presets.
+    const cameraState = computeSmoothCameraTarget({
+      ballX: this.ball.x,
+      ballZ: this.ball.z,
+      ballVx: this.ball.vx,
+      ballVz: this.ball.vz,
+      userX: user ? user.x : null,
+      userZ: user ? user.z : null,
+      curFocusX: this.cameraFocusX,
+      curFocusZ: this.cameraFocusZ,
+      curLookX: this.cameraLookX,
+      curLookZ: this.cameraLookZ,
+      preset: this.cameraPreset,
+      dt,
+    });
+    this.cameraFocusX = cameraState.focusX;
+    this.cameraFocusZ = cameraState.focusZ;
+    this.cameraLookX = cameraState.lookX;
+    this.cameraLookZ = cameraState.lookZ;
+
     const current = this.cameraEntity.getPosition();
     this.cameraEntity.setPosition(
-      damp(current.x, x, 3.5, dt),
-      damp(current.y, y, 3.5, dt),
-      damp(current.z, z, 3.5, dt)
+      damp(current.x, cameraState.desiredX, 4.5, dt),
+      damp(current.y, cameraState.desiredY, 4.5, dt),
+      damp(current.z, cameraState.desiredZ, 4.5, dt)
     );
-    this.cameraEntity.lookAt(new pc.Vec3(lookX, 0.8, lookZ));
+    this.cameraEntity.lookAt(new pc.Vec3(cameraState.lookX, 0.8, cameraState.lookZ));
   }
 
   update(dt) {
