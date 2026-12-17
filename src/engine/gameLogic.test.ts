@@ -242,7 +242,7 @@ test('computeAiTacticalAction drives toward opponent goal, evades defenders, and
   assert.ok(shootDecision.aimCornerZ < 0, 'Shot aims for open corner opposite GK');
 
   // GK steps out slightly in 1v1
-  const gkPos = computeGkTarget('home', -43, 3, -5, 1);
+  const gkPos = computeGkTarget('home', -HALF_LENGTH + 9, 3, -5, 1);
   assert.ok(gkPos.x > -HALF_LENGTH + 2.5, 'GK narrows 1v1 angle when ball enters box');
 });
 
