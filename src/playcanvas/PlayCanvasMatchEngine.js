@@ -871,8 +871,9 @@ export class PlayCanvasMatchEngine {
         const bSpeed = Math.hypot(b.vx, b.vz);
         const aLift = aSpeed > 1.2 ? Math.pow(Math.max(0, Math.sin(a.stride * 2)), 1.65) * Math.min(0.078, aSpeed * 0.0067) : 0;
         const bLift = bSpeed > 1.2 ? Math.pow(Math.max(0, Math.sin(b.stride * 2)), 1.65) * Math.min(0.078, bSpeed * 0.0067) : 0;
-        a.entity.setPosition(a.x, aLift, a.z);
-        b.entity.setPosition(b.x, bLift, b.z);
+        // Keep the goalkeeper's visual-only full-extension offset while still resolving body-space collisions.
+        if (a.diveTimer <= 0) a.entity.setPosition(a.x, aLift, a.z);
+        if (b.diveTimer <= 0) b.entity.setPosition(b.x, bLift, b.z);
       }
     }
   }
