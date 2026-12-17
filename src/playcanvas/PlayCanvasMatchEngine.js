@@ -286,8 +286,12 @@ export class PlayCanvasMatchEngine {
     const slot = slots[index] || slots[9];
     const sign = team === 'home' ? 1 : -1;
     const rawX = slot.xNorm * (HALF_LENGTH - 3) * sign;
-    player.x = team === 'home' ? Math.min(-2, rawX * 0.72) : Math.max(2, rawX * 0.72);
-    player.z = slot.zNorm * (HALF_WIDTH - 3) * sign * 0.85;
+    const homeSideSign = this.half === 1 ? 1 : -1;
+    const teamSideSign = team === 'home' ? homeSideSign : -homeSideSign;
+    player.x = teamSideSign > 0 ? Math.min(-2, rawX * 0.72) : Math.max(2, rawX * 0.72);
+    player.baseX = slot.xNorm * (HALF_LENGTH - 3) * teamSideSign;
+    player.baseZ = slot.zNorm * (HALF_WIDTH - 3) * teamSideSign;
+    player.z = player.baseZ * 0.85;
     player.vx = 0;
     player.vz = 0;
     player.facing = team === 'home' ? 0 : Math.PI;
@@ -752,7 +756,7 @@ export class PlayCanvasMatchEngine {
   updateKeeper(players, team) {
     const keeper = players[0];
     if (!keeper) return;
-    const ownGoal = team === 'home' ? -HALF_LENGTH + 2 : HALF_LENGTH - 2;
+    const ownGoal = -this.teamAttackSign(team) * HALF_LENGTH + this.teamAttackSign(team) * 2;
     const targetX = this.ball.x * 0.035 + ownGoal;
     const targetZ = clamp(this.ball.z * 0.44, -2.5, 2.5);
     this.movePlayer(keeper, clamp(targetX, team === 'home' ? -50 : 44, team === 'home' ? -44 : 50), targetZ, false, 0.016);
@@ -761,6 +765,7 @@ export class PlayCanvasMatchEngine {
   updateBall(dt) {
     if (this.owner) {
       const player = this.owner;
+      if (player.team === 'home' && player.index !== this.activeIndex) this.activeIndex = player.index;
       const offset = player === this.currentUser() && this.shielding ? 0.52 : 0.64;
       this.ball.x = player.x + Math.cos(player.facing) * offset;
       this.ball.z = player.z + Math.sin(player.facing) * offset;
@@ -774,9 +779,12 @@ export class PlayCanvasMatchEngine {
       this.stats[player.team === 'home' ? 'homePossessionTicks' : 'awayPossessionTicks'] += dt;
     } else {
       const result = stepBallPhysics(this.ball, dt);
-      this.checkKeeperContact();
-      if (result.goalScored && this.goalTimer <= 0) this.registerGoal(this.ball.lastTouchTeam || (result.goalScored === 'home' ? 'home' : 'away'));
-      else if (result.outOfBounds && this.goalTimer <= 0) this.resetKickoff(this.ball.lastTouchTeam === 'home' ? 'away' : 'home');
+      const keeperSaved = this.checkKeeperContact();
+      if (!keeperSaved && result.goalScored && this.goalTimer <= 0) {
+        this.registerGoal(this.ball.lastTouchTeam || (result.goalScored === 'home' ? 'home' : 'away'));
+      } else if (result.outOfBounds && this.goalTimer <= 0) {
+        this.resetKickoff(this.ball.lastTouchTeam === 'home' ? 'away' : 'home');
+      }
       if (!this.owner) {
         const nearestHome = this.nearestToBall(this.home);
         const nearestAway = this.nearestToBall(this.away);
@@ -798,7 +806,7 @@ export class PlayCanvasMatchEngine {
   }
 
   checkKeeperContact() {
-    if (this.ball.y > 3.2 || Math.abs(this.ball.x) < 43) return;
+    if (this.ball.y > 2.95 || Math.abs(this.ball.x) < 43) return;
     const keeperTeam = this.ball.x > 0 ? 'away' : 'home';
     const keeper = keeperTeam === 'home' ? this.home[0] : this.away[0];
     if (!keeper || Math.hypot(this.ball.x - keeper.x, this.ball.z - keeper.z) > 1.35) return;
@@ -816,12 +824,15 @@ export class PlayCanvasMatchEngine {
       this.owner = keeper;
       this.ball.vx = this.ball.vy = this.ball.vz = 0;
       keeper.diveTimer = 0.45;
+      return true;
     } else if (result.outcome === 'parried') {
       this.ball.vx = result.parryVx;
       this.ball.vy = result.parryVy;
       this.ball.vz = result.parryVz;
       keeper.diveTimer = 0.62;
+      return true;
     }
+    return false;
   }
 
   registerGoal(team) {
@@ -855,13 +866,14 @@ export class PlayCanvasMatchEngine {
     const team = kickingTeam === 'home' ? this.home : this.away;
     const striker = team[9] || team[10];
     if (striker) {
-      striker.x = kickingTeam === 'home' ? -0.8 : 0.8;
+      const attackSign = this.teamAttackSign(kickingTeam);
+      striker.x = -attackSign * 0.8;
       striker.z = 0;
       striker.entity.setPosition(striker.x, 0, striker.z);
-      striker.facing = this.teamAttackSign(kickingTeam) > 0 ? 0 : Math.PI;
+      striker.facing = attackSign > 0 ? 0 : Math.PI;
       this.owner = striker;
       this.activeIndex = kickingTeam === 'home' ? striker.index : this.activeIndex;
-      this.ball.x = striker.x + (kickingTeam === 'home' ? 0.65 : -0.65);
+      this.ball.x = striker.x + attackSign * 0.65;
       this.ball.lastTouchTeam = kickingTeam;
       this.ball.lastTouchPlayerName = striker.card.name;
     }
