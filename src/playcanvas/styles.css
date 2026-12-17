@@ -372,3 +372,158 @@ body {
   .hud-actions { flex: 1; }
   .hud-button { flex: 1; }
 }
+
+
+.match-scoreboard {
+  position: absolute;
+  z-index: 4;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 290px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 17px 21px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 7px;
+  background: rgba(5,13,20,.82);
+  backdrop-filter: blur(14px);
+  text-align: center;
+}
+.team-name {
+  color: #c0cbd1;
+  font: 700 11px 'Barlow Condensed', sans-serif;
+  letter-spacing: .12em;
+}
+.score-numbers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 800 29px/.9 'Barlow Condensed', sans-serif;
+}
+.score-numbers span {
+  color: #7d909a;
+  font-size: 20px;
+}
+.match-clock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 5px;
+  color: #9de3b8;
+  font: 9px 'IBM Plex Mono', monospace;
+  letter-spacing: .1em;
+}
+.goal-banner {
+  position: absolute;
+  z-index: 5;
+  top: 43%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(.92);
+  padding: 16px 34px;
+  border: 1px solid rgba(175,242,196,.6);
+  border-radius: 7px;
+  background: rgba(8,24,18,.9);
+  color: #c8ffd9;
+  font: 800 clamp(25px, 4vw, 48px) 'Barlow Condensed', sans-serif;
+  letter-spacing: .14em;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .2s ease, transform .2s ease, visibility .2s ease;
+  pointer-events: none;
+  box-shadow: 0 0 45px rgba(68,205,123,.18);
+}
+.goal-banner.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, -50%) scale(1);
+}
+.desktop-help {
+  position: absolute;
+  z-index: 3;
+  right: 32px;
+  bottom: 110px;
+  color: #8498a3;
+  font: 8px 'IBM Plex Mono', monospace;
+  letter-spacing: .08em;
+  text-align: right;
+}
+.desktop-help b {
+  color: #e0e9eb;
+}
+.desktop-help i {
+  padding: 0 5px;
+  color: #536b75;
+  font-style: normal;
+}
+.touch-controls {
+  position: absolute;
+  z-index: 4;
+  left: 16px;
+  bottom: 116px;
+  right: 16px;
+  display: none;
+  align-items: end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.dpad, .shoot-button {
+  pointer-events: auto;
+}
+.dpad {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+}
+.dpad div {
+  display: flex;
+  gap: 5px;
+}
+.dpad button, .shoot-button {
+  width: 43px;
+  height: 43px;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 8px;
+  background: rgba(7,18,25,.68);
+  color: #eaf4ee;
+  font: 700 14px 'IBM Plex Mono', monospace;
+  backdrop-filter: blur(8px);
+  touch-action: none;
+}
+.dpad button.is-pressed, .shoot-button.is-pressed {
+  border-color: #a5edc2;
+  background: rgba(67,160,104,.55);
+}
+.shoot-button {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: rgba(96,40,45,.78);
+  border-color: rgba(238,133,133,.55);
+  font-size: 10px;
+}
+@media (max-width: 820px) {
+  .match-scoreboard { top: 70px; min-width: 245px; padding: 8px 12px 19px; gap: 9px; }
+  .score-numbers { font-size: 23px; }
+  .team-name { font-size: 9px; }
+  .scene-heading { top: 26%; }
+  .scene-heading h1 { font-size: clamp(36px, 11vw, 56px); }
+  .scene-subtitle { max-width: 190px; font-size: 9px; }
+  .scene-controls { top: 133px; }
+  .desktop-help { display: none; }
+  .touch-controls { display: flex; }
+  .bottom-hud { bottom: 10px; }
+  .scene-card { flex-basis: calc(50% - 4px); }
+  .stats-card { flex: 1; }
+  .hud-actions { flex: 1 1 100%; }
+  .hud-button { flex: 1; }
+}
+@media (max-width: 440px) {
+  .match-scoreboard { top: 65px; }
+  .scene-controls { top: 119px; }
+  .scene-heading { top: 25%; }
+  .touch-controls { bottom: 154px; }
+  .scene-card { flex-basis: 100%; }
+}
