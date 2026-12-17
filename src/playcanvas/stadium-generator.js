@@ -282,18 +282,45 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run') {
     const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.55)) * amount * 48;
 
     if (action === 'celebrate') {
+        const style = unit.name.length % 3;
         unit.rig.leftLeg.setLocalEulerAngles(-8 + Math.sin(phase * 1.7) * 12, 0, 0);
         unit.rig.rightLeg.setLocalEulerAngles(8 - Math.sin(phase * 1.7) * 12, 0, 0);
         unit.rig.leftShin.setLocalEulerAngles(12, 0, 0);
         unit.rig.rightShin.setLocalEulerAngles(12, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(-75, 0, -22);
-        unit.rig.rightArm.setLocalEulerAngles(75, 0, 22);
-        unit.rig.leftForearm.setLocalEulerAngles(-35, 0, 0);
-        unit.rig.rightForearm.setLocalEulerAngles(-35, 0, 0);
+        if (style === 0) {
+            unit.rig.leftArm.setLocalEulerAngles(-75 + Math.sin(phase * 1.3) * 10, 0, -22);
+            unit.rig.rightArm.setLocalEulerAngles(75 - Math.sin(phase * 1.3) * 10, 0, 22);
+            unit.rig.leftForearm.setLocalEulerAngles(-35, 0, 0);
+            unit.rig.rightForearm.setLocalEulerAngles(-35, 0, 0);
+        } else if (style === 1) {
+            unit.rig.leftArm.setLocalEulerAngles(-92, 0, -54 + Math.sin(phase) * 8);
+            unit.rig.rightArm.setLocalEulerAngles(-92, 0, 54 - Math.sin(phase) * 8);
+            unit.rig.leftForearm.setLocalEulerAngles(-18, 0, 0);
+            unit.rig.rightForearm.setLocalEulerAngles(-18, 0, 0);
+        } else {
+            unit.rig.leftArm.setLocalEulerAngles(-78, 0, -18);
+            unit.rig.rightArm.setLocalEulerAngles(-30, 0, 20);
+            unit.rig.leftForearm.setLocalEulerAngles(-28, 0, 0);
+            unit.rig.rightForearm.setLocalEulerAngles(-62 + Math.sin(phase) * 10, 0, 0);
+        }
         unit.rig.torso.setLocalPosition(0, 1.34 + Math.abs(Math.sin(phase * 2)) * 0.16, 0);
+        unit.rig.torso.setLocalEulerAngles(-8, 0, Math.sin(phase * 0.7) * 5);
         return;
     }
 
+    if (action === 'disappoint') {
+        unit.rig.leftLeg.setLocalEulerAngles(Math.sin(phase) * 8, 0, 0);
+        unit.rig.rightLeg.setLocalEulerAngles(-Math.sin(phase) * 8, 0, 0);
+        unit.rig.leftShin.setLocalEulerAngles(8, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(8, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(12, 0, -8);
+        unit.rig.rightArm.setLocalEulerAngles(12, 0, 8);
+        unit.rig.leftForearm.setLocalEulerAngles(-15, 0, 0);
+        unit.rig.rightForearm.setLocalEulerAngles(-15, 0, 0);
+        unit.rig.torso.setLocalPosition(0, 1.24, 0);
+        unit.rig.torso.setLocalEulerAngles(20, 0, 0);
+        return;
+    }
     if (action === 'dive') {
         unit.rig.torso.setLocalPosition(0, 1.12, 0);
         unit.rig.torso.setLocalEulerAngles(0, 0, 58);
