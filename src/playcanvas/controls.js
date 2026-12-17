@@ -44,7 +44,7 @@ export const ACTION_LABELS = {
 
 export function loadBindings() {
     try {
-        const stored = JSON.parse(localStorage.getItem('fcsl-key-bindings') || '{}');
+        const stored = JSON.parse(localStorage.getItem('fcsl-key-bindings-v2') || '{}');
         return { ...DEFAULT_BINDINGS, ...stored };
     } catch {
         return { ...DEFAULT_BINDINGS };
@@ -52,7 +52,7 @@ export function loadBindings() {
 }
 
 export function saveBindings(bindings) {
-    localStorage.setItem('fcsl-key-bindings', JSON.stringify(bindings));
+    localStorage.setItem('fcsl-key-bindings-v2', JSON.stringify(bindings));
 }
 
 export function actionForCode(code, bindings) {
