@@ -226,26 +226,45 @@ export class PlayCanvasMatchEngine {
   applyPlayerCardAppearance(player, club) {
     const unit = player.entity;
     const name = unit.name;
+    const isKeeper = player.index === 0;
+    const skin = player.card.appearance?.skinTone;
+    const kitColour = isKeeper ? '#10b981' : club.primaryColor;
+    const shortsColour = isKeeper ? '#0f172a' : (club.shortsColor || club.secondaryColor);
+    const sockColour = isKeeper ? '#10b981' : (club.socksColor || club.secondaryColor);
     const tintChild = (suffix, color) => {
       const child = unit.findByName(name + suffix);
       if (!child?.render?.material || !color) return;
-      const source = child.__fcBaseMaterial || child.render.material;
+      const previous = child.render.material;
+      const source = child.__fcBaseMaterial || previous;
       child.__fcBaseMaterial = source;
       const material = source.clone();
       material.diffuse = hexColor(color);
       material.update();
       child.render.material = material;
+      if (previous !== source) previous.destroy();
     };
-    tintChild(' torso / jersey', club.primaryColor);
-    tintChild(' shorts', club.shortsColor || club.secondaryColor);
-    tintChild(' head', player.card.appearance?.skinTone);
-    tintChild(' neck', player.card.appearance?.skinTone);
-    tintChild(' left ear', player.card.appearance?.skinTone);
-    tintChild(' right ear', player.card.appearance?.skinTone);
+    tintChild(' torso / jersey', kitColour);
+    tintChild(' left upper arm', kitColour);
+    tintChild(' right upper arm', kitColour);
+    tintChild(' shorts', shortsColour);
+    tintChild(' head', skin);
+    tintChild(' neck', skin);
+    tintChild(' left ear', skin);
+    tintChild(' right ear', skin);
+    tintChild(' left elbow', skin);
+    tintChild(' right elbow', skin);
+    tintChild(' left forearm', skin);
+    tintChild(' right forearm', skin);
+    tintChild(' left hand', skin);
+    tintChild(' right hand', skin);
+    tintChild(' left lower leg', skin);
+    tintChild(' right lower leg', skin);
     tintChild(' hair', player.card.appearance?.hairColor);
     tintChild(' left boot', player.card.appearance?.bootColor);
     tintChild(' right boot', player.card.appearance?.bootColor);
-    tintChild(' front shirt panel', club.secondaryColor);
+    tintChild(' left sock', sockColour);
+    tintChild(' right sock', sockColour);
+    tintChild(' front shirt panel', isKeeper ? '#064e3b' : club.secondaryColor);
     const hair = unit.findByName(name + ' hair');
     if (hair) {
       const styleScale = {
