@@ -1,5 +1,6 @@
 import React from 'react';
 import { Camera, Pause, Volume2, VolumeX } from 'lucide-react';
+import { PLAYSTYLE_CATALOG } from '../engine/gameLogic';
 import { HudSnapshot } from '../engine/stadiumScene';
 import { CameraPreset, KeyBindings, RetroClub } from '../types/game';
 
@@ -118,9 +119,9 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
         </div>
       </div>
 
-      {/* Transient Goal / Kickoff / Skill Broadcast Banner */}
-      {(hud.bannerText || hud.activeSkillLabel) && (
-        <div className="self-center flex flex-col items-center gap-1 my-auto">
+      {/* Transient Goal / Kickoff / Skill / PlayStyle Broadcast Banner */}
+      {(hud.bannerText || hud.activeSkillLabel || hud.activePlayStyleFlash) && (
+        <div className="self-center flex flex-col items-center gap-1.5 my-auto">
           {hud.bannerText && (
             <div className="bg-[#090d16]/92 border-2 border-amber-400 px-8 py-3 rounded-md text-center shadow-2xl">
               <div className="font-display text-4xl font-extrabold tracking-wider text-amber-400 uppercase">
@@ -131,6 +132,18 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
                   {hud.bannerSubtext}
                 </div>
               )}
+            </div>
+          )}
+          {hud.activePlayStyleFlash && !hud.bannerText && (
+            <div
+              className={`px-4 py-1 rounded border text-xs font-extrabold uppercase tracking-wider shadow-lg ${
+                hud.activePlayStyleFlash.tier === 'gold'
+                  ? 'bg-amber-400 text-slate-950 border-amber-200'
+                  : 'bg-slate-200 text-slate-950 border-white'
+              }`}
+            >
+              {hud.activePlayStyleFlash.label}
+              {hud.activePlayStyleFlash.tier === 'gold' ? '+' : ''} ACTIVATED
             </div>
           )}
           {hud.activeSkillLabel && !hud.bannerText && (
@@ -145,7 +158,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
       <div className="flex items-end justify-between gap-4">
         {/* Bottom-Left Active Player Readout & Skill Move Strip */}
         <div className="flex flex-col gap-1.5 max-w-md">
-          <div className="bg-[#090d16]/90 border border-white/15 rounded-md px-3.5 py-2.5 min-w-[230px] max-w-xs">
+          <div className="bg-[#090d16]/90 border border-white/15 rounded-md px-3.5 py-2.5 min-w-[245px] max-w-xs">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className="font-mono-tabular text-xs font-bold text-amber-400">
@@ -157,8 +170,32 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
               </div>
               <span className="text-xs font-mono-tabular text-slate-300">
                 {hud.activePlayerPos} · {hud.activePlayerOvr}
+                {hud.activePlayerLevel > 0 ? ` · LV${hud.activePlayerLevel}` : ''}
               </span>
             </div>
+
+            {/* Active Player PlayStyles (Silver & Gold) */}
+            {hud.activePlayStyles.length > 0 && (
+              <div className="mt-1.5 flex items-center gap-1 flex-wrap">
+                {hud.activePlayStyles.map((ps) => {
+                  const meta = PLAYSTYLE_CATALOG[ps.id];
+                  const isGold = ps.tier === 'gold';
+                  return (
+                    <span
+                      key={ps.id}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-mono-tabular font-extrabold uppercase border ${
+                        isGold
+                          ? 'bg-amber-400 text-slate-950 border-amber-200'
+                          : 'bg-slate-200 text-slate-900 border-white/70'
+                      }`}
+                    >
+                      {meta.shortLabel}
+                      {isGold ? '+' : ''}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Stamina Bar */}
             <div className="mt-1.5 flex items-center gap-2">

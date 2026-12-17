@@ -47,7 +47,16 @@ export function loadUltimateTeam(): UltimateTeamState {
     if (!parsed.clubPlayers || parsed.activeSquad?.length !== 11) {
       return createStarterUltimateTeam();
     }
-    return parsed;
+    return {
+      ...parsed,
+      trainingPoints: typeof parsed.trainingPoints === 'number' ? parsed.trainingPoints : 5,
+      clubPlayers: parsed.clubPlayers.map((p) => ({
+        ...p,
+        level: typeof p.level === 'number' ? p.level : 0,
+        statUpgrades: p.statUpgrades ?? { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 },
+        playstyles: Array.isArray(p.playstyles) ? p.playstyles : [],
+      })),
+    };
   } catch {
     return createStarterUltimateTeam();
   }

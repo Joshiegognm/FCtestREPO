@@ -1,12 +1,17 @@
-import { ALL_PLAYER_CARDS, RETRO_CLUBS } from '../data/retroDatabase';
+import { ALL_PLAYER_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS } from '../data/retroDatabase';
 import {
   FormationName,
   KeyBindings,
   MarketListing,
+  MatchMode,
   OwnedPlayer,
   PackDefinition,
   PackType,
   PlayerCard,
+  PlayerPlayStyle,
+  PlayerStats,
+  PlayStyleId,
+  PlayStyleTier,
   RetroClub,
   SkillMoveType,
   SpecificPosition,
@@ -155,7 +160,257 @@ export const PACK_CATALOG: PackDefinition[] = [
     guaranteedMinOvr: 88,
     accentColor: '#f59e0b',
   },
+  {
+    id: 'event_ucl',
+    name: 'UCL Hero Event Pack',
+    subtitle: '5 Players · Guaranteed 90-97 Event / UCL Hero Star + PlayStyles',
+    cost: 35000,
+    cardCount: 5,
+    guaranteedMinOvr: 90,
+    accentColor: '#6366f1',
+    isEvent: true,
+    badgeText: 'UCL HERO EVENT',
+  },
+  {
+    id: 'event_festival',
+    name: 'FUT Birthday Era Pack',
+    subtitle: '6 Players · Guaranteed 90-97 Birthday / Event Star + PlayStyle+',
+    cost: 48000,
+    cardCount: 6,
+    guaranteedMinOvr: 90,
+    accentColor: '#ec4899',
+    isEvent: true,
+    badgeText: 'BIRTHDAY EVENT',
+  },
+  {
+    id: 'event_tots',
+    name: 'TOTS Champions Vault',
+    subtitle: '5 Players · Guaranteed 92-97 TOTS / Record Breaker + Gold PlayStyle+',
+    cost: 65000,
+    cardCount: 5,
+    guaranteedMinOvr: 92,
+    accentColor: '#2563eb',
+    isEvent: true,
+    badgeText: '90-97 TOTS EVENT',
+  },
 ];
+
+// ================= PLAYER LEVELING & PLAYSTYLES =================
+
+export const MAX_PLAYER_LEVEL = 40;
+export const PLAYSTYLE_UNLOCK_LEVEL = 15;
+export const PLAYSTYLE_SILVER_TP_COST = 2;
+export const PLAYSTYLE_GOLD_TP_COST = 3;
+
+export interface PlayStyleMeta {
+  id: PlayStyleId;
+  name: string;
+  shortLabel: string;
+  description: string;
+  silverEffect: string;
+  goldEffect: string;
+  accentColor: string;
+}
+
+export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
+  finesse: {
+    id: 'finesse',
+    name: 'Finesse Shot',
+    shortLabel: 'FINESSE',
+    description: 'Whipped curving shots around the keeper into the top corner',
+    silverEffect: '+48% bend curl & curve targeting',
+    goldEffect: '+92% extreme swerve curl & corner whip speed',
+    accentColor: '#a855f7',
+  },
+  powershot: {
+    id: 'powershot',
+    name: 'Power Shot',
+    shortLabel: 'PWR SHOT',
+    description: 'Thunderous rockets that punch through keeper reflexes',
+    silverEffect: '+12% shot velocity & keeper pierce',
+    goldEffect: '+22% blistering shot speed & fierce knockback',
+    accentColor: '#f97316',
+  },
+  rapid: {
+    id: 'rapid',
+    name: 'Rapid',
+    shortLabel: 'RAPID',
+    description: 'Explosive sprint pace with silky knock-on speed dribbling',
+    silverEffect: '+7% sprint speed & 28% less stamina drain',
+    goldEffect: '+14% blistering sprint & 45% stamina save',
+    accentColor: '#06b6d4',
+  },
+  tikitaka: {
+    id: 'tikitaka',
+    name: 'Tiki-Taka',
+    shortLabel: 'TIKI-TAKA',
+    description: 'Laser-crisp first-time passing & magnetic first touch',
+    silverEffect: '+15% pass crispness & soft first touch',
+    goldEffect: '+28% surgical one-touch pass & instant control',
+    accentColor: '#10b981',
+  },
+  technical: {
+    id: 'technical',
+    name: 'Technical',
+    shortLabel: 'TECHNICAL',
+    description: 'Razor-sharp close control dribble & amplified skill moves',
+    silverEffect: '+8 DRI control stiffness & +15% skill burst',
+    goldEffect: '+16 DRI velvet touch & +30% skill burst',
+    accentColor: '#ec4899',
+  },
+  bruiser: {
+    id: 'bruiser',
+    name: 'Bruiser',
+    shortLabel: 'BRUISER',
+    description: 'Dominant shoulder-barge strength & ball-winning tackles',
+    silverEffect: '+8 tackle/shield power & heavy barge impulse',
+    goldEffect: '+16 ironclad challenge win & shielding strength',
+    accentColor: '#ef4444',
+  },
+};
+
+export const PLAYSTYLE_LIST: PlayStyleMeta[] = Object.values(PLAYSTYLE_CATALOG);
+
+export function mergePlayStyles(
+  innate?: PlayerPlayStyle[],
+  trained?: PlayerPlayStyle[],
+): PlayerPlayStyle[] {
+  const byId = new Map<PlayStyleId, PlayStyleTier>();
+  for (const ps of innate ?? []) {
+    byId.set(ps.id, ps.tier);
+  }
+  for (const ps of trained ?? []) {
+    const existing = byId.get(ps.id);
+    if (!existing || ps.tier === 'gold') {
+      byId.set(ps.id, ps.tier);
+    }
+  }
+  return Array.from(byId.entries()).map(([id, tier]) => ({ id, tier }));
+}
+
+export function getPlayStyleTier(
+  playstyles: PlayerPlayStyle[] | undefined,
+  id: PlayStyleId,
+): PlayStyleTier | null {
+  if (!playstyles || playstyles.length === 0) return null;
+  const found = playstyles.find((p) => p.id === id);
+  return found ? found.tier : null;
+}
+
+export function getMatchTrainingPoints(
+  homeGoals: number,
+  awayGoals: number,
+  mode: MatchMode,
+): number {
+  if (homeGoals < awayGoals) return 0; // Only wins & draws earn Training Points
+  if (homeGoals === awayGoals) {
+    return mode === 'ultimate_team' || mode === 'tournament' ? 5 : 4;
+  }
+  const marginBonus = Math.min(3, Math.max(0, homeGoals - awayGoals - 1));
+  const baseWin = mode === 'ultimate_team' || mode === 'tournament' ? 10 : 8;
+  return baseWin + marginBonus;
+}
+
+const PAIRED_STAT: Record<keyof PlayerStats, keyof PlayerStats> = {
+  pac: 'dri',
+  sho: 'pac',
+  pas: 'dri',
+  dri: 'pas',
+  def: 'phy',
+  phy: 'def',
+};
+
+const BALANCED_CYCLE: Array<keyof PlayerStats> = ['pac', 'sho', 'pas', 'dri', 'def', 'phy'];
+
+export function getEffectiveCard(owned: OwnedPlayer): PlayerCard {
+  const lvl = Math.min(MAX_PLAYER_LEVEL, Math.max(0, owned.level ?? 0));
+  const ovrBoost = Math.floor(lvl / 5); // Every 5 levels increases OVR by +1 (max +8 at Lv 40)
+  const up = owned.statUpgrades ?? { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 };
+
+  return {
+    ...owned.card,
+    ovr: Math.min(99, owned.card.ovr + ovrBoost),
+    level: lvl,
+    stats: {
+      pac: Math.min(99, owned.card.stats.pac + (up.pac ?? 0)),
+      sho: Math.min(99, owned.card.stats.sho + (up.sho ?? 0)),
+      pas: Math.min(99, owned.card.stats.pas + (up.pas ?? 0)),
+      dri: Math.min(99, owned.card.stats.dri + (up.dri ?? 0)),
+      def: Math.min(99, owned.card.stats.def + (up.def ?? 0)),
+      phy: Math.min(99, owned.card.stats.phy + (up.phy ?? 0)),
+    },
+    playstyles: mergePlayStyles(owned.card.playstyles, owned.playstyles),
+  };
+}
+
+export function trainOwnedPlayerLevel(
+  owned: OwnedPlayer,
+  focusStat: keyof PlayerStats | 'balanced',
+  availableTp: number,
+): { updated: OwnedPlayer; remainingTp: number } | null {
+  const currentLevel = owned.level ?? 0;
+  if (currentLevel >= MAX_PLAYER_LEVEL || availableTp < 1) return null;
+
+  const up: PlayerStats = {
+    pac: owned.statUpgrades?.pac ?? 0,
+    sho: owned.statUpgrades?.sho ?? 0,
+    pas: owned.statUpgrades?.pas ?? 0,
+    dri: owned.statUpgrades?.dri ?? 0,
+    def: owned.statUpgrades?.def ?? 0,
+    phy: owned.statUpgrades?.phy ?? 0,
+  };
+
+  if (focusStat === 'balanced') {
+    const start = currentLevel % BALANCED_CYCLE.length;
+    for (let i = 0; i < 3; i++) {
+      const key = BALANCED_CYCLE[(start + i * 2) % BALANCED_CYCLE.length];
+      if (owned.card.stats[key] + up[key] < 99) up[key] += 1;
+    }
+  } else {
+    const pair = PAIRED_STAT[focusStat];
+    up[focusStat] = Math.min(99 - owned.card.stats[focusStat], up[focusStat] + 2);
+    up[pair] = Math.min(99 - owned.card.stats[pair], up[pair] + 1);
+  }
+
+  return {
+    updated: {
+      ...owned,
+      level: currentLevel + 1,
+      statUpgrades: up,
+    },
+    remainingTp: availableTp - 1,
+  };
+}
+
+export function trainOwnedPlayerPlayStyle(
+  owned: OwnedPlayer,
+  playStyleId: PlayStyleId,
+  availableTp: number,
+): { updated: OwnedPlayer; remainingTp: number; grantedTier: PlayStyleTier } | null {
+  const currentLevel = owned.level ?? 0;
+  if (currentLevel < PLAYSTYLE_UNLOCK_LEVEL) return null;
+
+  const merged = mergePlayStyles(owned.card.playstyles, owned.playstyles);
+  const currentTier = getPlayStyleTier(merged, playStyleId);
+
+  if (currentTier === 'gold') return null;
+
+  const targetTier: PlayStyleTier = currentTier === 'silver' ? 'gold' : 'silver';
+  const cost = targetTier === 'silver' ? PLAYSTYLE_SILVER_TP_COST : PLAYSTYLE_GOLD_TP_COST;
+  if (availableTp < cost) return null;
+
+  const nextTrained = [...(owned.playstyles ?? [])].filter((p) => p.id !== playStyleId);
+  nextTrained.push({ id: playStyleId, tier: targetTier });
+
+  return {
+    updated: {
+      ...owned,
+      playstyles: nextTrained,
+    },
+    remainingTp: availableTp - cost,
+    grantedTier: targetTier,
+  };
+}
 
 // ================= BALL & FOOTBALL PHYSICS =================
 
@@ -182,21 +437,27 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
   let hitPost = false;
 
   // Apply Magnus lateral curve proportional to spinY when airborne or fast
+  const speedXZPre = Math.hypot(ball.vx, ball.vz);
   if (Math.abs(ball.spinY) > 0.01) {
-    const speedXZ = Math.hypot(ball.vx, ball.vz);
-    if (speedXZ > 2) {
-      const curveAccel = ball.spinY * 0.42;
-      const nx = -ball.vz / speedXZ;
-      const nz = ball.vx / speedXZ;
+    if (speedXZPre > 2) {
+      const curveAccel = ball.spinY * 0.62;
+      const nx = -ball.vz / speedXZPre;
+      const nz = ball.vx / speedXZPre;
       ball.vx += nx * curveAccel * dt;
       ball.vz += nz * curveAccel * dt;
     }
-    ball.spinY *= Math.exp(-0.9 * dt);
+    ball.spinY *= Math.exp(-0.56 * dt);
+  }
+
+  // Aerodynamic topspin dip on fast driven shots so strikes dip under the crossbar
+  if (ball.y > BALL_RADIUS + 0.14 && speedXZPre > 16) {
+    const dipAccel = Math.min(4.2, (speedXZPre - 16) * 0.16);
+    ball.vy -= dipAccel * dt;
   }
 
   // Gravity & air drag
   ball.vy += gravity * dt;
-  const airDrag = Math.exp(-0.28 * dt);
+  const airDrag = Math.exp(-0.26 * dt);
   ball.vx *= airDrag;
   ball.vz *= airDrag;
 
@@ -205,18 +466,21 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
   ball.y += ball.vy * dt;
   ball.z += ball.vz * dt;
 
-  // Turf bounce & rolling friction
+  // Turf bounce & velocity-dependent rolling vs skidding friction
   if (ball.y <= BALL_RADIUS) {
     ball.y = BALL_RADIUS;
-    if (ball.vy < -1.8) {
-      ball.vy = -ball.vy * 0.56;
+    if (ball.vy < -1.6) {
+      ball.vy = -ball.vy * 0.54;
+      ball.spinY *= 0.72;
     } else {
       ball.vy = 0;
     }
-    const turfFriction = Math.exp(-2.15 * dt);
+    const groundSpeed = Math.hypot(ball.vx, ball.vz);
+    const dragRate = groundSpeed > 15 ? 1.75 : 2.32;
+    const turfFriction = Math.exp(-dragRate * dt);
     ball.vx *= turfFriction;
     ball.vz *= turfFriction;
-    if (Math.hypot(ball.vx, ball.vz) < 0.08 && ball.vy === 0) {
+    if (groundSpeed < 0.09 && ball.vy === 0) {
       ball.vx = 0;
       ball.vz = 0;
     }
@@ -479,6 +743,9 @@ export interface AiTacticalContext {
   nearestOpponentDist: number;
   nearestOpponentDx: number;
   nearestOpponentDz: number;
+  nearestTeammateDist?: number;
+  nearestTeammateDx?: number;
+  nearestTeammateDz?: number;
   opposingGkZ: number;
   hasForwardPassOption: boolean;
   difficulty: 'semi-pro' | 'professional' | 'world-class';
@@ -595,31 +862,179 @@ export function computeAiTacticalAction(
     };
   }
 
-  // 3. Supporting teammates off the ball
+  // 3. Supporting teammates off the ball (role-aware attack runs & compact defensive block)
+  const roleDepth = ctx.baseX * ctx.attackSign; // -35 (CB) .. +24 (ST)
+  const ballDepth = ctx.ballX * ctx.attackSign; // -52 (own goal) .. +52 (opp goal)
+
+  // Anti-bunching spacing offset from closest teammate so attackers/defenders maintain passing lanes
+  let sepX = 0;
+  let sepZ = 0;
+  if (
+    ctx.nearestTeammateDist !== undefined &&
+    ctx.nearestTeammateDist < 6.5 &&
+    ctx.nearestTeammateDist > 0.01 &&
+    ctx.nearestTeammateDx !== undefined &&
+    ctx.nearestTeammateDz !== undefined
+  ) {
+    const pushFactor = ((6.5 - ctx.nearestTeammateDist) / 6.5) * 4.8;
+    sepX = -(ctx.nearestTeammateDx / ctx.nearestTeammateDist) * pushFactor;
+    sepZ = -(ctx.nearestTeammateDz / ctx.nearestTeammateDist) * pushFactor;
+  }
+
   if (ctx.teamHasBall) {
-    // Make forward attacking support runs
-    const pushBias = ctx.attackSign * 11;
-    const targetX = Math.max(-HALF_LENGTH + 5, Math.min(HALF_LENGTH - 5, ctx.baseX + ctx.ballX * 0.42 + pushBias));
-    const targetZ = Math.max(-HALF_WIDTH + 3, Math.min(HALF_WIDTH - 3, ctx.baseZ * 0.92 + ctx.ballZ * 0.18));
+    let targetX: number;
+    let targetZ: number;
+
+    if (roleDepth > 10) {
+      // Forwards & Wingers: penetrate channels ahead of the ball & attack far-post on crosses
+      const leadForward = ballDepth > 22 ? 9 : 16;
+      const desiredDepth = Math.min(HALF_LENGTH - 5.5, Math.max(roleDepth + 6, ballDepth + leadForward));
+      targetX = desiredDepth * ctx.attackSign;
+
+      const isWinger = Math.abs(ctx.baseZ) > 13;
+      if (isWinger) {
+        const sameWingAsBall = ctx.baseZ * ctx.ballZ > 0;
+        // Far-side winger tucks in slightly toward far post when ball approaches final third
+        const tuckRatio = !sameWingAsBall && ballDepth > 16 ? 0.62 : 1.06;
+        targetZ = ctx.baseZ * tuckRatio + ctx.ballZ * 0.08;
+      } else {
+        // Central striker shades slightly opposite the ball carrier to open a clean through-ball lane
+        const laneShift = Math.abs(ctx.ballZ) < 10 ? -Math.sign(ctx.ballZ || 1) * 4.5 : 0;
+        targetZ = ctx.baseZ * 0.72 + laneShift;
+      }
+    } else if (roleDepth >= -12) {
+      // Midfielders: offer angled passing triangles ahead or slightly behind the ball carrier
+      const midDepth = Math.min(
+        HALF_LENGTH - 13,
+        Math.max(-18, ballDepth * 0.68 + roleDepth * 0.55 + 4),
+      );
+      targetX = midDepth * ctx.attackSign;
+      // Avoid sitting directly inline with ballZ so forward & square passes stay clear
+      const sameLane = Math.abs(ctx.baseZ - ctx.ballZ) < 5;
+      const laneNudge = sameLane ? (ctx.baseZ >= 0 ? 5.5 : -5.5) : 0;
+      targetZ = ctx.baseZ * 0.88 + ctx.ballZ * 0.16 + laneNudge;
+    } else {
+      // Defenders: hold smart rest-defense shape around halfway to stop counter-attacks
+      const restDepth = Math.min(4, Math.max(-HALF_LENGTH + 11, ballDepth * 0.48 - 13));
+      targetX = restDepth * ctx.attackSign;
+      targetZ = ctx.baseZ * 0.72 + ctx.ballZ * 0.22;
+    }
+
+    targetX = Math.max(-HALF_LENGTH + 4.5, Math.min(HALF_LENGTH - 4.5, targetX + sepX));
+    targetZ = Math.max(-HALF_WIDTH + 3, Math.min(HALF_WIDTH - 3, targetZ + sepZ));
     return {
       moveTargetX: targetX,
       moveTargetZ: targetZ,
-      sprint: Math.abs(targetX - ctx.playerX) > 10,
+      sprint: Math.hypot(targetX - ctx.playerX, targetZ - ctx.playerZ) > 9.5,
       action: 'position',
       aimCornerZ,
     };
   }
 
-  // Defending shape: drop goal-side and stay compact
-  const defendPull = -ctx.attackSign * 7.5;
-  const targetX = Math.max(-HALF_LENGTH + 4, Math.min(HALF_LENGTH - 4, ctx.baseX * 0.65 + ctx.ballX * 0.35 + defendPull));
-  const targetZ = Math.max(-HALF_WIDTH + 3, Math.min(HALF_WIDTH - 3, ctx.baseZ * 0.68 + ctx.ballZ * 0.32));
+  // Defending shape: compact goal-side block shifting laterally with ball zone
+  let defDepth: number;
+  let defZ: number;
+
+  if (roleDepth < -12) {
+    // Back line holds cohesive goal-side depth & tucks weak-side fullback inside to protect back post
+    defDepth = Math.max(-HALF_LENGTH + 6.5, Math.min(6, ballDepth * 0.56 - 13));
+    const weakSide = ctx.baseZ * ctx.ballZ < -20;
+    defZ = ctx.baseZ * (weakSide ? 0.48 : 0.62) + ctx.ballZ * 0.36;
+  } else if (roleDepth <= 10) {
+    // Midfield screens central lanes between ball and back four
+    defDepth = Math.max(-HALF_LENGTH + 14, Math.min(ballDepth - 4, ballDepth * 0.62 - 5));
+    defZ = ctx.baseZ * 0.58 + ctx.ballZ * 0.38;
+  } else {
+    // Forwards conserve energy & poise around midfield as counter-attack outlets
+    defDepth = Math.max(-10, Math.min(18, ballDepth * 0.48 + 7));
+    defZ = ctx.baseZ * 0.65 + ctx.ballZ * 0.22;
+  }
+
+  const targetX = Math.max(-HALF_LENGTH + 4, Math.min(HALF_LENGTH - 4, defDepth * ctx.attackSign + sepX * 0.6));
+  const targetZ = Math.max(-HALF_WIDTH + 3, Math.min(HALF_WIDTH - 3, defZ + sepZ * 0.6));
   return {
     moveTargetX: targetX,
     moveTargetZ: targetZ,
-    sprint: Math.hypot(targetX - ctx.playerX, targetZ - ctx.playerZ) > 12,
+    sprint: Math.hypot(targetX - ctx.playerX, targetZ - ctx.playerZ) > 11,
     action: 'position',
     aimCornerZ,
+  };
+}
+
+export interface SmoothCameraInput {
+  ballX: number;
+  ballZ: number;
+  ballVx: number;
+  ballVz: number;
+  userX: number | null;
+  userZ: number | null;
+  curFocusX: number;
+  curFocusZ: number;
+  curLookX: number;
+  curLookZ: number;
+  preset: 'tele' | 'broadcast' | 'dynamic' | 'pro';
+  dt: number;
+}
+
+export interface SmoothCameraState {
+  focusX: number;
+  focusZ: number;
+  lookX: number;
+  lookZ: number;
+  desiredX: number;
+  desiredY: number;
+  desiredZ: number;
+}
+
+export function computeSmoothCameraTarget(input: SmoothCameraInput): SmoothCameraState {
+  const rawFocusX = input.userX !== null ? input.ballX * 0.68 + input.userX * 0.32 : input.ballX;
+  const rawFocusZ = input.userZ !== null ? input.ballZ * 0.68 + input.userZ * 0.32 : input.ballZ;
+
+  // Frame-rate-independent damping prevents abrupt camera jumps on player switching or long passes
+  const focusDamp = 1 - Math.exp(-4.6 * input.dt);
+  const focusX = input.curFocusX + (rawFocusX - input.curFocusX) * focusDamp;
+  const focusZ = input.curFocusZ + (rawFocusZ - input.curFocusZ) * focusDamp;
+
+  // Subtle velocity lead + gentle dynamic zoom breath on fast counter-attacks
+  const leadX = Math.max(-5.5, Math.min(5.5, input.ballVx * 0.16));
+  const leadZ = Math.max(-2.6, Math.min(2.6, input.ballVz * 0.12));
+  const ballSpeed = Math.hypot(input.ballVx, input.ballVz);
+  const speedBreath = Math.min(2.6, ballSpeed * 0.08);
+
+  let desiredX = focusX * 0.82 + leadX * 0.35;
+  let desiredY = 23 + speedBreath * 0.45;
+  let desiredZ = 34 + focusZ * 0.55 + speedBreath * 0.65;
+  let targetLookX = focusX + leadX * 0.45;
+  let targetLookZ = focusZ * 0.74 + leadZ * 0.35;
+
+  if (input.preset === 'broadcast') {
+    desiredX = focusX * 0.68 + leadX * 0.3;
+    desiredY = 29 + speedBreath * 0.35;
+    desiredZ = 42 + focusZ * 0.42 + speedBreath * 0.5;
+  } else if (input.preset === 'dynamic') {
+    desiredX = focusX * 0.88 - 3 + leadX * 0.4;
+    desiredY = 14.5 + speedBreath * 0.35;
+    desiredZ = 22 + focusZ * 0.62 + speedBreath * 0.55;
+  } else if (input.preset === 'pro' && input.userX !== null && input.userZ !== null) {
+    desiredX = input.userX - 14;
+    desiredY = 7.2;
+    desiredZ = input.userZ * 0.88;
+    targetLookX = input.userX + 16;
+    targetLookZ = input.ballZ * 0.6 + input.userZ * 0.4;
+  }
+
+  const lookDamp = 1 - Math.exp(-6.2 * input.dt);
+  const lookX = input.curLookX + (targetLookX - input.curLookX) * lookDamp;
+  const lookZ = input.curLookZ + (targetLookZ - input.curLookZ) * lookDamp;
+
+  return {
+    focusX,
+    focusZ,
+    lookX,
+    lookZ,
+    desiredX,
+    desiredY,
+    desiredZ,
   };
 }
 
@@ -634,16 +1049,117 @@ export function computeGkTarget(
   const ownGoalX = team === 'home' ? -HALF_LENGTH : HALF_LENGTH;
   const distFromGoal = Math.abs(ballX - ownGoalX);
 
-  // Rush slightly off the line to cut down 1v1 angle when ball enters penalty box
-  const stepOut = distFromGoal < 16 && Math.abs(ballZ) < 13
-    ? Math.min(6.5, Math.max(2.0, (16 - distFromGoal) * 0.45 + 1.8))
-    : 2.1;
+  // Step out conservatively in 1v1 so chips, power shots & corner finesses can beat keeper
+  const stepOut = distFromGoal < 14 && Math.abs(ballZ) < 12
+    ? Math.min(4.6, Math.max(1.8, (14 - distFromGoal) * 0.32 + 1.6))
+    : 1.9;
   const targetX = ownGoalX + sign * stepOut;
 
-  // Anticipate lateral ball trajectory
-  const predZ = ballZ + ballVz * (Math.abs(ballVx) > 4 ? 0.18 : 0.08);
-  const targetZ = Math.max(-HALF_GOAL_WIDTH + 0.45, Math.min(HALF_GOAL_WIDTH - 0.45, predZ * 0.58));
+  // Track ball laterally without magically tele-reading high-speed shots in flight
+  const ballSpd = Math.hypot(ballVx, ballVz);
+  const predZ = ballSpd < 15 ? ballZ + ballVz * 0.1 : ballZ;
+  const targetZ = Math.max(-2.65, Math.min(2.65, predZ * 0.44));
   return { x: targetX, z: targetZ };
+}
+
+export interface GkSaveInput {
+  gkX: number;
+  gkZ: number;
+  gkOvr: number;
+  ballX: number;
+  ballY: number;
+  ballZ: number;
+  ballVx: number;
+  ballVy: number;
+  ballVz: number;
+  ballSpinY: number;
+  attackSign: 1 | -1;
+  difficulty: 'semi-pro' | 'professional' | 'world-class';
+  shotPowerStyleTier?: PlayStyleTier | null;
+  shotFinesseStyleTier?: PlayStyleTier | null;
+}
+
+export interface GkSaveResult {
+  outcome: 'caught' | 'parried' | 'beaten';
+  parryVx: number;
+  parryVy: number;
+  parryVz: number;
+}
+
+export function resolveGkSaveContest(
+  input: GkSaveInput,
+  rng: () => number = Math.random,
+): GkSaveResult {
+  if (input.ballY > GOAL_HEIGHT + 0.16) {
+    return { outcome: 'beaten', parryVx: 0, parryVy: 0, parryVz: 0 };
+  }
+
+  const distXZ = Math.hypot(input.ballX - input.gkX, input.ballZ - input.gkZ);
+  const maxReach = 1.28;
+  if (distXZ > maxReach) {
+    return { outcome: 'beaten', parryVx: 0, parryVy: 0, parryVz: 0 };
+  }
+
+  const shotSpeed = Math.hypot(input.ballVx, input.ballVz);
+  const towardOwnGoal = input.ballVx * input.attackSign < -2.0;
+
+  // Routine slow ball/pass in box
+  if (shotSpeed <= 11.5 || !towardOwnGoal) {
+    return { outcome: 'caught', parryVx: 0, parryVy: 0, parryVz: 0 };
+  }
+
+  // Direct chest/leg block right through center of keeper
+  if (distXZ < 0.4 && input.ballY < 1.65) {
+    if (shotSpeed > 34 && rng() > 0.72) {
+      return { outcome: 'beaten', parryVx: 0, parryVy: 0, parryVz: 0 };
+    }
+    return {
+      outcome: 'parried',
+      parryVx: input.attackSign * (7 + rng() * 5),
+      parryVy: 2.0 + rng() * 1.4,
+      parryVz: (input.ballZ >= input.gkZ ? 1 : -1) * (4.5 + rng() * 4.5),
+    };
+  }
+
+  // Reflex dive contest: fast Power Shots, curving Finesse Shots & upper/side corners beat the GK!
+  const diffEdge =
+    input.difficulty === 'world-class' ? 0.1 : input.difficulty === 'professional' ? -0.06 : -0.22;
+  const gkSkill = (input.gkOvr - 75) * 0.008;
+  const distPenalty = ((distXZ - 0.4) / (maxReach - 0.4)) * 0.42;
+  const speedPenalty = Math.max(0, (shotSpeed - 20) / 26) * 0.48;
+  const spinPenalty = Math.min(0.28, Math.abs(input.ballSpinY) * 0.014);
+  const heightPenalty = input.ballY > 1.35 ? (input.ballY - 1.35) * 0.28 : 0;
+  const powerStyleEdge =
+    input.shotPowerStyleTier === 'gold' ? 0.18 : input.shotPowerStyleTier === 'silver' ? 0.09 : 0;
+  const finesseStyleEdge =
+    input.shotFinesseStyleTier === 'gold' ? 0.16 : input.shotFinesseStyleTier === 'silver' ? 0.08 : 0;
+
+  const saveProb = Math.max(
+    0.04,
+    Math.min(
+      0.82,
+      0.66 +
+        diffEdge +
+        gkSkill -
+        distPenalty -
+        speedPenalty -
+        spinPenalty -
+        heightPenalty -
+        powerStyleEdge -
+        finesseStyleEdge,
+    ),
+  );
+
+  if (rng() <= saveProb) {
+    return {
+      outcome: 'parried',
+      parryVx: input.attackSign * (8.5 + rng() * 6),
+      parryVy: 2.4 + rng() * 1.6,
+      parryVz: (input.ballZ >= input.gkZ ? 1 : -1) * (5.2 + rng() * 5.8),
+    };
+  }
+
+  return { outcome: 'beaten', parryVx: 0, parryVy: 0, parryVz: 0 };
 }
 
 export type ShotMode = 'normal' | 'finesse' | 'power';
@@ -662,6 +1178,8 @@ export interface DribbleTouchInput {
   isSprinting: boolean;
   lateralOffset: number;
   dt: number;
+  technicalTier?: PlayStyleTier | null;
+  rapidTier?: PlayStyleTier | null;
 }
 
 export function computeDribbleTouch(input: DribbleTouchInput): { vx: number; vz: number } {
@@ -670,11 +1188,14 @@ export function computeDribbleTouch(input: DribbleTouchInput): { vx: number; vz:
   const pX = -fZ;
   const pZ = fX;
 
-  // Close control keeps ball tighter to boots; sprinting pushes slightly ahead for realistic knock-on space
-  const driNorm = Math.max(0.4, Math.min(1, input.driStat / 100));
+  // Close control keeps ball tighter to boots; Technical/Rapid PlayStyles sharpen touch
+  const techBonus = input.technicalTier === 'gold' ? 16 : input.technicalTier === 'silver' ? 8 : 0;
+  const effectiveDri = Math.min(99, input.driStat + techBonus);
+  const driNorm = Math.max(0.4, Math.min(1, effectiveDri / 100));
   const playerSpeed = Math.hypot(input.playerVx, input.playerVz);
+  const rapidTighten = input.rapidTier === 'gold' ? 0.14 : input.rapidTier === 'silver' ? 0.08 : 0;
   const leadDist = input.isSprinting
-    ? 0.92 + (1 - driNorm) * 0.22
+    ? 0.92 + (1 - driNorm) * 0.22 - rapidTighten
     : Math.min(0.68, 0.48 + playerSpeed * 0.025);
 
   const targetX = input.playerX + fX * leadDist + pX * input.lateralOffset;
@@ -684,7 +1205,7 @@ export function computeDribbleTouch(input: DribbleTouchInput): { vx: number; vz:
   const errZ = targetZ - input.ballZ;
 
   // Responsive touch spring (velocity-driven so ball rolls naturally across turf instead of teleporting)
-  const stiffness = 10 + driNorm * 9;
+  const stiffness = 10 + driNorm * 9 + (techBonus > 0 ? 3.5 : 0);
   const desiredVx = input.playerVx * 1.03 + errX * stiffness;
   const desiredVz = input.playerVz * 1.03 + errZ * stiffness;
 
@@ -706,6 +1227,7 @@ export interface TackleContestCarrier {
   dri: number;
   phy: number;
   isShielding: boolean;
+  bruiserTier?: PlayStyleTier | null;
 }
 
 export interface TackleContestTackler {
@@ -716,6 +1238,7 @@ export interface TackleContestTackler {
   def: number;
   phy: number;
   isLunging: boolean;
+  bruiserTier?: PlayStyleTier | null;
 }
 
 export interface TackleContestResult {
@@ -765,16 +1288,22 @@ export function resolveTackleContest(
 
   const carrierBallDist = Math.hypot(ballX - carrier.x, ballZ - carrier.z);
   const closerBonus = tacklerBallDist < carrierBallDist ? 16 : 0;
+  const carrierBruiserBonus =
+    carrier.bruiserTier === 'gold' ? 14 : carrier.bruiserTier === 'silver' ? 7 : 0;
+  const tacklerBruiserBonus =
+    tackler.bruiserTier === 'gold' ? 16 : tackler.bruiserTier === 'silver' ? 8 : 0;
 
   const holdScore =
     carrier.dri * 0.52 +
     carrier.phy * 0.48 +
-    (carrier.isShielding ? 20 : 0);
+    (carrier.isShielding ? 20 : 0) +
+    carrierBruiserBonus;
   const tackleScore =
     tackler.def * 0.58 +
     tackler.phy * 0.42 +
     (tackler.isLunging ? 18 : 6) +
-    closerBonus;
+    closerBonus +
+    tacklerBruiserBonus;
 
   const roll = (rng() - 0.5) * 20;
   if (tackleScore + roll >= holdScore) {
@@ -815,6 +1344,7 @@ export function computeShotVelocity(
   shootingStat: number,
   shotModeOrFinesse: ShotMode | boolean,
   rng: () => number = Math.random,
+  playstyles?: PlayerPlayStyle[],
 ): { vx: number; vy: number; vz: number; spinY: number } {
   const mode: ShotMode =
     typeof shotModeOrFinesse === 'boolean'
@@ -823,29 +1353,71 @@ export function computeShotVelocity(
         : 'normal'
       : shotModeOrFinesse;
 
-  const clampedPower = Math.max(0.15, Math.min(1, power01));
-  const statFactor = 0.84 + (shootingStat / 100) * 0.28; // 80 SHO -> 1.064, 94 SHO -> 1.103
-  const modeSpeedMult = mode === 'power' ? 1.28 : mode === 'finesse' ? 0.96 : 1.0;
-  const baseSpeed = (18 + clampedPower * 21) * statFactor * modeSpeedMult;
+  const finesseTier = getPlayStyleTier(playstyles, 'finesse');
+  const powerTier = getPlayStyleTier(playstyles, 'powershot');
 
-  // Blend player aim with automatic goal mouth target (FIFA Semi-Assisted shooting)
-  const toGoalX = targetGoalX - shooterX;
-  const toGoalZ = (Math.max(-HALF_GOAL_WIDTH * 0.88, Math.min(HALF_GOAL_WIDTH * 0.88, aimDirZ * 4.8))) - shooterZ;
-  const goalDist = Math.hypot(toGoalX, toGoalZ) || 1;
-  const gx = toGoalX / goalDist;
-  const gz = toGoalZ / goalDist;
+  const clampedPower = Math.max(0.15, Math.min(1, power01));
+  const statFactor = 0.86 + (shootingStat / 100) * 0.28; // 80 SHO -> 1.084, 94 SHO -> 1.123
+  let modeSpeedMult = mode === 'power' ? 1.35 : mode === 'finesse' ? 1.02 : 1.04;
+  if (mode === 'power' || mode === 'normal') {
+    if (powerTier === 'gold') modeSpeedMult *= 1.22;
+    else if (powerTier === 'silver') modeSpeedMult *= 1.12;
+  } else if (mode === 'finesse') {
+    if (finesseTier === 'gold') modeSpeedMult *= 1.08;
+    else if (finesseTier === 'silver') modeSpeedMult *= 1.04;
+  }
+  const baseSpeed = (18.5 + clampedPower * 22) * statFactor * modeSpeedMult;
 
   const aimLen = Math.hypot(aimDirX, aimDirZ) || 1;
   const ax = aimDirX / aimLen;
   const az = aimDirZ / aimLen;
 
-  // Use 72% goal-directed vector + 28% raw aim when facing roughly toward goal
-  const facingGoal = gx * ax + gz * az > 0.2;
-  let dirX = facingGoal ? gx * 0.72 + ax * 0.28 : ax;
-  let dirZ = facingGoal ? gz * 0.72 + az * 0.28 : az;
+  // Finesse curves inward toward far post; Finesse PlayStyle (Silver/Gold) dramatically whips bend & swerve!
+  const finesseSpinMult = finesseTier === 'gold' ? 1.92 : finesseTier === 'silver' ? 1.48 : 1.0;
+  const spinY =
+    mode === 'finesse'
+      ? (shooterZ > 0 ? -1 : 1) * (targetGoalX > 0 ? 1 : -1) * (13 + clampedPower * 7) * finesseSpinMult
+      : mode === 'power'
+        ? (rng() - 0.5) * 1.4
+        : (rng() - 0.5) * 3.5;
 
-  // Slight human variance reduced by shooting stat
-  const spread = ((100 - shootingStat) / 100) * 0.08 * (rng() - 0.5);
+  // Project player's aim ray onto the goal line so aiming at corners genuinely beats the GK
+  const toGoalX = targetGoalX - shooterX;
+  const facingGoal = toGoalX * ax > 0 && Math.abs(ax) > 0.15;
+  const projectedZ = facingGoal
+    ? shooterZ + (az / ax) * toGoalX
+    : aimDirZ * 5.2;
+
+  // Bias finesse wider in the pre-curl direction so whip visibly bends outside-to-inside past the GK
+  const finesseCompMult = finesseTier === 'gold' ? 2.05 : finesseTier === 'silver' ? 1.55 : 1.0;
+  const curveComp =
+    mode === 'finesse'
+      ? -(targetGoalX > 0 ? 1 : -1) * Math.sign(spinY) * 1.12 * finesseCompMult
+      : 0;
+
+  const assistedGoalZ =
+    Math.abs(projectedZ) <= HALF_GOAL_WIDTH * 1.55
+      ? Math.max(-HALF_GOAL_WIDTH * 0.96, Math.min(HALF_GOAL_WIDTH * 0.96, projectedZ + curveComp))
+      : Math.max(-HALF_GOAL_WIDTH * 0.94, Math.min(HALF_GOAL_WIDTH * 0.94, projectedZ * 0.72 + curveComp * 0.65));
+
+  const toGoalZ = assistedGoalZ - shooterZ;
+  const goalDist = Math.hypot(toGoalX, toGoalZ) || 1;
+  const gx = toGoalX / goalDist;
+  const gz = toGoalZ / goalDist;
+
+  // 84% corner-assisted vector + 16% raw aim when facing roughly toward goal
+  const forwardDot = gx * ax + gz * az;
+  let dirX = forwardDot > 0.2 ? gx * 0.84 + ax * 0.16 : ax;
+  let dirZ = forwardDot > 0.2 ? gz * 0.84 + az * 0.16 : az;
+
+  // Slight human variance reduced by shooting stat & finesse PlayStyle precision
+  const precisionMult =
+    mode === 'finesse' && finesseTier === 'gold'
+      ? 0.4
+      : mode === 'finesse' && finesseTier === 'silver'
+        ? 0.68
+        : 1.0;
+  const spread = ((100 - shootingStat) / 100) * 0.07 * precisionMult * (rng() - 0.5);
   dirZ += spread;
   const norm = Math.hypot(dirX, dirZ) || 1;
   dirX /= norm;
@@ -853,18 +1425,10 @@ export function computeShotVelocity(
 
   const loft =
     mode === 'finesse'
-      ? 4.2 + clampedPower * 4.8
+      ? 4.3 + clampedPower * 4.5
       : mode === 'power'
-        ? 1.9 + clampedPower * 4.1
-        : 2.4 + clampedPower * 6.4;
-
-  // Finesse curves inward toward far post; Power Shot drives straight & heavy
-  const spinY =
-    mode === 'finesse'
-      ? (shooterZ > 0 ? -1 : 1) * (targetGoalX > 0 ? 1 : -1) * (12 + clampedPower * 7)
-      : mode === 'power'
-        ? (rng() - 0.5) * 1.4
-        : (rng() - 0.5) * 3.5;
+        ? 2.1 + clampedPower * 3.8
+        : 2.5 + clampedPower * 6.0;
 
   return {
     vx: dirX * baseSpeed,
@@ -925,6 +1489,14 @@ export function getSkillMoveProfile(type: SkillMoveType): SkillMoveProfile {
 // ================= ULTIMATE TEAM & MARKET LOGIC =================
 
 export function calculateQuickSellValue(card: PlayerCard): number {
+  if (
+    card.rarity === 'tots' ||
+    card.rarity === 'ucl_hero' ||
+    card.rarity === 'record_breaker' ||
+    card.rarity === 'fut_birthday'
+  ) {
+    return 22000;
+  }
   if (card.rarity === 'icon') return 15000;
   if (card.rarity === 'totw') return 6500;
   if (card.ovr >= 86) return 2400;
@@ -966,7 +1538,13 @@ export function calculateTeamChemistry(
     // League & nation links with squad mates
     const leagueLinks = squadCards.filter((other) => other.id !== card.id && other.league === card.league).length;
     const nationLinks = squadCards.filter((other) => other.id !== card.id && other.nationality === card.nationality).length;
-    const iconBonus = card.rarity === 'icon' ? 5 : 0;
+    const isSpecialLink =
+      card.rarity === 'icon' ||
+      card.rarity === 'tots' ||
+      card.rarity === 'ucl_hero' ||
+      card.rarity === 'record_breaker' ||
+      card.rarity === 'fut_birthday';
+    const iconBonus = isSpecialLink ? 5 : 0;
     chem += Math.min(5, leagueLinks * 1.1 + nationLinks * 1.4 + iconBonus);
   });
 
@@ -979,7 +1557,16 @@ export function generatePackCards(
 ): PlayerCard[] {
   const packDef = PACK_CATALOG.find((p) => p.id === packType) ?? PACK_CATALOG[0];
   const guaranteedPool = ALL_PLAYER_CARDS.filter((c) => {
-    if (packType === 'legend') return c.ovr >= 88 || c.rarity === 'icon' || c.rarity === 'totw';
+    if (packType === 'event_tots') {
+      return (c.rarity === 'tots' || c.rarity === 'record_breaker') && c.ovr >= 90;
+    }
+    if (packType === 'event_ucl') {
+      return (c.rarity === 'ucl_hero' || c.rarity === 'record_breaker' || c.rarity === 'tots') && c.ovr >= 90;
+    }
+    if (packType === 'event_festival') {
+      return (c.rarity === 'fut_birthday' || c.rarity === 'tots' || c.rarity === 'ucl_hero') && c.ovr >= 90;
+    }
+    if (packType === 'legend') return c.ovr >= 88 || c.rarity === 'icon' || c.rarity === 'totw' || RETRO_EVENT_CARDS.includes(c);
     if (packType === 'mega') return c.ovr >= 85;
     if (packType === 'gold') return c.ovr >= 80;
     if (packType === 'silver') return c.ovr >= 70 && c.ovr <= 82;
@@ -987,6 +1574,9 @@ export function generatePackCards(
   });
 
   const secondaryPool = ALL_PLAYER_CARDS.filter((c) => {
+    if (packType === 'event_tots' || packType === 'event_festival' || packType === 'event_ucl') {
+      return c.ovr >= 83;
+    }
     if (packType === 'legend') return c.ovr >= 82;
     if (packType === 'mega') return c.ovr >= 78;
     if (packType === 'gold') return c.ovr >= 74;
@@ -1002,6 +1592,17 @@ export function generatePackCards(
   const firstCard = firstPool[Math.floor(rng() * firstPool.length)];
   picked.push(firstCard);
   usedIds.add(firstCard.id);
+
+  // Event packs have a strong bonus chance of a second event card in slot 2
+  const isEventPack = packType === 'event_ucl' || packType === 'event_tots' || packType === 'event_festival';
+  if (isEventPack && rng() < 0.35 && RETRO_EVENT_CARDS.length > 1) {
+    const extraEventPool = RETRO_EVENT_CARDS.filter((c) => !usedIds.has(c.id));
+    if (extraEventPool.length > 0) {
+      const extra = extraEventPool[Math.floor(rng() * extraEventPool.length)];
+      picked.push(extra);
+      usedIds.add(extra.id);
+    }
+  }
 
   const pool = secondaryPool.length > 0 ? secondaryPool : ALL_PLAYER_CARDS;
   let guard = 0;
@@ -1023,10 +1624,16 @@ export function generateInitialMarket(rng: () => number = Math.random): MarketLi
   for (const c of ALL_PLAYER_CARDS) {
     if (!uniqueCards.has(c.id)) uniqueCards.set(c.id, c);
   }
-  const list = Array.from(uniqueCards.values());
-  const shuffled = [...list].sort(() => rng() - 0.5).slice(0, 36);
+  // Always seed 3 top Event Cards into the market alongside 33 shuffled stars so players can scout events immediately
+  const eventSample = [...RETRO_EVENT_CARDS].sort(() => rng() - 0.5).slice(0, 3);
+  const eventIds = new Set(eventSample.map((c) => c.id));
+  const others = Array.from(uniqueCards.values())
+    .filter((c) => !eventIds.has(c.id))
+    .sort(() => rng() - 0.5)
+    .slice(0, 33);
+  const listings = [...eventSample, ...others];
 
-  return shuffled.map((card, i) => {
+  return listings.map((card, i) => {
     const variance = 0.88 + rng() * 0.28;
     const buyNowPrice = Math.max(250, Math.round((card.basePrice * variance) / 50) * 50);
     const currentBid = Math.max(150, Math.round((buyNowPrice * 0.78) / 50) * 50);
@@ -1039,6 +1646,19 @@ export function generateInitialMarket(rng: () => number = Math.random): MarketLi
       expiresInMin: 12 + Math.floor(rng() * 48),
     };
   });
+}
+
+export function createStarterOwnedPlayer(card: PlayerCard, instanceId: string): OwnedPlayer {
+  return {
+    instanceId,
+    card,
+    acquiredAt: Date.now(),
+    goalsScored: 0,
+    matchesPlayed: 0,
+    level: 0,
+    statUpgrades: { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 },
+    playstyles: card.playstyles ? [...card.playstyles] : [],
+  };
 }
 
 export function createStarterUltimateTeam(rng: () => number = Math.random): UltimateTeamState {
@@ -1060,24 +1680,12 @@ export function createStarterUltimateTeam(rng: () => number = Math.random): Ulti
   const byId = new Map(ALL_PLAYER_CARDS.map((c) => [c.id, c]));
   const clubPlayers: OwnedPlayer[] = starterIds.map((id, idx) => {
     const card = byId.get(id) ?? ALL_PLAYER_CARDS[idx];
-    return {
-      instanceId: `own_starter_${idx}_${id}`,
-      card,
-      acquiredAt: Date.now(),
-      goalsScored: 0,
-      matchesPlayed: 0,
-    };
+    return createStarterOwnedPlayer(card, `own_starter_${idx}_${id}`);
   });
 
-  // Add one marquee 85+ retro loan/captain gift to club so player starts excited!
+  // Add one marquee 85+ retro captain gift to club so player starts excited!
   const marquee = ALL_PLAYER_CARDS.find((c) => c.name === 'Fernando Torres') ?? ALL_PLAYER_CARDS[0];
-  const marqueeOwned: OwnedPlayer = {
-    instanceId: 'own_starter_marquee',
-    card: marquee,
-    acquiredAt: Date.now(),
-    goalsScored: 0,
-    matchesPlayed: 0,
-  };
+  const marqueeOwned = createStarterOwnedPlayer(marquee, 'own_starter_marquee');
   clubPlayers.push(marqueeOwned);
 
   // Swap marquee into ST slot (index 9)
@@ -1087,6 +1695,7 @@ export function createStarterUltimateTeam(rng: () => number = Math.random): Ulti
   return {
     clubName: 'Golden Era XI',
     coins: 12500, // Enough to buy a Gold Pack or bid on the Transfer Market right away!
+    trainingPoints: 5, // Starter training points; earn more from Wins & Draws!
     formation: '4-3-3',
     clubPlayers,
     activeSquad,
@@ -1099,7 +1708,7 @@ export function createStarterUltimateTeam(rng: () => number = Math.random): Ulti
 }
 
 export function buildClubFromUltimateTeam(ut: UltimateTeamState): RetroClub {
-  const playerMap = new Map(ut.clubPlayers.map((p) => [p.instanceId, p.card]));
+  const playerMap = new Map(ut.clubPlayers.map((p) => [p.instanceId, getEffectiveCard(p)]));
   const lineup: PlayerCard[] = ut.activeSquad.map(
     (id, idx) => playerMap.get(id) ?? ALL_PLAYER_CARDS[idx],
   );

@@ -158,10 +158,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* Single flat bottom control hint line */}
       <div className="relative z-10 px-10 pb-5 flex items-center justify-between text-xs text-slate-300/90">
         <div className="tracking-wide">
-          {keyLabel(keyBindings.moveUp)}
-          {keyLabel(keyBindings.moveLeft)}
-          {keyLabel(keyBindings.moveDown)}
-          {keyLabel(keyBindings.moveRight)} Move · Mouse Aim ·{' '}
+          Mouse / {keyLabel(keyBindings.moveUp)}-{keyLabel(keyBindings.moveDown)}-{keyLabel(keyBindings.moveLeft)}-{keyLabel(keyBindings.moveRight)} Move · Mouse Aim ·{' '}
           {keyLabel(keyBindings.pass)} / LMB Pass · {keyLabel(keyBindings.shoot)} / RMB Shoot ·{' '}
           {keyLabel(keyBindings.sprint)} Sprint · {keyLabel(keyBindings.skillBallRoll)} / 1–3 Skills · Esc Pause
         </div>

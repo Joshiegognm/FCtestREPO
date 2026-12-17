@@ -9,8 +9,10 @@ import {
   computeGkTarget,
   computePassTarget,
   computeShotVelocity,
+  computeSmoothCameraTarget,
   DEFAULT_KEYBINDINGS,
   FORMATION_SLOTS,
+  getPlayStyleTier,
   getSkillMoveProfile,
   GOAL_DEPTH,
   GOAL_HEIGHT,
@@ -19,6 +21,7 @@ import {
   HALF_WIDTH,
   PITCH_LENGTH,
   PITCH_WIDTH,
+  resolveGkSaveContest,
   resolveTackleContest,
   type ShotMode,
   stepBallPhysics,
@@ -32,6 +35,8 @@ import {
   MatchConfig,
   MatchStats,
   PlayerCard,
+  PlayerPlayStyle,
+  PlayStyleTier,
   RetroClub,
   SkillMoveType,
 } from '../types/game';
@@ -52,6 +57,9 @@ export interface HudSnapshot {
   activePlayerNumber: number;
   activePlayerPos: string;
   activePlayerOvr: number;
+  activePlayerLevel: number;
+  activePlayStyles: PlayerPlayStyle[];
+  activePlayStyleFlash: { label: string; tier: PlayStyleTier; color: string } | null;
   activeStamina: number; // 0..100
   shotPower: number; // 0..1
   finesseActive: boolean;
@@ -80,6 +88,8 @@ interface SimPlayer {
   vx: number;
   vz: number;
   facing: number; // radians
+  visualYaw: number; // smoothed 3D facing angle
+  turnRate: number; // angular turn velocity for banking
   stamina: number; // 0..100
   baseX: number;
   baseZ: number;
@@ -96,8 +106,12 @@ interface SimPlayer {
   group: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
+  leftShin: THREE.Group;
+  rightShin: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
+  leftForearm: THREE.Group;
+  rightForearm: THREE.Group;
   torso: THREE.Group;
 }
 
@@ -116,17 +130,25 @@ function createPitchTexture(): THREE.CanvasTexture {
   canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
 
-  // Rich mowed pitch bands
-  const stripes = 18;
+  // Rich dual-tone manicured turf stripes + subtle cross-mow weave
+  const stripes = 20;
   const stripeW = canvas.width / stripes;
   for (let i = 0; i < stripes; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#1f6f36' : '#267d3f';
+    ctx.fillStyle = i % 2 === 0 ? '#1b6a33' : '#247d3f';
     ctx.fillRect(i * stripeW, 0, stripeW + 1, canvas.height);
   }
+  const crossBands = 10;
+  const bandH = canvas.height / crossBands;
+  for (let j = 0; j < crossBands; j++) {
+    if (j % 2 === 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.025)';
+      ctx.fillRect(0, j * bandH, canvas.width, bandH);
+    }
+  }
 
-  // Subtle organic grass micro-grain
-  ctx.fillStyle = 'rgba(255,255,255,0.025)';
-  for (let i = 0; i < 6000; i++) {
+  // Organic micro-grass blade speckles
+  for (let i = 0; i < 9000; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(18, 60, 26, 0.14)' : 'rgba(255, 255, 255, 0.028)';
     ctx.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, 2, 2);
   }
 
@@ -135,16 +157,27 @@ function createPitchTexture(): THREE.CanvasTexture {
   const padY = canvas.height * 0.06;
   const pw = canvas.width - padX * 2;
   const ph = canvas.height - padY * 2;
+  const midX = padX + pw / 2;
+  const midY = padY + ph / 2;
 
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.92)';
+  // Subtle realistic goalmouth turf wear inside 6-yard boxes
+  for (const gx of [padX + pw * 0.025, padX + pw - pw * 0.025]) {
+    const wear = ctx.createRadialGradient(gx, midY, 6, gx, midY, ph * 0.14);
+    wear.addColorStop(0, 'rgba(104, 92, 54, 0.24)');
+    wear.addColorStop(1, 'rgba(104, 92, 54, 0)');
+    ctx.fillStyle = wear;
+    ctx.beginPath();
+    ctx.arc(gx, midY, ph * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.94)';
   ctx.lineWidth = 5;
 
   // Outer touchlines & goal lines
   ctx.strokeRect(padX, padY, pw, ph);
 
   // Halfway line
-  const midX = padX + pw / 2;
-  const midY = padY + ph / 2;
   ctx.beginPath();
   ctx.moveTo(midX, padY);
   ctx.lineTo(midX, padY + ph);
@@ -172,7 +205,7 @@ function createPitchTexture(): THREE.CanvasTexture {
   ctx.strokeRect(padX, midY - boxH / 2, boxW, boxH);
   ctx.strokeRect(padX, midY - sixH / 2, sixW, sixH);
   ctx.beginPath();
-  ctx.arc(padX + penSpotOffset, midY, 5, 0, Math.PI * 2);
+  ctx.arc(padX + penSpotOffset, midY, 5.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
   ctx.arc(padX + penSpotOffset, midY, circleR, -0.64, 0.64);
@@ -182,7 +215,7 @@ function createPitchTexture(): THREE.CanvasTexture {
   ctx.strokeRect(padX + pw - boxW, midY - boxH / 2, boxW, boxH);
   ctx.strokeRect(padX + pw - sixW, midY - sixH / 2, sixW, sixH);
   ctx.beginPath();
-  ctx.arc(padX + pw - penSpotOffset, midY, 5, 0, Math.PI * 2);
+  ctx.arc(padX + pw - penSpotOffset, midY, 5.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
   ctx.arc(padX + pw - penSpotOffset, midY, circleR, Math.PI - 0.64, Math.PI + 0.64);
@@ -215,20 +248,71 @@ function createBallTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(0, 0, 512, 256);
 
-  // Classic 2008-2017 panel bands
-  ctx.strokeStyle = '#1e293b';
-  ctx.lineWidth = 5;
+  // Subtle thermal-bonded seam shading
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+  ctx.lineWidth = 3;
+  for (let x = 0; x <= 512; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 256);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= 256; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(512, y);
+    ctx.stroke();
+  }
+
+  // Iconic 2008-2017 European star/pentagon tournament panels
   for (let x = 32; x < 512; x += 64) {
     for (let y = 32; y < 256; y += 64) {
-      ctx.fillStyle = ((x + y) / 64) % 2 === 0 ? '#0f172a' : '#d4af37';
+      const dark = ((x + y) / 64) % 2 === 0;
+      ctx.fillStyle = dark ? '#0f172a' : '#2563eb';
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(x, y, 16, 0, Math.PI * 2);
+      for (let k = 0; k < 5; k++) {
+        const ang = (k * Math.PI * 2) / 5 - Math.PI / 2;
+        const r = 17;
+        const px = x + Math.cos(ang) * r;
+        const py = y + Math.sin(ang) * r;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createGoalNetTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.strokeStyle = 'rgba(241, 245, 249, 0.85)';
+  ctx.lineWidth = 3;
+  const step = 16;
+  for (let i = 0; i <= 128; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 128);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(128, i);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
@@ -332,6 +416,14 @@ export class StadiumMatchEngine {
   private bannerSubtext: string | null = null;
   private activeSkillLabel: string | null = null;
   private skillLabelTimer = 0;
+  private playStyleFlash: { label: string; tier: PlayStyleTier; color: string } | null = null;
+  private playStyleFlashTimer = 0;
+  private ballTrailTimer = 0;
+  private ballTrailColor = 0xfacc15;
+  private ballTrailAccum = 0;
+  private rapidTrailAccum = 0;
+  private lastShotPowerTier: PlayStyleTier | null = null;
+  private lastShotFinesseTier: PlayStyleTier | null = null;
   private switchCandidatesScratch: SwitchCandidate[] = [];
 
   private stats: MatchStats = {
@@ -351,17 +443,19 @@ export class StadiumMatchEngine {
   // Input tracking
   private heldKeys = new Set<string>();
   private justPressed = new Set<string>();
+  private passBufferTimer = 0;
+  private passBufferMode: 'pass' | 'through' | 'lob' = 'pass';
   private chargingAction: 'shoot' | 'finesse' | 'power' | 'lob' | null = null;
   private chargeSource: 'mouse' | 'key' | null = null;
   private chargeAmount = 0;
-  private mouseWorldX = 1;
+  private mouseWorldX = 2;
   private mouseWorldZ = 0;
   private hasMouseMoved = false;
   private lastHudPush = 0;
 
-  // Pooled burst particles (turf kicks / goal confetti)
+  // Pooled burst particles (turf kicks / goal confetti / PlayStyle ball trails)
   private particleMesh!: THREE.InstancedMesh;
-  private particleCount = 72;
+  private particleCount = 120;
   private particles: Array<{
     x: number;
     y: number;
@@ -375,6 +469,10 @@ export class StadiumMatchEngine {
   }> = [];
 
   private shadowTex: THREE.CanvasTexture;
+  private camFocusX = 0;
+  private camFocusZ = 0;
+  private camLookX = 0;
+  private camLookZ = 0;
   private lastTime = performance.now();
   private titleAngle = 0;
 
@@ -452,28 +550,28 @@ export class StadiumMatchEngine {
   }
 
   private buildLighting() {
-    // Cool twilight sky / turf bounce fill
-    const hemi = new THREE.HemisphereLight(0x88b4e6, 0x163820, 0.72);
+    // Cool twilight sky / emerald turf bounce fill
+    const hemi = new THREE.HemisphereLight(0x8ec5ff, 0x163d22, 0.78);
     this.scene.add(hemi);
 
-    // Warm primary stadium floodlight key light
-    const keyLight = new THREE.DirectionalLight(0xfff1db, 1.9);
+    // Warm primary stadium floodlight key light (2048px crisp shadow map on GPU)
+    const keyLight = new THREE.DirectionalLight(0xfff2db, 2.05);
     keyLight.position.set(36, 54, 42);
     keyLight.castShadow = !this.isSoftwareGl;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.mapSize.width = this.isSoftwareGl ? 1024 : 2048;
+    keyLight.shadow.mapSize.height = this.isSoftwareGl ? 1024 : 2048;
     keyLight.shadow.camera.left = -64;
     keyLight.shadow.camera.right = 64;
     keyLight.shadow.camera.top = 46;
     keyLight.shadow.camera.bottom = -46;
     keyLight.shadow.camera.near = 10;
     keyLight.shadow.camera.far = 145;
-    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.bias = -0.0004;
     keyLight.shadow.normalBias = 0.02;
     this.scene.add(keyLight);
 
-    // Cool opposite rim light
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.65);
+    // Cool opposite rim light to sculpt athletic jersey/shoulder silhouettes
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.78);
     rimLight.position.set(-42, 32, -38);
     this.scene.add(rimLight);
   }
@@ -534,11 +632,11 @@ export class StadiumMatchEngine {
     });
 
     const northBoard = new THREE.Mesh(new THREE.BoxGeometry(PITCH_LENGTH + 4, 1.05, 0.35), adMat);
-    northBoard.position.set(0, 0.52, -HALF_WIDTH - 3.6);
+    northBoard.position.set(0, 0.52, -HALF_WIDTH - 4.4);
     this.scene.add(northBoard);
 
     const southBoard = northBoard.clone();
-    southBoard.position.z = HALF_WIDTH + 3.6;
+    southBoard.position.z = HALF_WIDTH + 4.4;
     this.scene.add(southBoard);
 
     // Tiered Stadium Grandstands (North, South, West, East)
@@ -663,7 +761,90 @@ export class StadiumMatchEngine {
       lamps.rotation.x = 0.42;
       tower.add(lamps);
 
+      const halo = new THREE.Mesh(
+        new THREE.CircleGeometry(6.2, 16),
+        new THREE.MeshBasicMaterial({
+          color: 0xfff3d1,
+          transparent: true,
+          opacity: 0.14,
+          depthWrite: false,
+        }),
+      );
+      halo.position.set(0, 30.4, 1.05);
+      halo.rotation.x = 0.42;
+      tower.add(halo);
+
       this.scene.add(tower);
+    }
+
+    // 4 Corner Flagpoles with fluttering triangular pennants
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.4 });
+    const flagMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.6,
+      side: THREE.DoubleSide,
+    });
+    const flagShape = new THREE.Shape();
+    flagShape.moveTo(0, 0);
+    flagShape.lineTo(0.45, -0.14);
+    flagShape.lineTo(0, -0.28);
+    flagShape.closePath();
+    const flagGeo = new THREE.ShapeGeometry(flagShape);
+
+    const pitchCorners: Array<[number, number, number]> = [
+      [-HALF_LENGTH, -HALF_WIDTH, 0.3],
+      [HALF_LENGTH, -HALF_WIDTH, Math.PI - 0.3],
+      [-HALF_LENGTH, HALF_WIDTH, -0.3],
+      [HALF_LENGTH, HALF_WIDTH, -Math.PI + 0.3],
+    ];
+    for (const [fx, fz, fyRot] of pitchCorners) {
+      const poleGroup = new THREE.Group();
+      poleGroup.position.set(fx, 0, fz);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.55, 8), poleMat);
+      pole.position.y = 0.775;
+      poleGroup.add(pole);
+
+      const flag = new THREE.Mesh(flagGeo, flagMat);
+      flag.position.set(0, 1.52, 0);
+      flag.rotation.y = fyRot;
+      poleGroup.add(flag);
+      this.scene.add(poleGroup);
+    }
+
+    // Technical Area Team Dugouts along far touchline (north side so camera view stays unobstructed)
+    const dugoutFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
+    const dugoutGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      transparent: true,
+      opacity: 0.35,
+      roughness: 0.15,
+      metalness: 0.2,
+    });
+    const dugoutSeatMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+    for (const sideX of [-11.5, 11.5]) {
+      const dugout = new THREE.Group();
+      dugout.position.set(sideX, 0, -HALF_WIDTH - 2.65);
+
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.9, 0.15), dugoutGlassMat);
+      backWall.position.set(0, 0.95, -0.7);
+      dugout.add(backWall);
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.1, 1.65), dugoutFrameMat);
+      roof.position.set(0, 1.95, -0.05);
+      roof.rotation.x = 0.12;
+      dugout.add(roof);
+
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.42, 0.55), dugoutSeatMat);
+      bench.position.set(0, 0.32, -0.22);
+      dugout.add(bench);
+
+      for (const sx of [-3.35, 3.35]) {
+        const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.9, 1.5), dugoutFrameMat);
+        sidePanel.position.set(sx, 0.95, -0.05);
+        dugout.add(sidePanel);
+      }
+
+      this.scene.add(dugout);
     }
   }
 
@@ -674,11 +855,11 @@ export class StadiumMatchEngine {
 
     const postMat = new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
-      roughness: 0.25,
-      metalness: 0.65,
+      roughness: 0.22,
+      metalness: 0.68,
     });
 
-    const postGeo = new THREE.CylinderGeometry(0.09, 0.09, GOAL_HEIGHT, 12);
+    const postGeo = new THREE.CylinderGeometry(0.095, 0.095, GOAL_HEIGHT, 14);
     const leftPost = new THREE.Mesh(postGeo, postMat);
     leftPost.position.set(0, GOAL_HEIGHT / 2, -HALF_GOAL_WIDTH);
     leftPost.castShadow = !this.isSoftwareGl;
@@ -690,7 +871,7 @@ export class StadiumMatchEngine {
     goalGroup.add(rightPost);
 
     const crossbar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.09, HALF_GOAL_WIDTH * 2 + 0.18, 12),
+      new THREE.CylinderGeometry(0.095, 0.095, HALF_GOAL_WIDTH * 2 + 0.19, 14),
       postMat,
     );
     crossbar.rotation.x = Math.PI / 2;
@@ -698,38 +879,64 @@ export class StadiumMatchEngine {
     crossbar.castShadow = !this.isSoftwareGl;
     goalGroup.add(crossbar);
 
-    // Back stanchions
-    const stanchionGeo = new THREE.CylinderGeometry(0.055, 0.055, GOAL_DEPTH, 8);
+    // Back stanchions & base frame
+    const stanchionGeo = new THREE.CylinderGeometry(0.055, 0.055, GOAL_DEPTH, 10);
     for (const zOff of [-HALF_GOAL_WIDTH, HALF_GOAL_WIDTH]) {
       const topBar = new THREE.Mesh(stanchionGeo, postMat);
       topBar.rotation.z = Math.PI / 2;
       topBar.position.set(sideSign * (GOAL_DEPTH / 2), GOAL_HEIGHT, zOff);
       goalGroup.add(topBar);
 
+      const groundBar = new THREE.Mesh(stanchionGeo, postMat);
+      groundBar.rotation.z = Math.PI / 2;
+      groundBar.position.set(sideSign * (GOAL_DEPTH / 2), 0.05, zOff);
+      goalGroup.add(groundBar);
+
       const backPost = new THREE.Mesh(postGeo, postMat);
       backPost.position.set(sideSign * GOAL_DEPTH, GOAL_HEIGHT / 2, zOff);
       goalGroup.add(backPost);
     }
 
-    // Translucent crisp mesh net
-    const netMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
+    const backBaseBar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, HALF_GOAL_WIDTH * 2, 10),
+      postMat,
+    );
+    backBaseBar.rotation.x = Math.PI / 2;
+    backBaseBar.position.set(sideSign * GOAL_DEPTH, 0.05, 0);
+    goalGroup.add(backBaseBar);
+
+    // Crisp woven goal net mesh texture
+    const backNetTex = createGoalNetTexture();
+    backNetTex.repeat.set(16, 6);
+    const backNetMat = new THREE.MeshStandardMaterial({
+      map: backNetTex,
       transparent: true,
-      opacity: 0.28,
-      wireframe: true,
+      alphaTest: 0.12,
+      roughness: 0.7,
       side: THREE.DoubleSide,
     });
+
+    const sideNetTex = createGoalNetTexture();
+    sideNetTex.repeat.set(6, 6);
+    const sideNetMat = new THREE.MeshStandardMaterial({
+      map: sideNetTex,
+      transparent: true,
+      alphaTest: 0.12,
+      roughness: 0.7,
+      side: THREE.DoubleSide,
+    });
+
     const backNet = new THREE.Mesh(
-      new THREE.PlaneGeometry(HALF_GOAL_WIDTH * 2, GOAL_HEIGHT, 12, 6),
-      netMat,
+      new THREE.PlaneGeometry(HALF_GOAL_WIDTH * 2, GOAL_HEIGHT),
+      backNetMat,
     );
     backNet.rotation.y = Math.PI / 2;
     backNet.position.set(sideSign * GOAL_DEPTH, GOAL_HEIGHT / 2, 0);
     goalGroup.add(backNet);
 
     const topNet = new THREE.Mesh(
-      new THREE.PlaneGeometry(GOAL_DEPTH, HALF_GOAL_WIDTH * 2, 6, 12),
-      netMat,
+      new THREE.PlaneGeometry(GOAL_DEPTH, HALF_GOAL_WIDTH * 2),
+      backNetMat,
     );
     topNet.rotation.x = Math.PI / 2;
     topNet.position.set(sideSign * (GOAL_DEPTH / 2), GOAL_HEIGHT, 0);
@@ -737,8 +944,8 @@ export class StadiumMatchEngine {
 
     for (const zOff of [-HALF_GOAL_WIDTH, HALF_GOAL_WIDTH]) {
       const sideNet = new THREE.Mesh(
-        new THREE.PlaneGeometry(GOAL_DEPTH, GOAL_HEIGHT, 6, 6),
-        netMat,
+        new THREE.PlaneGeometry(GOAL_DEPTH, GOAL_HEIGHT),
+        sideNetMat,
       );
       sideNet.position.set(sideSign * (GOAL_DEPTH / 2), GOAL_HEIGHT / 2, zOff);
       goalGroup.add(sideNet);
@@ -750,12 +957,12 @@ export class StadiumMatchEngine {
   private buildBallAndIndicators() {
     const ballTex = createBallTexture();
     this.ballMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(BALL_RADIUS, 20, 16),
+      new THREE.SphereGeometry(BALL_RADIUS, 24, 18),
       new THREE.MeshStandardMaterial({
         map: ballTex,
         color: 0xffffff,
-        roughness: 0.35,
-        metalness: 0.08,
+        roughness: 0.28,
+        metalness: 0.12,
       }),
     );
     this.ballMesh.castShadow = !this.isSoftwareGl;
@@ -898,8 +1105,12 @@ export class StadiumMatchEngine {
     group: THREE.Group;
     leftLeg: THREE.Group;
     rightLeg: THREE.Group;
+    leftShin: THREE.Group;
+    rightShin: THREE.Group;
     leftArm: THREE.Group;
     rightArm: THREE.Group;
+    leftForearm: THREE.Group;
+    rightForearm: THREE.Group;
     torso: THREE.Group;
   } {
     const group = new THREE.Group();
@@ -909,111 +1120,198 @@ export class StadiumMatchEngine {
     const shortsColor = isGk ? '#0f172a' : club.shortsColor;
     const socksColor = isGk ? '#10b981' : club.socksColor;
 
-    const jerseyMat = new THREE.MeshStandardMaterial({ color: jerseyColor, roughness: 0.72, metalness: 0.05 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.55, metalness: 0.1 });
-    const shortsMat = new THREE.MeshStandardMaterial({ color: shortsColor, roughness: 0.78 });
-    const socksMat = new THREE.MeshStandardMaterial({ color: socksColor, roughness: 0.75 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: card.appearance.skinTone, roughness: 0.65 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: card.appearance.hairColor, roughness: 0.85 });
-    const bootMat = new THREE.MeshStandardMaterial({ color: card.appearance.bootColor, roughness: 0.35, metalness: 0.25 });
+    // Distinct PBR roughness contrast: matte cotton/poly fabric vs mid-sheen skin vs glossy synthetic boots
+    const jerseyMat = new THREE.MeshStandardMaterial({ color: jerseyColor, roughness: 0.80, metalness: 0.03 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.48, metalness: 0.14 });
+    const shortsMat = new THREE.MeshStandardMaterial({ color: shortsColor, roughness: 0.82, metalness: 0.02 });
+    const socksMat = new THREE.MeshStandardMaterial({ color: socksColor, roughness: 0.78, metalness: 0.02 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: card.appearance.skinTone, roughness: 0.56, metalness: 0.02 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: card.appearance.hairColor, roughness: 0.88, metalness: 0.02 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: card.appearance.bootColor, roughness: 0.24, metalness: 0.35 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.32, metalness: 0.55 });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.46, metalness: 0.05 });
 
-    // Contact shadow disc grounded at bottom-center
+    // Grounded contact shadow disc
     const contactShadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.55, 16),
+      new THREE.CircleGeometry(0.58, 18),
       new THREE.MeshBasicMaterial({
         map: this.shadowTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.48,
+        opacity: 0.52,
       }),
     );
     contactShadow.rotation.x = -Math.PI / 2;
     contactShadow.position.y = 0.015;
     group.add(contactShadow);
 
-    // Torso assembly (chest, shoulders, collar, back trim stripe)
+    // Sculpted Athletic Torso (V-tapered chest, deltoid shoulders, collar ring, sash/panel, waist)
     const torso = new THREE.Group();
-    torso.position.y = 0.96;
+    torso.position.y = 0.94;
 
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.28), jerseyMat);
-    chest.position.y = 0.29;
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.175, 0.56, 12), jerseyMat);
+    chest.position.y = 0.30;
+    chest.scale.set(1.12, 1.0, 0.68);
     chest.castShadow = !this.isSoftwareGl;
     torso.add(chest);
 
-    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.3), trimMat);
-    collar.position.y = 0.57;
+    const shoulderGeo = new THREE.SphereGeometry(0.092, 10, 8);
+    const lShoulder = new THREE.Mesh(shoulderGeo, jerseyMat);
+    lShoulder.position.set(-0.24, 0.52, 0);
+    const rShoulder = new THREE.Mesh(shoulderGeo, jerseyMat);
+    rShoulder.position.set(0.24, 0.52, 0);
+    torso.add(lShoulder, rShoulder);
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.024, 8, 16), trimMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.58, 0.01);
     torso.add(collar);
 
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.54, 0.295), trimMat);
-    stripe.position.y = 0.29;
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.234, 0.18, 0.54, 10, 1, false, -0.35, 0.7), trimMat);
+    stripe.position.y = 0.30;
+    stripe.scale.set(1.13, 1.0, 0.70);
     torso.add(stripe);
 
-    const hips = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.2, 0.27), shortsMat);
-    hips.position.y = -0.05;
+    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.195, 0.21, 12), shortsMat);
+    hips.position.y = -0.04;
+    hips.scale.set(1.1, 1.0, 0.72);
     torso.add(hips);
 
-    // Head + Hair silhouette
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), skinMat);
-    head.position.y = 0.77;
+    // Sculpted Neck, Cranium, Jaw & Styled Hair
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.074, 0.11, 10), skinMat);
+    neck.position.y = 0.62;
+    torso.add(neck);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 12), skinMat);
+    head.position.y = 0.78;
+    head.scale.set(0.92, 1.08, 0.98);
     head.castShadow = !this.isSoftwareGl;
     torso.add(head);
 
-    const hairScaleY = card.appearance.hairStyle === 'afro' ? 1.25 : 0.75;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.178, 10, 8), hairMat);
-    hair.position.set(0, 0.83, -0.02);
-    hair.scale.set(1.02, hairScaleY, 1.02);
+    const style = card.appearance.hairStyle;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.172, 12, 10), hairMat);
+    if (style === 'afro') {
+      hair.position.set(0, 0.85, -0.02);
+      hair.scale.set(1.18, 1.24, 1.18);
+    } else if (style === 'long') {
+      hair.position.set(0, 0.81, -0.04);
+      hair.scale.set(1.04, 1.14, 1.08);
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 0.24, 8), hairMat);
+      tail.position.set(0, 0.67, -0.11);
+      tail.rotation.x = 0.25;
+      torso.add(tail);
+    } else if (style === 'buzz') {
+      hair.position.set(0, 0.85, 0.0);
+      hair.scale.set(0.92, 0.6, 0.94);
+    } else if (style === 'slick') {
+      hair.position.set(0, 0.85, -0.025);
+      hair.scale.set(0.94, 0.72, 1.05);
+    } else {
+      hair.position.set(0, 0.84, -0.015);
+      hair.scale.set(0.96, 0.76, 0.98);
+    }
     torso.add(hair);
 
-    // Arms
-    const armGeo = new THREE.BoxGeometry(0.12, 0.44, 0.12);
-    const sleeveGeo = new THREE.BoxGeometry(0.14, 0.18, 0.14);
+    // 2-Segment Articulated Arms (Upper Sleeve + Forearm + Hand / GK Glove)
+    const buildArm = (xOffset: number): { arm: THREE.Group; forearm: THREE.Group } => {
+      const arm = new THREE.Group();
+      arm.position.set(xOffset, 0.52, 0);
 
-    const leftArm = new THREE.Group();
-    leftArm.position.set(-0.3, 0.54, 0);
-    const lSleeve = new THREE.Mesh(sleeveGeo, jerseyMat);
-    lSleeve.position.y = -0.06;
-    const lFore = new THREE.Mesh(armGeo, skinMat);
-    lFore.position.y = -0.24;
-    leftArm.add(lSleeve, lFore);
-    torso.add(leftArm);
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.056, 0.21, 10), jerseyMat);
+      upper.position.y = -0.10;
+      upper.castShadow = !this.isSoftwareGl;
+      arm.add(upper);
 
-    const rightArm = new THREE.Group();
-    rightArm.position.set(0.3, 0.54, 0);
-    const rSleeve = new THREE.Mesh(sleeveGeo, jerseyMat);
-    rSleeve.position.y = -0.06;
-    const rFore = new THREE.Mesh(armGeo, skinMat);
-    rFore.position.y = -0.24;
-    rightArm.add(rSleeve, rFore);
-    torso.add(rightArm);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.032, 10), trimMat);
+      cuff.position.y = -0.20;
+      arm.add(cuff);
+
+      const forearm = new THREE.Group();
+      forearm.position.y = -0.22;
+
+      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.22, 10), skinMat);
+      lower.position.y = -0.11;
+      lower.castShadow = !this.isSoftwareGl;
+      forearm.add(lower);
+
+      const hand = new THREE.Mesh(
+        isGk ? new THREE.BoxGeometry(0.11, 0.14, 0.13) : new THREE.SphereGeometry(0.048, 8, 8),
+        isGk ? gloveMat : skinMat,
+      );
+      hand.position.set(0, -0.24, isGk ? 0.015 : 0);
+      forearm.add(hand);
+
+      arm.add(forearm);
+      torso.add(arm);
+      return { arm, forearm };
+    };
+
+    const { arm: leftArm, forearm: leftForearm } = buildArm(-0.275);
+    const { arm: rightArm, forearm: rightForearm } = buildArm(0.275);
 
     group.add(torso);
 
-    // Articulated Legs (Shorts -> Thigh -> Sock -> Boot)
-    const buildLeg = (xOffset: number): THREE.Group => {
+    // 2-Segment Articulated Legs (Shorts Thigh + Knee-hinged Calf Sock + Multi-Part Boot)
+    const buildLeg = (xOffset: number): { leg: THREE.Group; shin: THREE.Group } => {
       const leg = new THREE.Group();
-      leg.position.set(xOffset, 0.85, 0);
+      leg.position.set(xOffset, 0.86, 0);
 
-      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.34, 0.18), shortsMat);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.076, 0.35, 10), shortsMat);
       thigh.position.y = -0.17;
+      thigh.castShadow = !this.isSoftwareGl;
       leg.add(thigh);
 
-      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.42, 8), socksMat);
-      shin.position.y = -0.54;
+      const kneeSkin = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), skinMat);
+      kneeSkin.position.y = -0.35;
+      leg.add(kneeSkin);
+
+      const shin = new THREE.Group();
+      shin.position.y = -0.36;
+
+      const sockBand = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.055, 10), trimMat);
+      sockBand.position.y = -0.05;
+      shin.add(sockBand);
+
+      const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.073, 0.05, 0.36, 10), socksMat);
+      calf.position.y = -0.23;
+      calf.castShadow = !this.isSoftwareGl;
+      shin.add(calf);
+
+      // Sculpted Football Boot (upper + rounded toe cap + metallic stud soleplate)
+      const bootUpper = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.088, 0.21), bootMat);
+      bootUpper.position.set(0, -0.445, 0.035);
+      bootUpper.castShadow = !this.isSoftwareGl;
+      shin.add(bootUpper);
+
+      const bootToe = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), bootMat);
+      bootToe.position.set(0, -0.452, 0.13);
+      bootToe.scale.set(1.0, 0.72, 1.15);
+      shin.add(bootToe);
+
+      const soleplate = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.025, 0.25), soleMat);
+      soleplate.position.set(0, -0.492, 0.045);
+      shin.add(soleplate);
+
       leg.add(shin);
-
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.24), bootMat);
-      boot.position.set(0, -0.79, 0.04);
-      boot.castShadow = !this.isSoftwareGl;
-      leg.add(boot);
-
-      return leg;
+      return { leg, shin };
     };
 
-    const leftLeg = buildLeg(-0.13);
-    const rightLeg = buildLeg(0.13);
+    const { leg: leftLeg, shin: leftShin } = buildLeg(-0.128);
+    const { leg: rightLeg, shin: rightShin } = buildLeg(0.128);
     group.add(leftLeg, rightLeg);
 
-    return { group, leftLeg, rightLeg, leftArm, rightArm, torso };
+    return {
+      group,
+      leftLeg,
+      rightLeg,
+      leftShin,
+      rightShin,
+      leftArm,
+      rightArm,
+      leftForearm,
+      rightForearm,
+      torso,
+    };
   }
 
   public loadMatch(config: MatchConfig, startImmediately = true) {
@@ -1071,6 +1369,8 @@ export class StadiumMatchEngine {
           vx: 0,
           vz: 0,
           facing: team === 'home' ? 0 : Math.PI,
+          visualYaw: team === 'home' ? Math.PI / 2 : -Math.PI / 2,
+          turnRate: 0,
           stamina: 100,
           baseX,
           baseZ,
@@ -1109,6 +1409,10 @@ export class StadiumMatchEngine {
 
   private snapCameraToKickoff() {
     if (this.mode === 'title') return;
+    this.camFocusX = 0;
+    this.camFocusZ = 0;
+    this.camLookX = 0;
+    this.camLookZ = 0;
     if (this.cameraPreset === 'broadcast') {
       this.camera.position.set(0, 29, 42);
     } else if (this.cameraPreset === 'dynamic') {
@@ -1139,10 +1443,13 @@ export class StadiumMatchEngine {
     this.chargingAction = null;
     this.chargeSource = null;
     this.chargeAmount = 0;
+    this.passBufferTimer = 0;
     this.justPressed.clear();
-    this.hasMouseMoved = false;
     this.mouseWorldX = kickingTeam === 'home' ? 2 : -2;
     this.mouseWorldZ = 0;
+    this.ballTrailTimer = 0;
+    this.lastShotPowerTier = null;
+    this.lastShotFinesseTier = null;
 
     for (const p of this.players) {
       if (p.team === kickingTeam && p.index === 9) {
@@ -1166,13 +1473,19 @@ export class StadiumMatchEngine {
       p.skillTimer = 0;
       p.skillType = null;
       p.facing = p.team === 'home' ? 0 : Math.PI;
+      p.visualYaw = Math.atan2(Math.cos(p.facing), Math.sin(p.facing));
+      p.turnRate = 0;
       p.group.position.set(p.x, 0, p.z);
-      p.group.rotation.y = Math.atan2(Math.cos(p.facing), Math.sin(p.facing));
+      p.group.rotation.y = p.visualYaw;
       p.torso.rotation.set(0, 0, 0);
       p.leftLeg.rotation.x = 0;
       p.rightLeg.rotation.x = 0;
+      p.leftShin.rotation.x = 0;
+      p.rightShin.rotation.x = 0;
       p.leftArm.rotation.x = 0;
       p.rightArm.rotation.x = 0;
+      p.leftForearm.rotation.x = -0.35;
+      p.rightForearm.rotation.x = -0.35;
     }
     this.userControlledIdx = 9;
     this.ballMesh.position.set(0, BALL_RADIUS, 0);
@@ -1195,6 +1508,7 @@ export class StadiumMatchEngine {
     } else if (mode === 'playing') {
       this.heldKeys.clear();
       this.justPressed.clear();
+      this.passBufferTimer = 0;
       this.chargingAction = null;
       this.chargeSource = null;
       this.chargeAmount = 0;
@@ -1215,13 +1529,11 @@ export class StadiumMatchEngine {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
+    window.addEventListener('contextmenu', this.onContextMenu);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
-
-    const dom = this.renderer.domElement;
-    dom.addEventListener('mousemove', this.onMouseMove);
-    dom.addEventListener('mousedown', this.onMouseDown);
-    dom.addEventListener('mouseup', this.onMouseUp);
-    dom.addEventListener('contextmenu', this.onContextMenu);
   }
 
   private onResize = () => {
@@ -1235,6 +1547,7 @@ export class StadiumMatchEngine {
   private onWindowBlur = () => {
     this.heldKeys.clear();
     this.justPressed.clear();
+    this.passBufferTimer = 0;
     this.chargingAction = null;
     this.chargeSource = null;
     this.chargeAmount = 0;
@@ -1243,6 +1556,7 @@ export class StadiumMatchEngine {
   private onVisibilityChange = () => {
     if (document.hidden) {
       this.heldKeys.clear();
+      this.passBufferTimer = 0;
       this.chargingAction = null;
       this.chargeSource = null;
     }
@@ -1284,14 +1598,14 @@ export class StadiumMatchEngine {
       this.chargeAmount = 0.16;
     } else if (e.code === this.keyBindings.finesseMod && !this.chargingAction) {
       const user = this.getUserPlayer();
-      if (user && this.isBallNearPlayer(user, 2.35)) {
+      if (user && this.isBallNearPlayer(user, 2.55, 2.0)) {
         this.chargingAction = 'finesse';
         this.chargeSource = 'key';
         this.chargeAmount = 0.18;
       }
     } else if (e.code === this.keyBindings.powerShotMod && !this.chargingAction) {
       const user = this.getUserPlayer();
-      if (user && this.isBallNearPlayer(user, 2.35)) {
+      if (user && this.isBallNearPlayer(user, 2.55, 2.0)) {
         this.chargingAction = 'power';
         this.chargeSource = 'key';
         this.chargeAmount = 0.22;
@@ -1340,6 +1654,11 @@ export class StadiumMatchEngine {
     if (this.mode === 'playing') e.preventDefault();
   };
 
+  private isInteractiveUiTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    return Boolean(target.closest('button, a, input, select, textarea, [role="dialog"]'));
+  }
+
   private onMouseMove = (e: MouseEvent) => {
     if (this.mode !== 'playing') return;
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -1355,22 +1674,33 @@ export class StadiumMatchEngine {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (this.mode !== 'playing' || !this.keyBindings.mouseClickPassShoot) return;
+    if (this.mode !== 'playing') return;
+    if (this.isInteractiveUiTarget(e.target)) return;
+    if (this.keyBindings.mouseClickPassShoot === false) return;
+
     this.onMouseMove(e);
     const user = this.getUserPlayer();
     if (e.button === 0) {
-      // Left click: Lob if Q held, Through if W held, Pass when on/near ball, Tackle when defending
+      // Left click: Lob if Q held, Through Ball if W held, Pass when on/approaching ball (buffered!)
       if (this.heldKeys.has(this.keyBindings.lobCross)) {
         this.chargingAction = null;
         this.chargeSource = null;
         this.chargeAmount = 0;
         this.justPressed.add('__MOUSE_LOB__');
+        this.passBufferMode = 'lob';
+        this.passBufferTimer = 0.24;
+      } else if (this.heldKeys.has(this.keyBindings.throughBall)) {
+        this.justPressed.add('__MOUSE_PASS__');
+        this.passBufferMode = 'through';
+        this.passBufferTimer = 0.24;
       } else {
         this.justPressed.add('__MOUSE_PASS__');
+        this.passBufferMode = 'pass';
+        this.passBufferTimer = 0.24;
       }
     } else if (e.button === 2) {
-      // Right click: Charge Shoot (F=Finesse, R=Power Shot) when near ball, else Lunge Tackle on defense
-      const nearBall = user ? this.isBallNearPlayer(user, 2.55) : false;
+      // Right click: Charge Shoot (F=Finesse, R=Power Shot) when near ball/in possession, else Lunge Tackle on defense
+      const nearBall = user ? this.isBallNearPlayer(user, 2.85, 2.05) : false;
       if (nearBall || this.lastControlPlayer?.team === 'home') {
         const mode: 'shoot' | 'finesse' | 'power' = this.heldKeys.has(this.keyBindings.powerShotMod)
           ? 'power'
@@ -1387,7 +1717,7 @@ export class StadiumMatchEngine {
   };
 
   private onMouseUp = (e: MouseEvent) => {
-    if (this.mode !== 'playing' || !this.keyBindings.mouseClickPassShoot) return;
+    if (this.mode !== 'playing' || this.keyBindings.mouseClickPassShoot === false) return;
     if (
       e.button === 2 &&
       this.chargeSource === 'mouse' &&
@@ -1419,9 +1749,14 @@ export class StadiumMatchEngine {
     return { dx: Math.cos(user.facing), dz: Math.sin(user.facing) };
   }
 
-  private isBallNearPlayer(p: SimPlayer, radius = 1.35): boolean {
+  private isBallNearPlayer(p: SimPlayer, radius = 1.35, maxHeight = 1.75): boolean {
     const dist = Math.hypot(this.ball.x - p.x, this.ball.z - p.z);
-    return dist < radius && this.ball.y < 1.65;
+    return dist < radius && this.ball.y < maxHeight;
+  }
+
+  private triggerPlayStyleFlash(label: string, tier: PlayStyleTier, color: string) {
+    this.playStyleFlash = { label, tier, color };
+    this.playStyleFlashTimer = 1.35;
   }
 
   private getNextSwitchTarget(user: SimPlayer, inputDirX: number, inputDirZ: number): number {
@@ -1495,6 +1830,9 @@ export class StadiumMatchEngine {
       carrier.index === this.userControlledIdx &&
       this.heldKeys.has(this.keyBindings.tackle);
 
+    const carrierBruiser = getPlayStyleTier(carrier.card.playstyles, 'bruiser');
+    const tacklerBruiser = getPlayStyleTier(tackler.card.playstyles, 'bruiser');
+
     const result = resolveTackleContest(
       {
         x: carrier.x,
@@ -1503,6 +1841,7 @@ export class StadiumMatchEngine {
         dri: carrier.card.stats.dri,
         phy: carrier.card.stats.phy,
         isShielding: carrierIsShielding,
+        bruiserTier: carrierBruiser,
       },
       {
         x: tackler.x,
@@ -1512,12 +1851,16 @@ export class StadiumMatchEngine {
         def: tackler.card.stats.def,
         phy: tackler.card.stats.phy,
         isLunging: tackler.tackleTimer > 0,
+        bruiserTier: tacklerBruiser,
       },
       this.ball.x,
       this.ball.z,
     );
 
     if (result.outcome === 'won') {
+      if (!isTitleDemo && tackler.team === 'home' && tacklerBruiser) {
+        this.triggerPlayStyleFlash('BRUISER', tacklerBruiser, '#ef4444');
+      }
       carrier.stumbleTimer = result.carrierStumble;
       carrier.touchCooldown = 0.45;
       tackler.stumbleTimer = result.tacklerStumble;
@@ -1545,11 +1888,14 @@ export class StadiumMatchEngine {
         this.ball.x,
         0.1,
         this.ball.z,
-        6,
-        tackler.team === 'home' ? 0x86efac : 0xfca5a5,
-        3.2,
+        tacklerBruiser ? 10 : 6,
+        tacklerBruiser ? 0xef4444 : tackler.team === 'home' ? 0x86efac : 0xfca5a5,
+        3.5,
       );
     } else if (result.outcome === 'shielded') {
+      if (!isTitleDemo && carrier.team === 'home' && carrierBruiser) {
+        this.triggerPlayStyleFlash('BRUISER', carrierBruiser, '#ef4444');
+      }
       tackler.touchCooldown = 0.36;
       tackler.stumbleTimer = result.tacklerStumble;
       this.ball.vx = carrier.vx + result.knockVx * 0.35;
@@ -1562,7 +1908,7 @@ export class StadiumMatchEngine {
 
   private executeChargedShot(power: number, explicitMode?: ShotMode) {
     const user = this.getUserPlayer();
-    if (!user || !this.isBallNearPlayer(user, 2.35)) return;
+    if (!user || (!this.isBallNearPlayer(user, 2.85, 2.1) && this.lastControlPlayer !== user)) return;
 
     const aim = this.getUserAimVector(user);
     const shotMode: ShotMode =
@@ -1573,6 +1919,9 @@ export class StadiumMatchEngine {
           ? 'finesse'
           : 'normal');
 
+    const finesseTier = getPlayStyleTier(user.card.playstyles, 'finesse');
+    const powerTier = getPlayStyleTier(user.card.playstyles, 'powershot');
+
     const vel = computeShotVelocity(
       user.x,
       user.z,
@@ -1582,6 +1931,8 @@ export class StadiumMatchEngine {
       power,
       user.card.stats.sho,
       shotMode,
+      Math.random,
+      user.card.playstyles,
     );
 
     this.ball.vx = vel.vx;
@@ -1591,24 +1942,37 @@ export class StadiumMatchEngine {
     this.ball.lastTouchTeam = 'home';
     this.ball.lastTouchPlayerName = user.card.shortName;
     this.lastControlPlayer = null;
+    this.passBufferTimer = 0;
     user.kickTimer = 0.28;
     user.touchCooldown = 0.26;
     this.stats.homeShots += 1;
     if (Math.abs(user.z) < 22) this.stats.homeShotsOnTarget += 1;
 
-    if (shotMode === 'power') {
-      this.shakeTrauma = Math.min(1, this.shakeTrauma + 0.32);
+    this.lastShotPowerTier = shotMode !== 'finesse' ? powerTier : null;
+    this.lastShotFinesseTier = shotMode === 'finesse' ? finesseTier : null;
+
+    if (shotMode === 'finesse') {
+      this.ballTrailTimer = finesseTier ? 1.15 : 0.72;
+      this.ballTrailColor = finesseTier ? 0xc084fc : 0xfacc15;
+      if (finesseTier) this.triggerPlayStyleFlash('FINESSE SHOT', finesseTier, '#c084fc');
+      soundEngine.playKick(Math.min(1, 0.58 + power * 0.42));
+      this.spawnParticles(this.ball.x, 0.14, this.ball.z, finesseTier ? 14 : 8, this.ballTrailColor, 5.2);
+    } else if (shotMode === 'power' || powerTier) {
+      this.ballTrailTimer = powerTier ? 0.95 : 0.55;
+      this.ballTrailColor = 0xf97316;
+      if (powerTier) this.triggerPlayStyleFlash('POWER SHOT', powerTier, '#f97316');
+      this.shakeTrauma = Math.min(1, this.shakeTrauma + (powerTier === 'gold' ? 0.48 : 0.32));
       soundEngine.playKick(1.0);
-      this.spawnParticles(this.ball.x, 0.14, this.ball.z, 12, 0xf59e0b, 6.2);
+      this.spawnParticles(this.ball.x, 0.14, this.ball.z, 14, 0xf59e0b, 6.8);
     } else {
       soundEngine.playKick(Math.min(1, 0.55 + power * 0.45));
-      this.spawnParticles(this.ball.x, 0.1, this.ball.z, 8, shotMode === 'finesse' ? 0xfacc15 : 0x86efac, 4.5);
+      this.spawnParticles(this.ball.x, 0.1, this.ball.z, 8, 0x86efac, 4.5);
     }
   }
 
   private executeChargedLob(power: number) {
     const user = this.getUserPlayer();
-    if (!user || !this.isBallNearPlayer(user, 2.35)) return;
+    if (!user || (!this.isBallNearPlayer(user, 2.85, 2.1) && this.lastControlPlayer !== user)) return;
 
     const aim = this.getUserAimVector(user);
     const mates = this.players
@@ -1616,7 +1980,8 @@ export class StadiumMatchEngine {
       .map((p) => ({ index: p.index, x: p.x, z: p.z, vx: p.vx, vz: p.vz }));
 
     const target = computePassTarget(user.x, user.z, aim.dx, aim.dz, mates, user.index);
-    const spd = 15 + power * 13;
+    const pasBonus = 0.9 + (user.card.stats.pas / 100) * 0.22;
+    const spd = (15 + power * 13) * pasBonus;
     if (target) {
       const dx = target.targetX - this.ball.x;
       const dz = target.targetZ - this.ball.z;
@@ -1630,9 +1995,13 @@ export class StadiumMatchEngine {
       this.ball.vz = aim.dz * spd;
     }
     this.ball.vy = 6.2 + power * 5.2;
+    this.ball.spinY = 0;
     this.ball.lastTouchTeam = 'home';
     this.ball.lastTouchPlayerName = user.card.shortName;
     this.lastControlPlayer = null;
+    this.passBufferTimer = 0;
+    this.lastShotPowerTier = null;
+    this.lastShotFinesseTier = null;
     user.kickTimer = 0.28;
     user.touchCooldown = 0.26;
     soundEngine.playKick(0.7);
@@ -1643,6 +2012,7 @@ export class StadiumMatchEngine {
     if (!user) return;
 
     if (this.autoSwitchCooldown > 0) this.autoSwitchCooldown -= dt;
+    if (this.passBufferTimer > 0) this.passBufferTimer = Math.max(0, this.passBufferTimer - dt);
 
     // Charge bar progression
     if (this.chargingAction) {
@@ -1652,6 +2022,7 @@ export class StadiumMatchEngine {
     const moveInput = this.getMovementInput(user);
 
     // Skill move shortcuts
+    const techTier = getPlayStyleTier(user.card.playstyles, 'technical');
     const skillTriggers: Array<[string, SkillMoveType]> = [
       [this.keyBindings.skillBallRoll, 'ballroll'],
       [this.keyBindings.skillStepover, 'stepover'],
@@ -1667,8 +2038,9 @@ export class StadiumMatchEngine {
         user.skillDir = Math.random() > 0.5 ? 1 : -1;
         this.activeSkillLabel = prof.label;
         this.skillLabelTimer = 1.1;
-        if (this.isBallNearPlayer(user, 1.8)) {
-          this.spawnParticles(user.x, 0.1, user.z, 6, 0xfacc15, 3.2);
+        if (techTier) this.triggerPlayStyleFlash('TECHNICAL', techTier, '#ec4899');
+        if (this.isBallNearPlayer(user, 2.0)) {
+          this.spawnParticles(user.x, 0.1, user.z, techTier ? 10 : 6, techTier ? 0xec4899 : 0xfacc15, 3.6);
         }
       }
     }
@@ -1687,10 +2059,11 @@ export class StadiumMatchEngine {
     const activeUser = this.getUserPlayer() ?? user;
 
     // Auto-switch on defense when ball is far from user & moving toward another defender
-    const userHasBall = this.lastControlPlayer === activeUser || this.isBallNearPlayer(activeUser, 1.45);
+    const userHasBall = this.lastControlPlayer === activeUser || this.isBallNearPlayer(activeUser, 1.85);
     if (
       !switchPressed &&
       !userHasBall &&
+      this.passBufferTimer <= 0 &&
       activeUser.kickTimer <= 0 &&
       this.autoSwitchCooldown <= 0 &&
       this.lastControlPlayer?.team !== 'home'
@@ -1715,62 +2088,97 @@ export class StadiumMatchEngine {
     const ctrlUser = this.getUserPlayer() ?? activeUser;
     const ctrlMove = this.getMovementInput(ctrlUser);
 
-    // Pass / Lob / Through Ball / Tackle
+    // Pass / Lob / Through Ball / Tackle (with 240ms Left-Click input buffer so passes NEVER fizzle!)
+    const kbPass = this.justPressed.has(this.keyBindings.pass);
+    const kbThrough = this.justPressed.has(this.keyBindings.throughBall);
+    if (kbPass) {
+      this.passBufferMode = 'pass';
+      this.passBufferTimer = 0.24;
+    } else if (kbThrough) {
+      this.passBufferMode = 'through';
+      this.passBufferTimer = 0.24;
+    }
+
     const passPressed =
-      this.justPressed.has(this.keyBindings.pass) ||
-      this.justPressed.has('__MOUSE_PASS__');
-    const lobClickPressed = this.justPressed.has('__MOUSE_LOB__');
-    const throughPressed = this.justPressed.has(this.keyBindings.throughBall);
+      kbPass ||
+      this.justPressed.has('__MOUSE_PASS__') ||
+      (this.passBufferTimer > 0 && (this.passBufferMode === 'pass' || this.passBufferMode === 'through'));
+    const lobClickPressed =
+      this.justPressed.has('__MOUSE_LOB__') ||
+      (this.passBufferTimer > 0 && this.passBufferMode === 'lob');
+    const throughActive = kbThrough || (passPressed && this.passBufferMode === 'through');
     const tacklePressed =
       this.justPressed.has(this.keyBindings.tackle) ||
       this.justPressed.has('__MOUSE_LUNGE__');
 
-    const canKickBall = this.isBallNearPlayer(ctrlUser, 2.25) && ctrlUser.stumbleTimer <= 0;
+    const canKickBall =
+      (this.isBallNearPlayer(ctrlUser, 2.85, 2.05) || this.lastControlPlayer === ctrlUser) &&
+      ctrlUser.stumbleTimer <= 0;
 
     if (lobClickPressed && canKickBall) {
-      this.executeChargedLob(0.42);
-    } else if ((passPressed || throughPressed) && canKickBall) {
+      this.executeChargedLob(0.44);
+    } else if ((passPressed || throughActive) && canKickBall) {
       const aim = this.getUserAimVector(ctrlUser);
       const mates = this.players
         .filter((p) => p.team === 'home')
         .map((p) => ({ index: p.index, x: p.x, z: p.z, vx: p.vx, vz: p.vz }));
 
       const target = computePassTarget(ctrlUser.x, ctrlUser.z, aim.dx, aim.dz, mates, ctrlUser.index);
-      const speed = throughPressed ? 23 : 19.5;
+      const pasFactor = 0.88 + (ctrlUser.card.stats.pas / 100) * 0.26;
+      const tikiTier = getPlayStyleTier(ctrlUser.card.playstyles, 'tikitaka');
+      const tikiSpeedMult = tikiTier === 'gold' ? 1.24 : tikiTier === 'silver' ? 1.12 : 1.0;
+
+      const baseSpd = (throughActive ? 23 : 19.5) * pasFactor * tikiSpeedMult;
       if (target) {
-        const leadX = throughPressed ? target.targetX + 5.5 : target.targetX;
+        const leadX = throughActive ? target.targetX + aim.dx * 5.2 : target.targetX;
+        const leadZ = throughActive ? target.targetZ + aim.dz * 5.2 : target.targetZ;
         const dx = leadX - this.ball.x;
-        const dz = target.targetZ - this.ball.z;
+        const dz = leadZ - this.ball.z;
         const dist = Math.hypot(dx, dz) || 1;
-        const passSpd = Math.min(27, Math.max(13, dist * 1.15 + (throughPressed ? 4 : 0)));
+        const passSpd = Math.min(32, Math.max(14, dist * 1.15 * pasFactor * tikiSpeedMult + (throughActive ? 4 : 0)));
         this.ball.vx = (dx / dist) * passSpd;
         this.ball.vz = (dz / dist) * passSpd;
         this.userControlledIdx = target.targetIndex;
         this.autoSwitchCooldown = 0.5;
       } else {
-        this.ball.vx = aim.dx * speed;
-        this.ball.vz = aim.dz * speed;
+        this.ball.vx = aim.dx * baseSpd;
+        this.ball.vz = aim.dz * baseSpd;
       }
-      this.ball.vy = throughPressed ? 1.4 : 0.4;
+      this.ball.vy = throughActive ? 1.45 : 0.38;
+      this.ball.spinY = 0;
       this.ball.lastTouchTeam = 'home';
       this.ball.lastTouchPlayerName = ctrlUser.card.shortName;
       this.lastControlPlayer = null;
+      this.passBufferTimer = 0;
+      this.lastShotPowerTier = null;
+      this.lastShotFinesseTier = null;
       ctrlUser.kickTimer = 0.28;
-      ctrlUser.touchCooldown = 0.24;
+      ctrlUser.touchCooldown = 0.22;
       soundEngine.playKick(0.45);
+      if (tikiTier) {
+        this.ballTrailTimer = 0.55;
+        this.ballTrailColor = 0x10b981;
+        this.triggerPlayStyleFlash('TIKI-TAKA', tikiTier, '#10b981');
+        this.spawnParticles(this.ball.x, 0.22, this.ball.z, 8, 0x10b981, 4.4);
+      }
     } else if (
-      (tacklePressed || (passPressed && !canKickBall)) &&
+      (tacklePressed ||
+        (this.justPressed.has('__MOUSE_PASS__') &&
+          !canKickBall &&
+          this.lastControlPlayer?.team === 'away')) &&
       this.lastControlPlayer !== ctrlUser
     ) {
-      // Physical Lunge / Stand Tackle when defending or contesting loose ball
+      // Physical Lunge / Stand Tackle ONLY when defending against opponent or explicitly pressing Tackle
+      this.passBufferTimer = 0;
       if (ctrlUser.tackleTimer <= 0 && ctrlUser.stumbleTimer <= 0) {
         ctrlUser.tackleTimer = 0.34;
         const aim = this.getUserAimVector(ctrlUser);
-        ctrlUser.vx += aim.dx * 7.4;
-        ctrlUser.vz += aim.dz * 7.4;
+        const defScale = 1 + (ctrlUser.card.stats.def / 100) * 0.2;
+        ctrlUser.vx += aim.dx * 7.4 * defScale;
+        ctrlUser.vz += aim.dz * 7.4 * defScale;
         if (this.lastControlPlayer && this.lastControlPlayer.team !== 'home') {
           this.resolveDualContest(this.lastControlPlayer, ctrlUser, false);
-        } else if (this.isBallNearPlayer(ctrlUser, 1.85)) {
+        } else if (this.isBallNearPlayer(ctrlUser, 1.95)) {
           this.stats.homeTackles += 1;
           this.lastControlPlayer = null;
           this.ball.vx = aim.dx * 9.2;
@@ -1794,25 +2202,42 @@ export class StadiumMatchEngine {
       ctrlUser.stamina > 8 &&
       inputLen > 0.1 &&
       throttle > 0.65;
-    const baseSpeed = 6.2 + (ctrlUser.card.stats.pac / 100) * 3.1;
-    let maxSpeed = baseSpeed * (sprinting ? 1.32 : isShielding ? 0.68 : 1.0) * (throttle || 1);
+    const rapidTier = getPlayStyleTier(ctrlUser.card.playstyles, 'rapid');
+    const rapidMult = rapidTier === 'gold' ? 1.14 : rapidTier === 'silver' ? 1.07 : 1.0;
+    const baseSpeed = 6.2 + (ctrlUser.card.stats.pac / 100) * 3.3;
+    let maxSpeed =
+      baseSpeed *
+      (sprinting ? 1.32 * rapidMult : isShielding ? 0.68 : 1.0) *
+      (throttle || 1);
     if (ctrlUser.stumbleTimer > 0) maxSpeed *= 0.35;
 
     if (ctrlUser.skillTimer > 0 && ctrlUser.skillType) {
       const prof = getSkillMoveProfile(ctrlUser.skillType);
-      maxSpeed *= prof.speedBoost;
+      const ctrlTechTier = getPlayStyleTier(ctrlUser.card.playstyles, 'technical');
+      const techBoost = ctrlTechTier === 'gold' ? 1.14 : ctrlTechTier === 'silver' ? 1.07 : 1.0;
+      maxSpeed *= prof.speedBoost * techBoost;
     }
 
     const targetVx = ix * maxSpeed;
     const targetVz = iz * maxSpeed;
-    const accel = 1 - Math.exp(-12 * dt);
+    const turnResponsiveness = 11.5 + (ctrlUser.card.stats.dri / 100) * 3.5;
+    const accel = 1 - Math.exp(-turnResponsiveness * dt);
     ctrlUser.vx = THREE.MathUtils.lerp(ctrlUser.vx, targetVx, accel);
     ctrlUser.vz = THREE.MathUtils.lerp(ctrlUser.vz, targetVz, accel);
 
+    const phyRecovery = 8.5 + (ctrlUser.card.stats.phy / 100) * 3.5;
+    const rapidDrainFactor = rapidTier === 'gold' ? 0.55 : rapidTier === 'silver' ? 0.72 : 1.0;
     if (sprinting) {
-      ctrlUser.stamina = Math.max(0, ctrlUser.stamina - dt * 16);
+      ctrlUser.stamina = Math.max(0, ctrlUser.stamina - dt * 15 * rapidDrainFactor);
+      if (rapidTier) {
+        this.rapidTrailAccum += dt;
+        if (this.rapidTrailAccum >= 0.09) {
+          this.rapidTrailAccum = 0;
+          this.spawnParticles(ctrlUser.x, 0.15, ctrlUser.z, 2, 0x06b6d4, 2.5);
+        }
+      }
     } else {
-      ctrlUser.stamina = Math.min(100, ctrlUser.stamina + dt * 9);
+      ctrlUser.stamina = Math.min(100, ctrlUser.stamina + dt * phyRecovery);
     }
 
     if (inputLen > 0.1) {
@@ -1822,16 +2247,18 @@ export class StadiumMatchEngine {
     // Loose ball claim or active physical dribble touch for user (velocity-driven, no ball teleport)
     if (
       this.lastControlPlayer === null &&
-      this.isBallNearPlayer(ctrlUser, 1.25) &&
-      this.ball.y < 1.35 &&
+      this.isBallNearPlayer(ctrlUser, 1.35) &&
+      this.ball.y < 1.45 &&
       ctrlUser.kickTimer <= 0 &&
       ctrlUser.touchCooldown <= 0 &&
       ctrlUser.stumbleTimer <= 0
     ) {
       this.lastControlPlayer = ctrlUser;
+      const tikiFirstTouch = getPlayStyleTier(ctrlUser.card.playstyles, 'tikitaka');
+      const retain = tikiFirstTouch === 'gold' ? 0.1 : tikiFirstTouch === 'silver' ? 0.16 : 0.25;
       // First-touch cushion toward player's velocity
-      this.ball.vx = this.ball.vx * 0.25 + ctrlUser.vx * 0.85;
-      this.ball.vz = this.ball.vz * 0.25 + ctrlUser.vz * 0.85;
+      this.ball.vx = this.ball.vx * retain + ctrlUser.vx * 0.85;
+      this.ball.vz = this.ball.vz * retain + ctrlUser.vz * 0.85;
       this.ball.lastTouchTeam = 'home';
       this.ball.lastTouchPlayerName = ctrlUser.card.shortName;
     } else if (
@@ -1851,11 +2278,14 @@ export class StadiumMatchEngine {
       !this.chargingAction
     ) {
       let lateral = 0;
+      const ctrlTechTier = getPlayStyleTier(ctrlUser.card.playstyles, 'technical');
       if (ctrlUser.skillTimer > 0 && ctrlUser.skillType) {
         const prof = getSkillMoveProfile(ctrlUser.skillType);
+        const techLat = ctrlTechTier === 'gold' ? 1.3 : ctrlTechTier === 'silver' ? 1.15 : 1.0;
         lateral =
           Math.sin((ctrlUser.skillTimer / prof.duration) * Math.PI) *
           prof.lateralShift *
+          techLat *
           ctrlUser.skillDir;
       }
 
@@ -1873,6 +2303,8 @@ export class StadiumMatchEngine {
         isSprinting: sprinting,
         lateralOffset: lateral,
         dt,
+        technicalTier: ctrlTechTier,
+        rapidTier,
       });
       this.ball.vx = touch.vx;
       this.ball.vz = touch.vz;
@@ -1989,28 +2421,46 @@ export class StadiumMatchEngine {
           const gkTarget = computeGkTarget(p.team, this.ball.x, this.ball.z, this.ball.vx, this.ball.vz);
           targetX = gkTarget.x;
           targetZ = gkTarget.z;
-          aiSprint = Math.abs(this.ball.vx) > 10;
+          aiSprint = Math.abs(this.ball.vx) > 8 && Math.abs(this.ball.vx) < 18;
 
-          // GK Shot-Stopping / Parry & Box Clearance
+          // Realistic GK Shot-Stopping / Reflex Dive Contest & Box Clearance
           if (
             this.lastControlPlayer?.team !== p.team &&
             p.kickTimer <= 0 &&
-            Math.hypot(this.ball.x - p.x, this.ball.z - p.z) < 1.85 &&
-            this.ball.y < GOAL_HEIGHT + 0.28
+            p.touchCooldown <= 0 &&
+            Math.hypot(this.ball.x - p.x, this.ball.z - p.z) < 1.35 &&
+            this.ball.y < GOAL_HEIGHT + 0.18
           ) {
-            const shotSpeed = Math.hypot(this.ball.vx, this.ball.vz);
-            const towardOwnGoal = this.ball.vx * attackSign < -2.5;
-            if (shotSpeed > 11.5 && towardOwnGoal) {
+            const gkRes = resolveGkSaveContest({
+              gkX: p.x,
+              gkZ: p.z,
+              gkOvr: p.card.ovr,
+              ballX: this.ball.x,
+              ballY: this.ball.y,
+              ballZ: this.ball.z,
+              ballVx: this.ball.vx,
+              ballVy: this.ball.vy,
+              ballVz: this.ball.vz,
+              ballSpinY: this.ball.spinY,
+              attackSign,
+              difficulty,
+              shotPowerStyleTier: this.lastShotPowerTier,
+              shotFinesseStyleTier: this.lastShotFinesseTier,
+            });
+
+            if (gkRes.outcome === 'parried') {
               this.lastControlPlayer = null;
-              this.ball.vx = attackSign * (9 + Math.random() * 6);
-              this.ball.vz = (this.ball.z >= 0 ? 1 : -1) * (5.5 + Math.random() * 5.5);
-              this.ball.vy = 2.6 + Math.random() * 1.5;
+              this.ball.vx = gkRes.parryVx;
+              this.ball.vy = gkRes.parryVy;
+              this.ball.vz = gkRes.parryVz;
               this.ball.lastTouchTeam = p.team;
               this.ball.lastTouchPlayerName = p.card.shortName;
               p.kickTimer = 0.45;
+              p.tackleTimer = 0.32;
+              p.touchCooldown = 0.3;
               soundEngine.playKick(0.75);
               this.spawnParticles(this.ball.x, 0.9, this.ball.z, 8, 0xfacc15, 4);
-            } else {
+            } else if (gkRes.outcome === 'caught') {
               const clearZ = p.z >= 0 ? 14 : -14;
               this.lastControlPlayer = null;
               this.ball.vx = attackSign * 22;
@@ -2019,7 +2469,12 @@ export class StadiumMatchEngine {
               this.ball.lastTouchTeam = p.team;
               this.ball.lastTouchPlayerName = p.card.shortName;
               p.kickTimer = 0.65;
+              p.touchCooldown = 0.4;
               soundEngine.playKick(0.65);
+            } else {
+              // GK beaten by pace, curl, or corner placement — dive but let shot pass into net!
+              p.tackleTimer = 0.36;
+              p.touchCooldown = 0.42;
             }
           }
         } else {
@@ -2031,15 +2486,24 @@ export class StadiumMatchEngine {
           let nearestOppDist = 99;
           let nearestOppDx = 0;
           let nearestOppDz = 0;
-          for (const opp of this.players) {
-            if (opp.team === p.team) continue;
-            const odx = opp.x - p.x;
-            const odz = opp.z - p.z;
+          let nearestMateDist = 99;
+          let nearestMateDx = 0;
+          let nearestMateDz = 0;
+          for (const other of this.players) {
+            if (other === p || other.index === 0) continue;
+            const odx = other.x - p.x;
+            const odz = other.z - p.z;
             const od = Math.hypot(odx, odz);
-            if (od < nearestOppDist) {
-              nearestOppDist = od;
-              nearestOppDx = odx;
-              nearestOppDz = odz;
+            if (other.team !== p.team) {
+              if (od < nearestOppDist) {
+                nearestOppDist = od;
+                nearestOppDx = odx;
+                nearestOppDz = odz;
+              }
+            } else if (od < nearestMateDist) {
+              nearestMateDist = od;
+              nearestMateDx = odx;
+              nearestMateDz = odz;
             }
           }
 
@@ -2072,6 +2536,9 @@ export class StadiumMatchEngine {
             nearestOpponentDist: nearestOppDist,
             nearestOpponentDx: nearestOppDx,
             nearestOpponentDz: nearestOppDz,
+            nearestTeammateDist: nearestMateDist,
+            nearestTeammateDx: nearestMateDx,
+            nearestTeammateDz: nearestMateDz,
             opposingGkZ: p.team === 'home' ? awayGkZ : homeGkZ,
             hasForwardPassOption: hasForwardOption,
             difficulty,
@@ -2206,6 +2673,7 @@ export class StadiumMatchEngine {
         const dist = Math.hypot(dx, dz);
         const sprintBoost = aiSprint ? 1.18 : 0.94;
         let aiSpeed = (5.6 + (p.card.stats.pac / 100) * 2.9) * aiPaceScale * sprintBoost;
+        if (isGk) aiSpeed = Math.min(aiSpeed * 0.72, 6.2);
         if (p.stumbleTimer > 0) aiSpeed *= 0.35;
 
         if (dist > 0.35) {
@@ -2226,46 +2694,82 @@ export class StadiumMatchEngine {
       p.x = THREE.MathUtils.clamp(p.x + p.vx * dt, -HALF_LENGTH - 2.5, HALF_LENGTH + 2.5);
       p.z = THREE.MathUtils.clamp(p.z + p.vz * dt, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
 
-      // Update 3D Rig transform & stride animation synced to distance traveled
+      // Update 3D Rig transform, smooth turning, body lean & 2-segment stride kinematics
       const speed = Math.hypot(p.vx, p.vz);
-      p.stridePhase += speed * dt * 2.1;
-      const swing = Math.min(0.75, speed * 0.085) * Math.sin(p.stridePhase);
+      p.stridePhase += speed * dt * 2.15;
+      const swing = Math.min(0.82, speed * 0.088) * Math.sin(p.stridePhase);
+      const strideLift = speed > 1.2 ? Math.abs(Math.sin(p.stridePhase)) * Math.min(0.055, speed * 0.0055) : 0;
 
-      p.group.position.set(p.x, 0, p.z);
-      if (speed > 0.25) {
-        p.group.rotation.y = Math.atan2(p.vx, p.vz);
-      } else {
-        p.group.rotation.y = Math.atan2(Math.cos(p.facing), Math.sin(p.facing));
-      }
+      // Shortest-angle smooth yaw damping prevents abrupt 180-deg facing pops
+      const targetYaw =
+        speed > 0.3
+          ? Math.atan2(p.vx, p.vz)
+          : Math.atan2(Math.cos(p.facing), Math.sin(p.facing));
+      let angleDiff = targetYaw - p.visualYaw;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      const yawDamp = 1 - Math.exp(-13 * dt);
+      p.visualYaw += angleDiff * yawDamp;
+      p.turnRate = THREE.MathUtils.lerp(
+        p.turnRate,
+        THREE.MathUtils.clamp(angleDiff * 0.42 * (speed / 7.5), -0.26, 0.26),
+        1 - Math.exp(-10 * dt),
+      );
+
+      p.group.position.set(p.x, strideLift, p.z);
+      p.group.rotation.y = p.visualYaw;
 
       if (p.skillTimer > 0 && p.skillType === 'roulette') {
         p.torso.rotation.y = (p.skillTimer / 0.52) * Math.PI * 2;
       } else {
         p.torso.rotation.y = 0;
       }
+      p.torso.rotation.z = -p.turnRate;
 
       if (p.kickTimer > 0) {
-        p.rightLeg.rotation.x = -0.95;
-        p.leftLeg.rotation.x = 0.35;
-      } else if (p.tackleTimer > 0) {
-        p.rightLeg.rotation.x = -1.1;
-        p.torso.rotation.x = 0.25;
-      } else if (p.stumbleTimer > 0) {
-        p.leftLeg.rotation.x = swing * 0.5;
-        p.rightLeg.rotation.x = -swing * 0.5;
-        p.leftArm.rotation.x = -0.45;
+        p.rightLeg.rotation.x = -1.05;
+        p.rightShin.rotation.x = 0.25;
+        p.leftLeg.rotation.x = 0.38;
+        p.leftShin.rotation.x = 0.42;
+        p.leftArm.rotation.x = -0.65;
         p.rightArm.rotation.x = 0.45;
+        p.leftForearm.rotation.x = -0.55;
+        p.rightForearm.rotation.x = -0.4;
+        p.torso.rotation.x = -0.08;
+      } else if (p.tackleTimer > 0) {
+        p.rightLeg.rotation.x = -1.12;
+        p.rightShin.rotation.x = 0.14;
+        p.leftLeg.rotation.x = 0.48;
+        p.leftShin.rotation.x = 0.85;
+        p.leftArm.rotation.x = 0.5;
+        p.rightArm.rotation.x = -0.5;
+        p.torso.rotation.x = 0.32;
+      } else if (p.stumbleTimer > 0) {
+        p.leftLeg.rotation.x = swing * 0.45;
+        p.rightLeg.rotation.x = -swing * 0.45;
+        p.leftShin.rotation.x = 0.35;
+        p.rightShin.rotation.x = 0.35;
+        p.leftArm.rotation.x = -0.55;
+        p.rightArm.rotation.x = 0.55;
+        p.leftForearm.rotation.x = -0.7;
+        p.rightForearm.rotation.x = -0.7;
         p.torso.rotation.x = 0.34;
       } else {
         p.leftLeg.rotation.x = swing;
         p.rightLeg.rotation.x = -swing;
-        p.leftArm.rotation.x = -swing * 0.7;
-        p.rightArm.rotation.x = swing * 0.7;
-        p.torso.rotation.x = Math.min(0.18, speed * 0.015);
+        // Realistic athletic knee flexion on backswing/recovery leg
+        p.leftShin.rotation.x = Math.max(0.08, -swing * 1.15);
+        p.rightShin.rotation.x = Math.max(0.08, swing * 1.15);
+        p.leftArm.rotation.x = -swing * 0.72;
+        p.rightArm.rotation.x = swing * 0.72;
+        const elbowBend = -0.35 - Math.min(0.65, speed * 0.065);
+        p.leftForearm.rotation.x = elbowBend;
+        p.rightForearm.rotation.x = elbowBend;
+        p.torso.rotation.x = Math.min(0.24, speed * 0.02);
       }
     }
 
-    // Physical PHY-weighted player-player body collision separation
+    // Physical PHY-weighted player-player collision separation & shoulder-barge momentum transfer
     for (let i = 0; i < this.players.length; i++) {
       for (let j = i + 1; j < this.players.length; j++) {
         const a = this.players[i];
@@ -2273,19 +2777,29 @@ export class StadiumMatchEngine {
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
-        if (d > 0.001 && d < 1.0) {
+        if (d > 0.001 && d < 1.02) {
           const phyA = a.card.stats.phy;
           const phyB = b.card.stats.phy;
           const totalPhy = phyA + phyB || 1;
-          const push = 1.0 - d;
-          const pushA = push * (phyB / totalPhy);
-          const pushB = push * (phyA / totalPhy);
+          const push = 1.02 - d;
+          const shareA = phyB / totalPhy;
+          const shareB = phyA / totalPhy;
           const nx = dx / d;
           const nz = dz / d;
-          a.x -= nx * pushA;
-          a.z -= nz * pushA;
-          b.x += nx * pushB;
-          b.z += nz * pushB;
+          a.x -= nx * push * shareA;
+          a.z -= nz * push * shareA;
+          b.x += nx * push * shareB;
+          b.z += nz * push * shareB;
+
+          // Shoulder-to-shoulder momentum impulse along contact normal
+          const relVn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+          if (relVn < 0) {
+            const impulse = -relVn * 0.55;
+            a.vx -= nx * impulse * shareA * 1.4;
+            a.vz -= nz * impulse * shareA * 1.4;
+            b.vx += nx * impulse * shareB * 1.4;
+            b.vz += nz * impulse * shareB * 1.4;
+          }
         }
       }
     }
@@ -2332,10 +2846,14 @@ export class StadiumMatchEngine {
         if (spd > 0.3) p.group.rotation.y = Math.atan2(p.vx, p.vz);
         p.leftLeg.rotation.x = swing;
         p.rightLeg.rotation.x = -swing;
+        p.leftShin.rotation.x = Math.max(0.1, -swing * 1.1);
+        p.rightShin.rotation.x = Math.max(0.1, swing * 1.1);
         // Both arms raised high in classic FIFA goal celebration!
         p.leftArm.rotation.x = -2.65 + Math.sin(this.celebrationElapsed * 12) * 0.22;
         p.rightArm.rotation.x = -2.65 - Math.sin(this.celebrationElapsed * 12) * 0.22;
-        p.torso.rotation.x = -0.1;
+        p.leftForearm.rotation.x = -0.25;
+        p.rightForearm.rotation.x = -0.25;
+        p.torso.rotation.set(-0.1, 0, 0);
       } else if (isCelebratingMate && scorer) {
         const dx = scorer.x - p.x;
         const dz = scorer.z - p.z;
@@ -2357,9 +2875,13 @@ export class StadiumMatchEngine {
         if (spd > 0.3) p.group.rotation.y = Math.atan2(p.vx, p.vz);
         p.leftLeg.rotation.x = swing;
         p.rightLeg.rotation.x = -swing;
+        p.leftShin.rotation.x = Math.max(0.08, -swing);
+        p.rightShin.rotation.x = Math.max(0.08, swing);
         p.leftArm.rotation.x = -2.2;
         p.rightArm.rotation.x = -2.2;
-        p.torso.rotation.x = 0;
+        p.leftForearm.rotation.x = -0.3;
+        p.rightForearm.rotation.x = -0.3;
+        p.torso.rotation.set(0, 0, 0);
       } else {
         // Conceding players walk back toward center with disappointed slump
         const dx = -p.x * 0.3;
@@ -2381,9 +2903,13 @@ export class StadiumMatchEngine {
         if (spd > 0.2) p.group.rotation.y = Math.atan2(p.vx, p.vz);
         p.leftLeg.rotation.x = swing;
         p.rightLeg.rotation.x = -swing;
+        p.leftShin.rotation.x = 0.08;
+        p.rightShin.rotation.x = 0.08;
         p.leftArm.rotation.x = 0.1;
         p.rightArm.rotation.x = 0.1;
-        p.torso.rotation.x = 0.22;
+        p.leftForearm.rotation.x = -0.2;
+        p.rightForearm.rotation.x = -0.2;
+        p.torso.rotation.set(0.22, 0, 0);
       }
     }
   }
@@ -2492,13 +3018,25 @@ export class StadiumMatchEngine {
       soundEngine.playWhistle(false);
     }
 
-    // Update 3D Ball transform & realistic spin
+    // Update 3D Ball transform & physical rolling + Magnus spin + PlayStyle ball flight trails
+    if (this.ballTrailTimer > 0) {
+      this.ballTrailTimer -= dt;
+      this.ballTrailAccum += dt;
+      const trailStep = this.isSoftwareGl ? 0.04 : 0.018;
+      if (this.ballTrailAccum >= trailStep && Math.hypot(this.ball.vx, this.ball.vz) > 10) {
+        this.ballTrailAccum = 0;
+        this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 2, this.ballTrailColor, 1.4);
+      }
+    }
+
     this.ballMesh.position.set(this.ball.x, this.ball.y, this.ball.z);
-    this.ballMesh.rotation.z -= this.ball.vx * dt * 2.5;
-    this.ballMesh.rotation.x += this.ball.vz * dt * 2.5;
+    const spinRate = 1 / BALL_RADIUS;
+    this.ballMesh.rotation.z -= this.ball.vx * dt * spinRate;
+    this.ballMesh.rotation.x += this.ball.vz * dt * spinRate;
+    this.ballMesh.rotation.y += this.ball.spinY * dt * 0.65;
 
     this.ballShadowMesh.position.set(this.ball.x, 0.015, this.ball.z);
-    const shadowScale = Math.max(0.45, 1 - (this.ball.y - BALL_RADIUS) * 0.12);
+    const shadowScale = Math.max(0.42, 1 - (this.ball.y - BALL_RADIUS) * 0.12);
     this.ballShadowMesh.scale.setScalar(shadowScale);
   }
 
@@ -2524,52 +3062,46 @@ export class StadiumMatchEngine {
         const desiredX = scorer.x - goalSign * 4.5;
         const desiredY = 6.2;
         const desiredZ = scorer.z + zOffset;
-        const damp = 1 - Math.exp(-6.5 * dt);
-        this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, desiredX, damp);
-        this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, desiredY, damp);
-        this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, desiredZ, damp);
+        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredX, 6.2, dt);
+        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, desiredY, 6.2, dt);
+        this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, desiredZ, 6.2, dt);
+        this.camLookX = THREE.MathUtils.damp(this.camLookX, scorer.x, 8.5, dt);
+        this.camLookZ = THREE.MathUtils.damp(this.camLookZ, scorer.z, 8.5, dt);
         if (this.shakeTrauma > 0) {
           const mag = this.shakeTrauma * this.shakeTrauma * 0.9;
           this.camera.position.x += (Math.random() - 0.5) * mag;
           this.camera.position.y += (Math.random() - 0.5) * mag;
           this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * 2.2);
         }
-        _vec3A.set(scorer.x, 1.15, scorer.z);
+        _vec3A.set(this.camLookX, 1.15, this.camLookZ);
         this.camera.lookAt(_vec3A);
         return;
       }
     }
 
     const user = this.getUserPlayer();
-    const focusX = user ? this.ball.x * 0.65 + user.x * 0.35 : this.ball.x;
-    const focusZ = user ? this.ball.z * 0.65 + user.z * 0.35 : this.ball.z;
+    const camState = computeSmoothCameraTarget({
+      ballX: this.ball.x,
+      ballZ: this.ball.z,
+      ballVx: this.ball.vx,
+      ballVz: this.ball.vz,
+      userX: user ? user.x : null,
+      userZ: user ? user.z : null,
+      curFocusX: this.camFocusX,
+      curFocusZ: this.camFocusZ,
+      curLookX: this.camLookX,
+      curLookZ: this.camLookZ,
+      preset: this.cameraPreset,
+      dt,
+    });
+    this.camFocusX = camState.focusX;
+    this.camFocusZ = camState.focusZ;
+    this.camLookX = camState.lookX;
+    this.camLookZ = camState.lookZ;
 
-    let desiredX = focusX * 0.82;
-    let desiredY = 23;
-    let desiredZ = 34 + focusZ * 0.55;
-    let lookX = focusX;
-    let lookZ = focusZ * 0.75;
-
-    if (this.cameraPreset === 'broadcast') {
-      desiredX = focusX * 0.68;
-      desiredY = 29;
-      desiredZ = 42 + focusZ * 0.4;
-    } else if (this.cameraPreset === 'dynamic') {
-      desiredX = focusX * 0.88 - 3;
-      desiredY = 14.5;
-      desiredZ = 22 + focusZ * 0.62;
-    } else if (this.cameraPreset === 'pro' && user) {
-      desiredX = user.x - 14;
-      desiredY = 7.2;
-      desiredZ = user.z * 0.88;
-      lookX = user.x + 16;
-      lookZ = this.ball.z * 0.6 + user.z * 0.4;
-    }
-
-    const damp = 1 - Math.exp(-5.5 * dt);
-    this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, desiredX, damp);
-    this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, desiredY, damp);
-    this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, desiredZ, damp);
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, camState.desiredX, 6.4, dt);
+    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, camState.desiredY, 5.2, dt);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, camState.desiredZ, 6.0, dt);
 
     // Apply trauma^2 camera shake on goal/post impacts
     if (this.shakeTrauma > 0) {
@@ -2579,7 +3111,7 @@ export class StadiumMatchEngine {
       this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * 2.2);
     }
 
-    _vec3A.set(lookX, 0.8, lookZ);
+    _vec3A.set(this.camLookX, 0.85, this.camLookZ);
     this.camera.lookAt(_vec3A);
   }
 
@@ -2679,6 +3211,9 @@ export class StadiumMatchEngine {
     this.container.dataset.celebrating = this.celebrationTeam ? '1' : '0';
     this.container.dataset.homeGoals = String(this.stats.homeGoals);
     this.container.dataset.awayGoals = String(this.stats.awayGoals);
+    this.container.dataset.ballX = this.ball.x.toFixed(2);
+    this.container.dataset.ballZ = this.ball.z.toFixed(2);
+    this.container.dataset.activePlayerIdx = String(this.userControlledIdx);
 
     this.callbacks.onHudUpdate({
       clockMinutes,
@@ -2689,6 +3224,9 @@ export class StadiumMatchEngine {
       activePlayerNumber: user?.card.jerseyNumber ?? 10,
       activePlayerPos: user?.card.position ?? 'ST',
       activePlayerOvr: user?.card.ovr ?? 85,
+      activePlayerLevel: user?.card.level ?? 0,
+      activePlayStyles: user?.card.playstyles ?? [],
+      activePlayStyleFlash: this.playStyleFlashTimer > 0 ? this.playStyleFlash : null,
       activeStamina: Math.round(user?.stamina ?? 100),
       shotPower: this.chargeAmount,
       finesseActive:
@@ -2719,6 +3257,10 @@ export class StadiumMatchEngine {
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
     if (this.skillLabelTimer > 0) this.skillLabelTimer -= dt;
+    if (this.playStyleFlashTimer > 0) {
+      this.playStyleFlashTimer -= dt;
+      if (this.playStyleFlashTimer <= 0) this.playStyleFlash = null;
+    }
 
     if (this.mode === 'title') {
       // Live world ambient kickabout behind title overlay
@@ -2847,13 +3389,13 @@ export class StadiumMatchEngine {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onWindowBlur);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    window.removeEventListener('mousedown', this.onMouseDown);
+    window.removeEventListener('mouseup', this.onMouseUp);
+    window.removeEventListener('contextmenu', this.onContextMenu);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
 
     const dom = this.renderer.domElement;
-    dom.removeEventListener('mousemove', this.onMouseMove);
-    dom.removeEventListener('mousedown', this.onMouseDown);
-    dom.removeEventListener('mouseup', this.onMouseUp);
-    dom.removeEventListener('contextmenu', this.onContextMenu);
 
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {

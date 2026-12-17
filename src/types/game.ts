@@ -30,7 +30,31 @@ export type SpecificPosition =
   | 'RW'
   | 'ST';
 
-export type CardRarity = 'bronze' | 'silver' | 'gold' | 'totw' | 'icon';
+export type CardRarity =
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | 'totw'
+  | 'icon'
+  | 'tots'
+  | 'ucl_hero'
+  | 'record_breaker'
+  | 'fut_birthday';
+
+export type PlayStyleId =
+  | 'finesse'
+  | 'powershot'
+  | 'rapid'
+  | 'tikitaka'
+  | 'technical'
+  | 'bruiser';
+
+export type PlayStyleTier = 'silver' | 'gold';
+
+export interface PlayerPlayStyle {
+  id: PlayStyleId;
+  tier: PlayStyleTier;
+}
 
 export type FormationName = '4-3-3' | '4-2-3-1' | '4-4-2' | '4-1-2-1-2';
 
@@ -70,6 +94,8 @@ export interface PlayerCard {
   basePrice: number;
   jerseyNumber: number;
   appearance: PlayerAppearance;
+  playstyles?: PlayerPlayStyle[];
+  level?: number;
 }
 
 export interface RetroClub {
@@ -96,6 +122,9 @@ export interface OwnedPlayer {
   acquiredAt: number;
   goalsScored: number;
   matchesPlayed: number;
+  level: number; // 0..40 (every 5 levels = +1 OVR)
+  statUpgrades: PlayerStats;
+  playstyles: PlayerPlayStyle[];
 }
 
 export interface MarketListing {
@@ -109,7 +138,15 @@ export interface MarketListing {
   expiresInMin: number;
 }
 
-export type PackType = 'bronze' | 'silver' | 'gold' | 'mega' | 'legend';
+export type PackType =
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | 'mega'
+  | 'legend'
+  | 'event_ucl'
+  | 'event_tots'
+  | 'event_festival';
 
 export interface PackDefinition {
   id: PackType;
@@ -119,6 +156,8 @@ export interface PackDefinition {
   cardCount: number;
   guaranteedMinOvr: number;
   accentColor: string;
+  isEvent?: boolean;
+  badgeText?: string;
 }
 
 export interface KeyBindings {
@@ -211,6 +250,7 @@ export interface TournamentState {
 export interface UltimateTeamState {
   clubName: string;
   coins: number;
+  trainingPoints: number;
   formation: FormationName;
   clubPlayers: OwnedPlayer[];
   activeSquad: string[]; // length 11 array of OwnedPlayer.instanceId

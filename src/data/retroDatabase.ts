@@ -3,6 +3,7 @@ import {
   LeagueName,
   PlayerAppearance,
   PlayerCard,
+  PlayerPlayStyle,
   PositionGroup,
   RetroClub,
   SpecificPosition,
@@ -41,25 +42,33 @@ function makePlayer(
   appearanceKey: keyof typeof APPEARANCE_PRESETS,
   skillMoves = 3,
   rarityOverride?: PlayerCard['rarity'],
+  playstylesOverride?: PlayerPlayStyle[],
 ): PlayerCard {
   const parts = name.split(' ');
   const shortName = parts.length > 1 ? parts[parts.length - 1] : name;
   const rarity: PlayerCard['rarity'] =
     rarityOverride ?? (ovr >= 75 ? 'gold' : ovr >= 65 ? 'silver' : 'bronze');
+  const isEventRarity =
+    rarity === 'tots' ||
+    rarity === 'ucl_hero' ||
+    rarity === 'record_breaker' ||
+    rarity === 'fut_birthday';
   const basePrice =
     rarity === 'icon'
       ? Math.round(120000 + (ovr - 85) * 45000)
-      : rarity === 'totw'
-        ? Math.round(35000 + (ovr - 80) * 18000)
-        : ovr >= 88
-          ? Math.round(45000 + (ovr - 87) * 26000)
-          : ovr >= 83
-            ? Math.round(7500 + (ovr - 82) * 5500)
-            : ovr >= 75
-              ? Math.round(900 + (ovr - 74) * 550)
-              : ovr >= 65
-                ? Math.round(350 + (ovr - 64) * 60)
-                : 200;
+      : isEventRarity
+        ? Math.round(95000 + Math.max(0, ovr - 89) * 38000)
+        : rarity === 'totw'
+          ? Math.round(35000 + (ovr - 80) * 18000)
+          : ovr >= 88
+            ? Math.round(45000 + (ovr - 87) * 26000)
+            : ovr >= 83
+              ? Math.round(7500 + (ovr - 82) * 5500)
+              : ovr >= 75
+                ? Math.round(900 + (ovr - 74) * 550)
+                : ovr >= 65
+                  ? Math.round(350 + (ovr - 64) * 60)
+                  : 200;
 
   return {
     id,
@@ -84,10 +93,11 @@ function makePlayer(
     },
     rarity,
     skillMoves,
-    weakFoot: ovr >= 86 ? 4 : 3,
+    weakFoot: ovr >= 90 ? 5 : ovr >= 86 ? 4 : 3,
     basePrice,
     jerseyNumber,
     appearance: APPEARANCE_PRESETS[appearanceKey] || APPEARANCE_PRESETS.euroLight,
+    ...(playstylesOverride ? { playstyles: playstylesOverride } : {}),
   };
 }
 
@@ -718,20 +728,89 @@ export const RETRO_CLUBS: RetroClub[] = [
 ];
 
 export const RETRO_ICONS_AND_SPECIALS: PlayerCard[] = [
-  makePlayer('icon_dinho', 'Ronaldinho', 'CAM', 'BRA', 'Brazil', 'La Liga', 'Golden Era Icons', 'ICO', '2008/09', 93, [91, 88, 91, 96, 38, 79], 10, 'longHair', 5, 'icon'),
-  makePlayer('icon_henry', 'Thierry Henry', 'ST', 'FRA', 'France', 'Premier League', 'Golden Era Icons', 'ICO', '2008/09', 92, [94, 91, 84, 90, 42, 81], 14, 'afroDark', 4, 'icon'),
-  makePlayer('icon_kaka', 'Kaka', 'CAM', 'BRA', 'Brazil', 'Serie A', 'Golden Era Icons', 'ICO', '2008/09', 91, [91, 86, 88, 91, 44, 76], 22, 'mediterranean', 5, 'icon'),
-  makePlayer('icon_torres', 'Fernando Torres', 'ST', 'ESP', 'Spain', 'Premier League', 'Liverpool 08/09', 'LIV', '2008/09', 89, [91, 90, 77, 86, 40, 81], 9, 'nordicBlonde', 4, 'totw'),
-  makePlayer('icon_zlatan', 'Zlatan Ibrahimovic', 'ST', 'SWE', 'Sweden', 'Serie A', 'Inter 08/09', 'INT', '2008/09', 91, [82, 92, 83, 89, 42, 93], 8, 'longHair', 5, 'totw'),
-  makePlayer('icon_lahm', 'Philipp Lahm', 'RB', 'GER', 'Germany', 'Bundesliga', 'Golden Era Icons', 'ICO', '2012/13', 90, [84, 64, 87, 86, 90, 76], 21, 'euroLight', 3, 'icon'),
-  makePlayer('icon_delpiero', 'Alessandro Del Piero', 'CAM', 'ITA', 'Italy', 'Serie A', 'Juventus 08/09', 'JUV', '2008/09', 89, [79, 90, 88, 90, 40, 70], 10, 'mediterranean', 4, 'icon'),
-  makePlayer('icon_hazard', 'Eden Hazard', 'LW', 'BEL', 'Belgium', 'Premier League', 'Chelsea 14/15', 'CHE', '2014/15', 90, [91, 83, 86, 94, 38, 69], 10, 'euroLight', 4, 'totw'),
-  makePlayer('icon_bale_totw', 'Gareth Bale', 'LW', 'WAL', 'Wales', 'Premier League', 'Tottenham 12/13', 'TOT', '2012/13', 88, [95, 88, 83, 86, 62, 84], 11, 'euroLight', 4, 'totw'),
+  makePlayer('icon_dinho', 'Ronaldinho', 'CAM', 'BRA', 'Brazil', 'La Liga', 'Golden Era Icons', 'ICO', '2008/09', 93, [91, 88, 91, 96, 38, 79], 10, 'longHair', 5, 'icon', [
+    { id: 'technical', tier: 'gold' },
+    { id: 'finesse', tier: 'silver' },
+  ]),
+  makePlayer('icon_henry', 'Thierry Henry', 'ST', 'FRA', 'France', 'Premier League', 'Golden Era Icons', 'ICO', '2008/09', 92, [94, 91, 84, 90, 42, 81], 14, 'afroDark', 4, 'icon', [
+    { id: 'finesse', tier: 'gold' },
+    { id: 'rapid', tier: 'silver' },
+  ]),
+  makePlayer('icon_kaka', 'Kaka', 'CAM', 'BRA', 'Brazil', 'Serie A', 'Golden Era Icons', 'ICO', '2008/09', 91, [91, 86, 88, 91, 44, 76], 22, 'mediterranean', 5, 'icon', [
+    { id: 'rapid', tier: 'gold' },
+    { id: 'tikitaka', tier: 'silver' },
+  ]),
+  makePlayer('icon_torres', 'Fernando Torres', 'ST', 'ESP', 'Spain', 'Premier League', 'Liverpool 08/09', 'LIV', '2008/09', 89, [91, 90, 77, 86, 40, 81], 9, 'nordicBlonde', 4, 'totw', [
+    { id: 'rapid', tier: 'silver' },
+  ]),
+  makePlayer('icon_zlatan', 'Zlatan Ibrahimovic', 'ST', 'SWE', 'Sweden', 'Serie A', 'Inter 08/09', 'INT', '2008/09', 91, [82, 92, 83, 89, 42, 93], 8, 'longHair', 5, 'totw', [
+    { id: 'powershot', tier: 'gold' },
+    { id: 'bruiser', tier: 'silver' },
+  ]),
+  makePlayer('icon_lahm', 'Philipp Lahm', 'RB', 'GER', 'Germany', 'Bundesliga', 'Golden Era Icons', 'ICO', '2012/13', 90, [84, 64, 87, 86, 90, 76], 21, 'euroLight', 3, 'icon', [
+    { id: 'tikitaka', tier: 'gold' },
+    { id: 'bruiser', tier: 'silver' },
+  ]),
+  makePlayer('icon_delpiero', 'Alessandro Del Piero', 'CAM', 'ITA', 'Italy', 'Serie A', 'Juventus 08/09', 'JUV', '2008/09', 89, [79, 90, 88, 90, 40, 70], 10, 'mediterranean', 4, 'icon', [
+    { id: 'finesse', tier: 'gold' },
+  ]),
+  makePlayer('icon_hazard', 'Eden Hazard', 'LW', 'BEL', 'Belgium', 'Premier League', 'Chelsea 14/15', 'CHE', '2014/15', 90, [91, 83, 86, 94, 38, 69], 10, 'euroLight', 4, 'totw', [
+    { id: 'technical', tier: 'gold' },
+    { id: 'finesse', tier: 'silver' },
+  ]),
+  makePlayer('icon_bale_totw', 'Gareth Bale', 'LW', 'WAL', 'Wales', 'Premier League', 'Tottenham 12/13', 'TOT', '2012/13', 88, [95, 88, 83, 86, 62, 84], 11, 'euroLight', 4, 'totw', [
+    { id: 'rapid', tier: 'silver' },
+    { id: 'powershot', tier: 'silver' },
+  ]),
+];
+
+// Top Event Cards (90-97 OVR) with bespoke card designs & innate Silver/Gold PlayStyles out of the pack
+export const RETRO_EVENT_CARDS: PlayerCard[] = [
+  makePlayer('evt_tots_messi', 'Lionel Messi', 'RW', 'ARG', 'Argentina', 'La Liga', 'FC Barcelona 14/15', 'BAR', '2014/15', 97, [95, 96, 94, 98, 38, 72], 10, 'mediterranean', 5, 'tots', [
+    { id: 'finesse', tier: 'gold' },
+    { id: 'tikitaka', tier: 'gold' },
+    { id: 'technical', tier: 'gold' },
+    { id: 'rapid', tier: 'silver' },
+  ]),
+  makePlayer('evt_rb_ronaldo', 'Cristiano Ronaldo', 'LW', 'POR', 'Portugal', 'La Liga', 'Real Madrid 11/12', 'RMA', '2011/12', 96, [95, 96, 86, 93, 38, 86], 7, 'mediterranean', 5, 'record_breaker', [
+    { id: 'powershot', tier: 'gold' },
+    { id: 'rapid', tier: 'gold' },
+    { id: 'finesse', tier: 'silver' },
+  ]),
+  makePlayer('evt_ucl_robben', 'Arjen Robben', 'RW', 'NED', 'Netherlands', 'Bundesliga', 'Bayern Munich 12/13', 'BAY', '2012/13', 94, [95, 92, 86, 94, 38, 74], 10, 'euroLight', 4, 'ucl_hero', [
+    { id: 'finesse', tier: 'gold' },
+    { id: 'rapid', tier: 'gold' },
+    { id: 'technical', tier: 'silver' },
+  ]),
+  makePlayer('evt_bday_neymar', 'Neymar Jr', 'LW', 'BRA', 'Brazil', 'La Liga', 'FC Barcelona 14/15', 'BAR', '2014/15', 93, [94, 88, 87, 96, 36, 68], 11, 'brazilian', 5, 'fut_birthday', [
+    { id: 'technical', tier: 'gold' },
+    { id: 'rapid', tier: 'gold' },
+    { id: 'finesse', tier: 'silver' },
+  ]),
+  makePlayer('evt_tots_suarez', 'Luis Suarez', 'ST', 'URU', 'Uruguay', 'La Liga', 'FC Barcelona 15/16', 'BAR', '2015/16', 94, [88, 95, 86, 91, 44, 88], 9, 'mediterranean', 4, 'tots', [
+    { id: 'finesse', tier: 'gold' },
+    { id: 'powershot', tier: 'gold' },
+    { id: 'bruiser', tier: 'silver' },
+  ]),
+  makePlayer('evt_ucl_gerrard', 'Steven Gerrard', 'CM', 'ENG', 'England', 'Premier League', 'Liverpool 08/09', 'LIV', '2008/09', 91, [82, 91, 93, 86, 82, 88], 8, 'euroLight', 3, 'ucl_hero', [
+    { id: 'powershot', tier: 'gold' },
+    { id: 'tikitaka', tier: 'silver' },
+    { id: 'bruiser', tier: 'silver' },
+  ]),
+  makePlayer('evt_rb_ramos', 'Sergio Ramos', 'CB', 'ESP', 'Spain', 'La Liga', 'Real Madrid 13/14', 'RMA', '2013/14', 92, [82, 72, 80, 78, 93, 92], 4, 'mediterranean', 3, 'record_breaker', [
+    { id: 'bruiser', tier: 'gold' },
+    { id: 'tikitaka', tier: 'silver' },
+  ]),
+  makePlayer('evt_bday_sneijder', 'Wesley Sneijder', 'CAM', 'NED', 'Netherlands', 'Serie A', 'Inter Milan 09/10', 'INT', '2009/10', 90, [82, 90, 94, 89, 54, 73], 10, 'euroLight', 4, 'fut_birthday', [
+    { id: 'finesse', tier: 'gold' },
+    { id: 'tikitaka', tier: 'gold' },
+  ]),
 ];
 
 export const ALL_PLAYER_CARDS: PlayerCard[] = [
   ...RETRO_CLUBS.flatMap((c) => c.players),
   ...RETRO_ICONS_AND_SPECIALS,
+  ...RETRO_EVENT_CARDS,
   // Additional Silver & Bronze retro squad depth for Ultimate Team starter packs & market variety
   makePlayer('sil_1', 'Micah Richards', 'RB', 'ENG', 'England', 'Premier League', 'Man City 11/12', 'MCI', '2011/12', 74, [84, 58, 68, 70, 74, 84], 2, 'afroDark', 2, 'silver'),
   makePlayer('sil_2', 'Bojan Krkic', 'ST', 'ESP', 'Spain', 'La Liga', 'FC Barcelona 09/10', 'BAR', '2009/10', 74, [83, 74, 71, 80, 35, 58], 11, 'mediterranean', 4, 'silver'),

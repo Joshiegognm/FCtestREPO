@@ -8,7 +8,7 @@ import { TitleScreen } from './components/TitleScreen';
 import { UltimateTeamHub } from './components/UltimateTeamHub';
 import { RETRO_CLUBS } from './data/retroDatabase';
 import { soundEngine } from './engine/audioEngine';
-import { advanceTournamentRound } from './engine/gameLogic';
+import { advanceTournamentRound, getMatchTrainingPoints } from './engine/gameLogic';
 import { HudSnapshot, StadiumMatchEngine } from './engine/stadiumScene';
 import {
   AppScreen,
@@ -42,6 +42,9 @@ const INITIAL_HUD: HudSnapshot = {
   activePlayerNumber: 10,
   activePlayerPos: 'ST',
   activePlayerOvr: 94,
+  activePlayerLevel: 0,
+  activePlayStyles: [],
+  activePlayStyleFlash: null,
   activeStamina: 100,
   shotPower: 0,
   finesseActive: false,
@@ -83,8 +86,9 @@ export default function App() {
   const [activeMatch, setActiveMatch] = useState<MatchConfig>(DEFAULT_MATCH_CONFIG);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [finalStats, setFinalStats] = useState<MatchStats | null>(null);
-  const [lastRewards, setLastRewards] = useState<{ coins: number; pack: PackType | null }>({
+  const [lastRewards, setLastRewards] = useState<{ coins: number; tp: number; pack: PackType | null }>({
     coins: 0,
+    tp: 0,
     pack: null,
   });
 
@@ -141,6 +145,8 @@ export default function App() {
         }
       }
 
+      const tpEarned = getMatchTrainingPoints(stats.homeGoals, stats.awayGoals, cfg.mode);
+
       const nextPacks = packEarned
         ? [...currentUt.unopenedPacks, packEarned]
         : currentUt.unopenedPacks;
@@ -148,6 +154,7 @@ export default function App() {
       updateUtState({
         ...currentUt,
         coins: currentUt.coins + coinsEarned,
+        trainingPoints: (currentUt.trainingPoints ?? 0) + tpEarned,
         unopenedPacks: nextPacks,
         futWins: cfg.mode === 'ultimate_team' && won ? currentUt.futWins + 1 : currentUt.futWins,
         futDraws: cfg.mode === 'ultimate_team' && drew ? currentUt.futDraws + 1 : currentUt.futDraws,
@@ -157,7 +164,7 @@ export default function App() {
             : currentUt.futLosses,
       });
 
-      setLastRewards({ coins: coinsEarned, pack: packEarned });
+      setLastRewards({ coins: coinsEarned, tp: tpEarned, pack: packEarned });
       setFinalStats(stats);
       setScreen('gameover');
     },
@@ -376,6 +383,7 @@ export default function App() {
           config={activeMatch}
           stats={finalStats}
           coinsEarned={lastRewards.coins}
+          trainingPointsEarned={lastRewards.tp}
           packEarned={lastRewards.pack}
           onPlayAgain={() => startMatch(activeMatch)}
           onReturnHub={() => {

@@ -11,17 +11,26 @@ import {
   computeGkTarget,
   computePassTarget,
   computeShotVelocity,
+  computeSmoothCameraTarget,
+  createStarterOwnedPlayer,
   createStarterUltimateTeam,
   createTournamentBracket,
   generatePackCards,
+  getEffectiveCard,
+  getMatchTrainingPoints,
   HALF_GOAL_WIDTH,
   HALF_LENGTH,
+  MAX_PLAYER_LEVEL,
+  PLAYSTYLE_UNLOCK_LEVEL,
+  resolveGkSaveContest,
   resolveTackleContest,
   stepBallPhysics,
   stepGoalCelebrationTimer,
+  trainOwnedPlayerLevel,
+  trainOwnedPlayerPlayStyle,
   type BallState,
 } from './gameLogic';
-import { ALL_PLAYER_CARDS, RETRO_CLUBS } from '../data/retroDatabase';
+import { ALL_PLAYER_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS } from '../data/retroDatabase';
 
 test('stepBallPhysics applies turf friction and detects home goal without clipping outOfBounds', () => {
   const ball: BallState = {
@@ -277,3 +286,341 @@ test('stepGoalCelebrationTimer expires straight to kickoff without running net g
   assert.equal(fallback.nextTimer, 0);
   assert.equal(fallback.shouldResetToKickoff, true);
 });
+
+test('computeShotVelocity respects corner aim and resolveGkSaveContest lets power/finesse/corner shots beat GKs', () => {
+  // Aiming toward upper-right corner from (35, 0) must produce meaningful +Z corner trajectory
+  const cornerAim = computeShotVelocity(35, 0, HALF_LENGTH, 17, 3.2, 0.8, 90, 'normal', () => 0.5);
+  assert.ok(cornerAim.vz > 4.0, 'Corner aim should drive ball cleanly toward far post, not center');
+
+  // Corner Power Shot 1.05m wide of GK should beat GK reliably
+  const powerRes = resolveGkSaveContest(
+    {
+      gkX: 50,
+      gkZ: 0,
+      gkOvr: 88,
+      ballX: 50,
+      ballY: 1.5,
+      ballZ: 1.05,
+      ballVx: 40,
+      ballVy: 2,
+      ballVz: 3,
+      ballSpinY: 0,
+      attackSign: -1,
+      difficulty: 'professional',
+    },
+    () => 0.5,
+  );
+  assert.equal(powerRes.outcome, 'beaten');
+
+  // Bending Finesse Shot with high spin 0.95m off center should beat GK reliably
+  const finesseRes = resolveGkSaveContest(
+    {
+      gkX: 50,
+      gkZ: 0,
+      gkOvr: 88,
+      ballX: 50,
+      ballY: 1.6,
+      ballZ: 0.95,
+      ballVx: 29,
+      ballVy: 3,
+      ballVz: 2,
+      ballSpinY: 17,
+      attackSign: -1,
+      difficulty: 'professional',
+    },
+    () => 0.5,
+  );
+  assert.equal(finesseRes.outcome, 'beaten');
+
+  // Slow routine pass right at GK still gets caught
+  const routineRes = resolveGkSaveContest(
+    {
+      gkX: 50,
+      gkZ: 0,
+      gkOvr: 82,
+      ballX: 50,
+      ballY: 0.4,
+      ballZ: 0.3,
+      ballVx: 8,
+      ballVy: 0,
+      ballVz: 0,
+      ballSpinY: 0,
+      attackSign: -1,
+      difficulty: 'professional',
+    },
+    () => 0.5,
+  );
+  assert.equal(routineRes.outcome, 'caught');
+});
+
+test('stepBallPhysics applies aerodynamic topspin dip on fast driven airborne shots', () => {
+  const fastDriven: BallState = {
+    x: 20,
+    y: 1.5,
+    z: 0,
+    vx: 34,
+    vy: 2.0,
+    vz: 0,
+    spinY: 0,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'Ronaldo',
+  };
+  const slowLoft: BallState = {
+    x: 20,
+    y: 1.5,
+    z: 0,
+    vx: 10,
+    vy: 2.0,
+    vz: 0,
+    spinY: 0,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'Iniesta',
+  };
+  stepBallPhysics(fastDriven, 0.05);
+  stepBallPhysics(slowLoft, 0.05);
+  assert.ok(fastDriven.vy < slowLoft.vy, 'Fast airborne strike should experience stronger topspin dip');
+});
+
+test('computeAiTacticalAction creates attacking depth by role, compact defensive line, and anti-bunching spacing', () => {
+  // Attacking: striker pushes deep ahead while CB holds rest defense around halfway
+  const strikerRun = computeAiTacticalAction({
+    playerX: 15,
+    playerZ: 0,
+    attackSign: 1,
+    hasBall: false,
+    teamHasBall: true,
+    isChaser: false,
+    baseX: 22,
+    baseZ: 0,
+    ballX: 10,
+    ballZ: -8,
+    ballVx: 6,
+    ballVz: 0,
+    nearestOpponentDist: 8,
+    nearestOpponentDx: 4,
+    nearestOpponentDz: 0,
+    nearestTeammateDist: 12,
+    nearestTeammateDx: -5,
+    nearestTeammateDz: -8,
+    opposingGkZ: 0,
+    hasForwardPassOption: false,
+    difficulty: 'professional',
+  });
+  const cbHold = computeAiTacticalAction({
+    playerX: -12,
+    playerZ: 6,
+    attackSign: 1,
+    hasBall: false,
+    teamHasBall: true,
+    isChaser: false,
+    baseX: -32,
+    baseZ: 8,
+    ballX: 10,
+    ballZ: -8,
+    ballVx: 6,
+    ballVz: 0,
+    nearestOpponentDist: 14,
+    nearestOpponentDx: 10,
+    nearestOpponentDz: 0,
+    nearestTeammateDist: 10,
+    nearestTeammateDx: 0,
+    nearestTeammateDz: -12,
+    opposingGkZ: 0,
+    hasForwardPassOption: false,
+    difficulty: 'professional',
+  });
+  assert.ok(strikerRun.moveTargetX > 24, 'Striker pushes deep ahead of the ball');
+  assert.ok(cbHold.moveTargetX < 6, 'CB holds rest defense near halfway rather than bombing into opp box');
+
+  // Defending: weak-side fullback (baseZ=+24 when ball is at -25) tucks inside toward goal center
+  const weakSideFb = computeAiTacticalAction({
+    playerX: -20,
+    playerZ: 24,
+    attackSign: 1,
+    hasBall: false,
+    teamHasBall: false,
+    isChaser: false,
+    baseX: -30,
+    baseZ: 24,
+    ballX: -14,
+    ballZ: -25,
+    ballVx: -4,
+    ballVz: 0,
+    nearestOpponentDist: 12,
+    nearestOpponentDx: -6,
+    nearestOpponentDz: -8,
+    nearestTeammateDist: 14,
+    nearestTeammateDx: 0,
+    nearestTeammateDz: -14,
+    opposingGkZ: 0,
+    hasForwardPassOption: false,
+    difficulty: 'professional',
+  });
+  assert.ok(weakSideFb.moveTargetZ < 10, 'Weak-side fullback tucks inside to compact back four');
+  assert.ok(weakSideFb.moveTargetX < -15, 'Defending fullback stays goal-side');
+});
+
+test('computeSmoothCameraTarget dampens focus jump on player switch and leads ball velocity', () => {
+  const cam = computeSmoothCameraTarget({
+    ballX: 12,
+    ballZ: 4,
+    ballVx: 20,
+    ballVz: 0,
+    userX: -18, // sudden player switch far from ball
+    userZ: -10,
+    curFocusX: 11,
+    curFocusZ: 4,
+    curLookX: 11,
+    curLookZ: 3,
+    preset: 'tele',
+    dt: 0.016,
+  });
+  // Single frame must glide smoothly instead of snapping straight to raw target (12*0.68 - 18*0.32 = 2.4)
+  assert.ok(cam.focusX > 9.5, 'Camera focus glides smoothly without single-frame whip on switch');
+  assert.ok(cam.desiredX > cam.focusX * 0.82, 'Fast ball adds subtle forward velocity lead');
+});
+
+test('getMatchTrainingPoints awards TP on wins & draws and zero on losses', () => {
+  assert.equal(getMatchTrainingPoints(0, 2, 'kickoff'), 0);
+  assert.equal(getMatchTrainingPoints(1, 3, 'ultimate_team'), 0);
+  assert.ok(getMatchTrainingPoints(1, 1, 'kickoff') >= 4);
+  assert.ok(getMatchTrainingPoints(2, 2, 'ultimate_team') >= 5);
+  assert.ok(getMatchTrainingPoints(3, 1, 'ultimate_team') >= 10);
+});
+
+test('Player leveling trains stats up to Lv 40 and increases OVR by +1 every 5 levels', () => {
+  const baseCard = ALL_PLAYER_CARDS.find((c) => c.ovr === 78) ?? ALL_PLAYER_CARDS[0];
+  let owned = createStarterOwnedPlayer(baseCard, 'test_train_1');
+  let tp = 60;
+
+  // Train 5 levels focused on SHO -> stats increase and OVR goes up by +1
+  for (let i = 0; i < 5; i++) {
+    const res = trainOwnedPlayerLevel(owned, 'sho', tp);
+    assert.ok(res !== null);
+    owned = res.updated;
+    tp = res.remainingTp;
+  }
+  const lv5Card = getEffectiveCard(owned);
+  assert.equal(owned.level, 5);
+  assert.equal(lv5Card.ovr, Math.min(99, baseCard.ovr + 1));
+  assert.ok(lv5Card.stats.sho > baseCard.stats.sho);
+
+  // Train all the way to MAX_PLAYER_LEVEL (40) -> +8 OVR and caps at Lv 40
+  for (let i = 5; i < MAX_PLAYER_LEVEL; i++) {
+    const res = trainOwnedPlayerLevel(owned, 'balanced', tp);
+    assert.ok(res !== null);
+    owned = res.updated;
+    tp = res.remainingTp;
+  }
+  const lv40Card = getEffectiveCard(owned);
+  assert.equal(owned.level, MAX_PLAYER_LEVEL);
+  assert.equal(lv40Card.ovr, Math.min(99, baseCard.ovr + 8));
+  assert.equal(trainOwnedPlayerLevel(owned, 'balanced', tp), null, 'Cannot train past Lv 40');
+});
+
+test('PlayStyles unlock at Lv 15+ and upgrade from Silver to Gold tier', () => {
+  const plainCard = { ...ALL_PLAYER_CARDS[0], playstyles: [] };
+  let owned = createStarterOwnedPlayer(plainCard, 'test_ps_1');
+  let tp = 40;
+
+  // Below Lv 15 cannot unlock PlayStyle
+  assert.equal(trainOwnedPlayerPlayStyle(owned, 'finesse', tp), null);
+
+  for (let i = 0; i < PLAYSTYLE_UNLOCK_LEVEL; i++) {
+    const res = trainOwnedPlayerLevel(owned, 'balanced', tp)!;
+    owned = res.updated;
+    tp = res.remainingTp;
+  }
+
+  // Unlock Silver Finesse
+  const silverRes = trainOwnedPlayerPlayStyle(owned, 'finesse', tp);
+  assert.ok(silverRes !== null);
+  assert.equal(silverRes.grantedTier, 'silver');
+  owned = silverRes.updated;
+  tp = silverRes.remainingTp;
+
+  // Unlock Silver Rapid too
+  const rapidRes = trainOwnedPlayerPlayStyle(owned, 'rapid', tp);
+  assert.ok(rapidRes !== null);
+  owned = rapidRes.updated;
+  tp = rapidRes.remainingTp;
+
+  // Upgrade Finesse Silver -> Gold
+  const goldRes = trainOwnedPlayerPlayStyle(owned, 'finesse', tp);
+  assert.ok(goldRes !== null);
+  assert.equal(goldRes.grantedTier, 'gold');
+  owned = goldRes.updated;
+  tp = goldRes.remainingTp;
+
+  // Cannot upgrade beyond Gold
+  assert.equal(trainOwnedPlayerPlayStyle(owned, 'finesse', tp), null);
+  const eff = getEffectiveCard(owned);
+  assert.equal(eff.playstyles?.find((p) => p.id === 'finesse')?.tier, 'gold');
+  assert.equal(eff.playstyles?.find((p) => p.id === 'rapid')?.tier, 'silver');
+});
+
+test('Event cards (90-97 OVR) come with innate PlayStyles at Lv 0 and Event packs pull them', () => {
+  assert.ok(RETRO_EVENT_CARDS.length >= 4, 'At least 4 bespoke Event cards exist');
+  for (const ev of RETRO_EVENT_CARDS) {
+    assert.ok(ev.ovr >= 90 && ev.ovr <= 97, `Event card ${ev.name} OVR ${ev.ovr} in 90-97`);
+    assert.ok((ev.playstyles?.length ?? 0) >= 2, `Event card ${ev.name} carries innate PlayStyles`);
+  }
+
+  for (const packType of ['event_tots', 'event_ucl', 'event_festival'] as const) {
+    const packCards = generatePackCards(packType, () => 0.15);
+    assert.ok(packCards[0].ovr >= 90 && packCards[0].ovr <= 97);
+    assert.ok((packCards[0].playstyles?.length ?? 0) >= 2);
+  }
+});
+
+test('Finesse PlayStyle bends and swerves ball noticeably more in flight than baseline', () => {
+  const baseline = computeShotVelocity(20, 6, HALF_LENGTH, 1, 0, 0.85, 88, 'finesse', () => 0.5, []);
+  const goldFinesse = computeShotVelocity(
+    20,
+    6,
+    HALF_LENGTH,
+    1,
+    0,
+    0.85,
+    88,
+    'finesse',
+    () => 0.5,
+    [{ id: 'finesse', tier: 'gold' }],
+  );
+  assert.ok(Math.abs(goldFinesse.spinY) > Math.abs(baseline.spinY) * 1.6);
+
+  // Step both balls over 0.4s of airborne curve (still in flight before goal net) and compare lateral bend
+  const b1: BallState = {
+    x: 20,
+    y: 1.0,
+    z: 6,
+    vx: baseline.vx,
+    vy: baseline.vy,
+    vz: baseline.vz,
+    spinY: baseline.spinY,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'Base',
+  };
+  const b2: BallState = {
+    x: 20,
+    y: 1.0,
+    z: 6,
+    vx: goldFinesse.vx,
+    vy: goldFinesse.vy,
+    vz: goldFinesse.vz,
+    spinY: goldFinesse.spinY,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'GoldFinesse',
+  };
+  for (let i = 0; i < 10; i++) {
+    const r1 = stepBallPhysics(b1, 0.04);
+    const r2 = stepBallPhysics(b2, 0.04);
+    assert.equal(r1.goalScored, null);
+    assert.equal(r2.goalScored, null);
+  }
+  const lateralB1 = b1.vz - baseline.vz;
+  const lateralB2 = b2.vz - goldFinesse.vz;
+  assert.ok(Math.abs(lateralB2) > Math.abs(lateralB1) * 1.5, 'Gold Finesse creates much stronger in-flight bend');
+});
+
+

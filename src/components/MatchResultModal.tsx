@@ -1,11 +1,12 @@
 import React from 'react';
-import { Coins, PackageOpen, Trophy } from 'lucide-react';
+import { Coins, Dumbbell, PackageOpen, Trophy } from 'lucide-react';
 import { MatchConfig, MatchStats, PackType } from '../types/game';
 
 interface MatchResultModalProps {
   config: MatchConfig;
   stats: MatchStats;
   coinsEarned: number;
+  trainingPointsEarned: number;
   packEarned: PackType | null;
   onPlayAgain: () => void;
   onReturnHub: () => void;
@@ -15,6 +16,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   config,
   stats,
   coinsEarned,
+  trainingPointsEarned,
   packEarned,
   onPlayAgain,
   onReturnHub,
@@ -86,11 +88,21 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
         </div>
 
         {/* Ultimate Team Rewards */}
-        <div className="flex items-center justify-between bg-emerald-950/50 border border-emerald-700/50 rounded-lg px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-emerald-950/50 border border-emerald-700/50 rounded-lg px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-bold text-amber-300 font-mono-tabular">
             <Coins className="w-4 h-4 text-amber-400" />
-            <span>+{coinsEarned.toLocaleString()} FUT Coins Earned</span>
+            <span>+{coinsEarned.toLocaleString()} FUT Coins</span>
           </div>
+          {trainingPointsEarned > 0 ? (
+            <div className="flex items-center gap-1.5 text-sm font-bold text-sky-300 font-mono-tabular">
+              <Dumbbell className="w-4 h-4 text-sky-400" />
+              <span>+{trainingPointsEarned} Training Pts</span>
+            </div>
+          ) : (
+            <div className="text-xs font-semibold text-slate-400">
+              Win or Draw to earn Training Pts
+            </div>
+          )}
           {packEarned && (
             <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 uppercase">
               <PackageOpen className="w-4 h-4" />
