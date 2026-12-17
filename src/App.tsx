@@ -193,7 +193,9 @@ export default function App() {
 
   // Sync document.body.dataset.state cleanly with the game state machine
   useEffect(() => {
-    if (screen === 'playing') {
+    if (screen === 'walkout') {
+      document.body.dataset.state = 'walkout';
+    } else if (screen === 'playing') {
       document.body.dataset.state = 'playing';
     } else if (screen === 'paused') {
       document.body.dataset.state = 'paused';
@@ -228,7 +230,7 @@ export default function App() {
 
     engine.loadMatch(DEFAULT_MATCH_CONFIG, autostart);
     if (autostart) {
-      setScreen('playing');
+      setScreen('walkout');
     } else {
       engine.setMode('title');
     }
