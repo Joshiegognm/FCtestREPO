@@ -105,6 +105,11 @@ async function startGame() {
         let ballControlled = true;
         let possessionTime = 0;
         let previousBallX = -2.8;
+        let powerShotPressed = false;
+        let tackleCooldown = 0;
+        let dribbleTouchTimer = 0;
+        const mouseDirection = new pc.Vec3();
+        let mouseActive = false;
 
         player.setPosition(-4, 0, 0);
         ball.setPosition(-2.8, 0.58, 0);
@@ -129,6 +134,9 @@ async function startGame() {
             ball.setPosition(-2.8, 0.58, 0);
             ballVelocity.set(0, 0, 0);
             ballControlled = true;
+            powerShotPressed = false;
+            tackleCooldown = 0;
+            dribbleTouchTimer = 0;
             goalTimer = 0;
             goalBanner.classList.remove('is-visible');
             previousBallX = -2.8;
@@ -235,6 +243,7 @@ async function startGame() {
             if (event.repeat) return;
             keys.add(event.code);
             if (action === 'shoot') kickPressed = true;
+            if (action === 'powerShot') { kickPressed = true; powerShotPressed = true; }
             if (action === 'pass') { passPressed = true; passKind = 'ground'; }
             if (action === 'throughPass') { passPressed = true; passKind = 'through'; }
             if (action === 'lobPass') { passPressed = true; passKind = 'lob'; }
@@ -291,12 +300,17 @@ async function startGame() {
         canvas.addEventListener('contextmenu', (event) => event.preventDefault());
         canvas.addEventListener('pointerdown', (event) => {
             if (event.pointerType === 'mouse' && followPlayer && event.button === 0) {
-                kickPressed = true;
+                passPressed = true;
+                passKind = 'ground';
                 return;
             }
             if (event.pointerType === 'mouse' && followPlayer && event.button === 2) {
+                kickPressed = true;
+                return;
+            }
+            if (event.pointerType === 'mouse' && followPlayer && event.button === 1) {
                 passPressed = true;
-                passKind = 'ground';
+                passKind = 'through';
                 return;
             }
             if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -308,6 +322,14 @@ async function startGame() {
         });
 
         canvas.addEventListener('pointermove', (event) => {
+            if (event.pointerType === 'mouse' && followPlayer) {
+                const rect = canvas.getBoundingClientRect();
+                const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+                const ny = 1 - ((event.clientY - rect.top) / rect.height) * 2;
+                mouseDirection.set(nx, 0, ny);
+                mouseActive = Math.hypot(nx, ny) > 0.13;
+                if (mouseActive) mouseDirection.normalize();
+            }
             if (!dragging || !orbitPointer || followPlayer) return;
             azimuth -= (event.clientX - lastX) * 0.22;
             elevation = clamp(elevation + (event.clientY - lastY) * 0.16, 8, 78);
@@ -320,6 +342,10 @@ async function startGame() {
             dragging = false;
             orbitPointer = false;
         };
+        canvas.addEventListener('pointerleave', () => {
+            mouseActive = false;
+            mouseDirection.set(0, 0, 0);
+        });
         canvas.addEventListener('pointerup', stopDragging);
         canvas.addEventListener('pointercancel', stopDragging);
         canvas.addEventListener('wheel', (event) => {
@@ -563,11 +589,15 @@ async function startGame() {
                 matchSeconds = Math.min(5400, matchSeconds + dt * 30);
                 updateScoreboard();
 
-                const moveX = (isPressed('moveUp') || keys.has('ArrowUp') ? 1 : 0)
+                const keyboardX = (isPressed('moveUp') || keys.has('ArrowUp') ? 1 : 0)
                     - (isPressed('moveDown') || keys.has('ArrowDown') ? 1 : 0);
-                const moveZ = (isPressed('moveRight') || keys.has('ArrowRight') ? 1 : 0)
+                const keyboardZ = (isPressed('moveRight') || keys.has('ArrowRight') ? 1 : 0)
                     - (isPressed('moveLeft') || keys.has('ArrowLeft') ? 1 : 0);
-                const movement = new pc.Vec3(moveX, 0, moveZ);
+                const movement = mouseActive
+                    ? mouseDirection.clone()
+                    : new pc.Vec3(keyboardX, 0, keyboardZ);
+                const moveX = movement.x;
+                const moveZ = movement.z;
 
                 player.getPosition(playerPosition);
                 const sprinting = isPressed('sprint');
@@ -602,33 +632,88 @@ async function startGame() {
                 }
                 skillPressed = null;
 
-                if ((kickPressed || passPressed) && distanceToBall <= 2.7 && ballControlled) {
+                if ((kickPressed || passPressed) && distanceToBall <= 2.35 && ballControlled) {
                     const finesse = isPressed('finesse');
-                    const power = kickPressed ? (finesse ? 25 : 29) : passKind === 'through' ? 23 : passKind === 'lob' ? 20 : 17;
-                    const lift = kickPressed ? (finesse ? 3.6 : 4.4) : passKind === 'lob' ? 5.3 : passKind === 'through' ? 1.8 : 1.3;
-                    ballVelocity.set(facing.x * power, lift, facing.z * power);
+                    const powerShot = powerShotPressed;
+                    let aimX = facing.x;
+                    let aimZ = facing.z;
+                    if (passPressed) {
+                        let bestScore = Infinity;
+                        for (const teammate of stadium.homePlayers) {
+                            const teammatePosition = teammate.getPosition();
+                            const tx = teammatePosition.x - playerPosition.x;
+                            const tz = teammatePosition.z - playerPosition.z;
+                            const distance = Math.hypot(tx, tz);
+                            if (distance < 3.5 || distance > 24) continue;
+                            const forward = (tx * facing.x + tz * facing.z) / distance;
+                            if (forward < 0.18) continue;
+                            const score = distance - forward * 5;
+                            if (score < bestScore) {
+                                bestScore = score;
+                                aimX = tx / distance;
+                                aimZ = tz / distance;
+                            }
+                        }
+                    }
+                    const power = kickPressed
+                        ? powerShot ? 39 : finesse ? 24 : 31
+                        : passKind === 'through' ? 23 : passKind === 'lob' ? 20 : 16;
+                    const lift = kickPressed
+                        ? powerShot ? 5.8 : finesse ? 3.1 : 4.2
+                        : passKind === 'lob' ? 5.4 : passKind === 'through' ? 1.6 : 0.8;
+                    ballVelocity.set(aimX * power, lift, aimZ * power);
                     ballControlled = false;
                     possessionTime = 0;
+                    dribbleTouchTimer = 0;
                 }
                 kickPressed = false;
                 passPressed = false;
+                powerShotPressed = false;
                 passKind = 'ground';
 
+                tackleCooldown = Math.max(0, tackleCooldown - dt);
                 if (ballControlled) {
-                    const controlDistance = 1.12;
-                    ball.setPosition(
-                        playerPosition.x + facing.x * controlDistance,
-                        0.58,
-                        playerPosition.z + facing.z * controlDistance
-                    );
-                    ball.rotate(0, dt * 95, 0);
+                    const playerSpeed = Math.hypot(moveX, moveZ) * (sprinting ? 10.2 : 6.5);
+                    if (playerSpeed > 0.35) {
+                        dribbleTouchTimer -= dt;
+                        if (dribbleTouchTimer <= 0) {
+                            const touchDistance = 0.78 + Math.min(0.42, playerSpeed * 0.035);
+                            const touchX = playerPosition.x + facing.x * touchDistance;
+                            const touchZ = playerPosition.z + facing.z * touchDistance;
+                            const toTouchX = touchX - ballPosition.x;
+                            const toTouchZ = touchZ - ballPosition.z;
+                            ballVelocity.x += toTouchX * 4.4 + facing.x * playerSpeed * 0.28;
+                            ballVelocity.z += toTouchZ * 4.4 + facing.z * playerSpeed * 0.28;
+                            dribbleTouchTimer = sprinting ? 0.13 : 0.19;
+                        }
+                    } else {
+                        ballVelocity.x *= Math.exp(-5.5 * dt);
+                        ballVelocity.z *= Math.exp(-5.5 * dt);
+                    }
+                    ballVelocity.y -= 9.81 * dt;
+                    ballPosition.x += ballVelocity.x * dt;
+                    ballPosition.y += ballVelocity.y * dt;
+                    ballPosition.z += ballVelocity.z * dt;
+                    if (ballPosition.y < 0.58) {
+                        ballPosition.y = 0.58;
+                        if (ballVelocity.y < -1.2) ballVelocity.y = -ballVelocity.y * 0.22;
+                        else ballVelocity.y = 0;
+                        const friction = Math.exp(-2.15 * dt);
+                        ballVelocity.x *= friction;
+                        ballVelocity.z *= friction;
+                    }
+                    ballPosition.x = clamp(ballPosition.x, -57, 57);
+                    ballPosition.z = clamp(ballPosition.z, -39, 39);
+                    ball.setPosition(ballPosition);
+                    ball.rotate(ballVelocity.z * dt * 8, 0, -ballVelocity.x * dt * 8);
+                    const playerBallGap = Math.hypot(ballPosition.x - playerPosition.x, ballPosition.z - playerPosition.z);
+                    if (playerBallGap > 2.65) ballControlled = false;
                     possessionTime += dt;
                 } else {
                     ballVelocity.y -= 9.81 * dt;
                     ballPosition.x += ballVelocity.x * dt;
                     ballPosition.y += ballVelocity.y * dt;
                     ballPosition.z += ballVelocity.z * dt;
-
                     if (ballPosition.y < 0.58) {
                         ballPosition.y = 0.58;
                         if (ballVelocity.y < -1.2) ballVelocity.y = -ballVelocity.y * 0.28;
@@ -644,9 +729,10 @@ async function startGame() {
 
                     const speed = Math.hypot(ballVelocity.x, ballVelocity.z);
                     const nearPlayer = Math.hypot(ballPosition.x - playerPosition.x, ballPosition.z - playerPosition.z);
-                    if (speed < 3.6 && nearPlayer < 1.8) {
+                    if (speed < 3.2 && nearPlayer < 1.05) {
                         ballControlled = true;
                         ballVelocity.set(0, 0, 0);
+                        dribbleTouchTimer = 0;
                     }
                 }
 
@@ -656,20 +742,26 @@ async function startGame() {
                 const keeperTargetZ = ballPosition.x > 32 ? clamp(ballPosition.z * 0.62, -2.7, 2.7) : 0;
                 keeper.setPosition(48, 0, keeperPosition.z + clamp(keeperTargetZ - keeperPosition.z, -3.2 * dt, 3.2 * dt));
 
-                if (!ballControlled) {
-                    const defender = stadium.opponents[6];
-                    const defenderPosition = defender.getPosition();
-                    const toPlayerX = playerPosition.x - defenderPosition.x;
-                    const toPlayerZ = playerPosition.z - defenderPosition.z;
-                    const defenderDistance = Math.hypot(toPlayerX, toPlayerZ);
-                    if (defenderDistance > 2.7 && defenderDistance < 34) {
-                        const speed = 3.1;
-                        defender.setPosition(
-                            defenderPosition.x + (toPlayerX / defenderDistance) * speed * dt,
-                            0,
-                            defenderPosition.z + (toPlayerZ / defenderDistance) * speed * dt
-                        );
-                    }
+                const defender = stadium.opponents[6];
+                const defenderPosition = defender.getPosition();
+                const toPlayerX = playerPosition.x - defenderPosition.x;
+                const toPlayerZ = playerPosition.z - defenderPosition.z;
+                const defenderDistance = Math.hypot(toPlayerX, toPlayerZ);
+                if (defenderDistance > 1.08 && defenderDistance < 38) {
+                    const pressSpeed = ballControlled ? 2.7 : 2.2;
+                    defender.setPosition(
+                        defenderPosition.x + (toPlayerX / defenderDistance) * pressSpeed * dt,
+                        0,
+                        defenderPosition.z + (toPlayerZ / defenderDistance) * pressSpeed * dt
+                    );
+                } else if (ballControlled && defenderDistance <= 1.08 && tackleCooldown <= 0) {
+                    const tackleX = ballPosition.x - defenderPosition.x;
+                    const tackleZ = ballPosition.z - defenderPosition.z;
+                    const tackleLength = Math.max(0.001, Math.hypot(tackleX, tackleZ));
+                    ballControlled = false;
+                    ballVelocity.set((tackleX / tackleLength) * 5.2, 1.1, (tackleZ / tackleLength) * 5.2);
+                    tackleCooldown = 1.65;
+                    possessionTime = 0;
                 }
 
                 if (goalTimer <= 0 && ballPosition.x >= 52.8 && Math.abs(ballPosition.z) <= 3.65 && ballPosition.y <= 2.55) {
@@ -701,7 +793,7 @@ async function startGame() {
                     if (unit !== player) animatePlayerUnit(unit, elapsed * 2.1 + index * 0.37, 0.035);
                 });
                 if (followPlayer) updateCamera();
-                possessionLabel.textContent = ballControlled ? 'POSSESSION: HOME' : 'BALL IN PLAY';
+                possessionLabel.textContent = ballControlled ? 'POSSESSION: HOME' : 'BALL LOOSE';
                 document.querySelector('#match-clock').textContent = formatClock(matchSeconds);
             }
 
