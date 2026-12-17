@@ -1,0 +1,222 @@
+export type LeagueName =
+  | 'Premier League'
+  | 'La Liga'
+  | 'Bundesliga'
+  | 'Serie A'
+  | 'Ligue 1';
+
+export type EraSeason =
+  | '2008/09'
+  | '2009/10'
+  | '2010/11'
+  | '2011/12'
+  | '2012/13'
+  | '2013/14'
+  | '2014/15'
+  | '2015/16'
+  | '2016/17';
+
+export type PositionGroup = 'GK' | 'DEF' | 'MID' | 'FWD';
+
+export type SpecificPosition =
+  | 'GK'
+  | 'LB'
+  | 'CB'
+  | 'RB'
+  | 'CDM'
+  | 'CM'
+  | 'CAM'
+  | 'LW'
+  | 'RW'
+  | 'ST';
+
+export type CardRarity = 'bronze' | 'silver' | 'gold' | 'totw' | 'icon';
+
+export type FormationName = '4-3-3' | '4-2-3-1' | '4-4-2' | '4-1-2-1-2';
+
+export interface PlayerStats {
+  pac: number;
+  sho: number;
+  pas: number;
+  dri: number;
+  def: number;
+  phy: number;
+}
+
+export interface PlayerAppearance {
+  skinTone: string;
+  hairColor: string;
+  hairStyle: 'short' | 'buzz' | 'afro' | 'slick' | 'long';
+  bootColor: string;
+}
+
+export interface PlayerCard {
+  id: string;
+  name: string;
+  shortName: string;
+  position: SpecificPosition;
+  posGroup: PositionGroup;
+  nationality: string;
+  nationCode: string;
+  league: LeagueName;
+  clubName: string;
+  clubShort: string;
+  eraSeason: EraSeason;
+  ovr: number;
+  stats: PlayerStats;
+  rarity: CardRarity;
+  skillMoves: number; // 1-5
+  weakFoot: number; // 1-5
+  basePrice: number;
+  jerseyNumber: number;
+  appearance: PlayerAppearance;
+}
+
+export interface RetroClub {
+  id: string;
+  name: string;
+  shortCode: string;
+  league: LeagueName;
+  eraSeason: EraSeason;
+  ovr: number;
+  att: number;
+  mid: number;
+  def: number;
+  primaryColor: string;
+  secondaryColor: string;
+  shortsColor: string;
+  socksColor: string;
+  formation: FormationName;
+  players: PlayerCard[]; // 11 starters in formation order (0 = GK ... 10 = FWD)
+}
+
+export interface OwnedPlayer {
+  instanceId: string;
+  card: PlayerCard;
+  acquiredAt: number;
+  goalsScored: number;
+  matchesPlayed: number;
+}
+
+export interface MarketListing {
+  listingId: string;
+  card: PlayerCard;
+  buyNowPrice: number;
+  currentBid: number;
+  sellerName: string;
+  isUserListing?: boolean;
+  instanceId?: string;
+  expiresInMin: number;
+}
+
+export type PackType = 'bronze' | 'silver' | 'gold' | 'mega' | 'legend';
+
+export interface PackDefinition {
+  id: PackType;
+  name: string;
+  subtitle: string;
+  cost: number;
+  cardCount: number;
+  guaranteedMinOvr: number;
+  accentColor: string;
+}
+
+export interface KeyBindings {
+  moveUp: string;
+  moveDown: string;
+  moveLeft: string;
+  moveRight: string;
+  sprint: string;
+  pass: string;
+  throughBall: string;
+  shoot: string;
+  lobCross: string;
+  tackle: string;
+  switchPlayer: string;
+  skillStepover: string;
+  skillRoulette: string;
+  skillElastico: string;
+  skillBallRoll: string;
+  finesseMod: string;
+  powerShotMod: string;
+  mouseMoveEnabled: boolean;
+  mouseAimEnabled: boolean;
+  mouseClickPassShoot: boolean;
+}
+
+export type CameraPreset = 'tele' | 'broadcast' | 'dynamic' | 'pro';
+
+export type SkillMoveType = 'stepover' | 'roulette' | 'elastico' | 'ballroll';
+
+export type AppScreen =
+  | 'title'
+  | 'match_setup'
+  | 'tournaments'
+  | 'ultimate_team'
+  | 'controls'
+  | 'playing'
+  | 'paused'
+  | 'gameover';
+
+export type MatchMode = 'kickoff' | 'tournament' | 'ultimate_team';
+
+export interface MatchConfig {
+  mode: MatchMode;
+  homeClub: RetroClub;
+  awayClub: RetroClub;
+  difficulty: 'semi-pro' | 'professional' | 'world-class';
+  halfDurationSec: number; // real-time seconds per half (e.g. 90s = 45m game clock)
+  tournamentMatchId?: string;
+}
+
+export interface MatchStats {
+  homeGoals: number;
+  awayGoals: number;
+  homeShots: number;
+  awayShots: number;
+  homeShotsOnTarget: number;
+  awayShotsOnTarget: number;
+  homePossessionTicks: number;
+  awayPossessionTicks: number;
+  homeTackles: number;
+  awayTackles: number;
+  goalScorers: Array<{
+    team: 'home' | 'away';
+    playerName: string;
+    minute: number;
+  }>;
+}
+
+export interface TournamentMatch {
+  id: string;
+  round: number; // 0 = QF, 1 = SF, 2 = Final
+  homeClubId: string;
+  awayClubId: string;
+  homeGoals?: number;
+  awayGoals?: number;
+  winnerId?: string;
+  played: boolean;
+}
+
+export interface TournamentState {
+  id: string;
+  name: string;
+  userClubId: string;
+  currentRound: number; // 0..2, 3 = finished
+  eliminated: boolean;
+  championId?: string;
+  matches: TournamentMatch[];
+}
+
+export interface UltimateTeamState {
+  clubName: string;
+  coins: number;
+  formation: FormationName;
+  clubPlayers: OwnedPlayer[];
+  activeSquad: string[]; // length 11 array of OwnedPlayer.instanceId
+  unopenedPacks: PackType[];
+  transferMarket: MarketListing[];
+  futWins: number;
+  futLosses: number;
+  futDraws: number;
+}

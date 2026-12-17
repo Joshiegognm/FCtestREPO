@@ -1,0 +1,396 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ClubTournamentModal } from './components/ClubTournamentModal';
+import { ControlsModal } from './components/ControlsModal';
+import { MatchHUD } from './components/MatchHUD';
+import { MatchResultModal } from './components/MatchResultModal';
+import { PauseModal } from './components/PauseModal';
+import { TitleScreen } from './components/TitleScreen';
+import { UltimateTeamHub } from './components/UltimateTeamHub';
+import { RETRO_CLUBS } from './data/retroDatabase';
+import { soundEngine } from './engine/audioEngine';
+import { advanceTournamentRound } from './engine/gameLogic';
+import { HudSnapshot, StadiumMatchEngine } from './engine/stadiumScene';
+import {
+  AppScreen,
+  CameraPreset,
+  KeyBindings,
+  MatchConfig,
+  MatchStats,
+  PackType,
+  TournamentState,
+  UltimateTeamState,
+} from './types/game';
+import {
+  loadCameraPreset,
+  loadKeyBindings,
+  loadMuted,
+  loadTournament,
+  loadUltimateTeam,
+  saveCameraPreset,
+  saveKeyBindings,
+  saveMuted,
+  saveTournament,
+  saveUltimateTeam,
+} from './utils/storage';
+
+const INITIAL_HUD: HudSnapshot = {
+  clockMinutes: 0,
+  half: 1,
+  homeGoals: 0,
+  awayGoals: 0,
+  activePlayerName: 'Messi',
+  activePlayerNumber: 10,
+  activePlayerPos: 'ST',
+  activePlayerOvr: 94,
+  activeStamina: 100,
+  shotPower: 0,
+  finesseActive: false,
+  powerShotActive: false,
+  activeSkillLabel: null,
+  bannerText: null,
+  bannerSubtext: null,
+  radarDots: [],
+  ballNormX: 0,
+  ballNormZ: 0,
+  homePossessionPct: 50,
+};
+
+const DEFAULT_MATCH_CONFIG: MatchConfig = {
+  mode: 'kickoff',
+  homeClub: RETRO_CLUBS.find((c) => c.id === 'fcb_1011') ?? RETRO_CLUBS[0],
+  awayClub: RETRO_CLUBS.find((c) => c.id === 'rma_1112') ?? RETRO_CLUBS[1],
+  difficulty: 'professional',
+  halfDurationSec: 90,
+};
+
+export default function App() {
+  const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<StadiumMatchEngine | null>(null);
+
+  const [screen, setScreen] = useState<AppScreen>('title');
+  const [returnScreenAfterControls, setReturnScreenAfterControls] = useState<AppScreen>('title');
+  const [keyBindings, setKeyBindings] = useState<KeyBindings>(() => loadKeyBindings());
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>(() => loadCameraPreset());
+  const [muted, setMuted] = useState<boolean>(() => {
+    const m = loadMuted();
+    soundEngine.setMuted(m);
+    return m;
+  });
+
+  const [ut, setUt] = useState<UltimateTeamState>(() => loadUltimateTeam());
+  const [tournament, setTournament] = useState<TournamentState | null>(() => loadTournament());
+
+  const [activeMatch, setActiveMatch] = useState<MatchConfig>(DEFAULT_MATCH_CONFIG);
+  const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [finalStats, setFinalStats] = useState<MatchStats | null>(null);
+  const [lastRewards, setLastRewards] = useState<{ coins: number; pack: PackType | null }>({
+    coins: 0,
+    pack: null,
+  });
+
+  // Refs for stable access inside WebGL callbacks
+  const activeMatchRef = useRef(activeMatch);
+  activeMatchRef.current = activeMatch;
+  const utRef = useRef(ut);
+  utRef.current = ut;
+  const tournamentRef = useRef(tournament);
+  tournamentRef.current = tournament;
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+
+  const updateUtState = useCallback((next: UltimateTeamState) => {
+    setUt(next);
+    saveUltimateTeam(next);
+  }, []);
+
+  const updateTournamentState = useCallback((next: TournamentState | null) => {
+    setTournament(next);
+    saveTournament(next);
+  }, []);
+
+  const handleMatchEnd = useCallback(
+    (stats: MatchStats) => {
+      const cfg = activeMatchRef.current;
+      const currentUt = utRef.current;
+      const won = stats.homeGoals > stats.awayGoals;
+      const drew = stats.homeGoals === stats.awayGoals;
+
+      let coinsEarned = won ? 2200 : drew ? 1100 : 650;
+      coinsEarned += stats.homeGoals * 250;
+      let packEarned: PackType | null = null;
+
+      if (cfg.mode === 'ultimate_team' && won) {
+        coinsEarned += 1500;
+        packEarned = stats.homeGoals - stats.awayGoals >= 2 ? 'gold' : 'silver';
+      }
+
+      let nextTournament = tournamentRef.current;
+      if (cfg.mode === 'tournament' && cfg.tournamentMatchId && nextTournament) {
+        const tm = nextTournament.matches.find((m) => m.id === cfg.tournamentMatchId);
+        const userIsHome = tm ? tm.homeClubId === nextTournament.userClubId : true;
+        nextTournament = advanceTournamentRound(
+          nextTournament,
+          cfg.tournamentMatchId,
+          userIsHome ? stats.homeGoals : stats.awayGoals,
+          userIsHome ? stats.awayGoals : stats.homeGoals,
+        );
+        updateTournamentState(nextTournament);
+        if (nextTournament.championId === nextTournament.userClubId) {
+          coinsEarned += 15000;
+          packEarned = 'mega';
+        }
+      }
+
+      const nextPacks = packEarned
+        ? [...currentUt.unopenedPacks, packEarned]
+        : currentUt.unopenedPacks;
+
+      updateUtState({
+        ...currentUt,
+        coins: currentUt.coins + coinsEarned,
+        unopenedPacks: nextPacks,
+        futWins: cfg.mode === 'ultimate_team' && won ? currentUt.futWins + 1 : currentUt.futWins,
+        futDraws: cfg.mode === 'ultimate_team' && drew ? currentUt.futDraws + 1 : currentUt.futDraws,
+        futLosses:
+          cfg.mode === 'ultimate_team' && !won && !drew
+            ? currentUt.futLosses + 1
+            : currentUt.futLosses,
+      });
+
+      setLastRewards({ coins: coinsEarned, pack: packEarned });
+      setFinalStats(stats);
+      setScreen('gameover');
+    },
+    [updateTournamentState, updateUtState],
+  );
+
+  const handlePauseToggle = useCallback(() => {
+    setScreen((prev) => {
+      if (prev === 'playing') {
+        engineRef.current?.setMode('paused');
+        return 'paused';
+      }
+      if (prev === 'paused') {
+        engineRef.current?.setMode('playing');
+        return 'playing';
+      }
+      return prev;
+    });
+  }, []);
+
+  // Sync document.body.dataset.state cleanly with the game state machine
+  useEffect(() => {
+    if (screen === 'playing') {
+      document.body.dataset.state = 'playing';
+    } else if (screen === 'paused') {
+      document.body.dataset.state = 'paused';
+    } else if (screen === 'gameover') {
+      document.body.dataset.state = 'gameover';
+    } else {
+      document.body.dataset.state = 'title';
+    }
+  }, [screen]);
+
+  // Mount Three.js StadiumMatchEngine once
+  useEffect(() => {
+    const container = canvasMountRef.current;
+    if (!container) return;
+
+    const engine = new StadiumMatchEngine(
+      container,
+      {
+        onHudUpdate: (snap) => setHud(snap),
+        onMatchEnd: handleMatchEnd,
+        onPauseToggle: handlePauseToggle,
+      },
+      keyBindings,
+      cameraPreset,
+    );
+    engineRef.current = engine;
+
+    // Load default teams onto pitch for live Title Screen exhibition tour
+    const params = new URLSearchParams(window.location.search);
+    const autostart = params.get('autostart') === '1';
+
+    engine.loadMatch(DEFAULT_MATCH_CONFIG, autostart);
+    if (autostart) {
+      setScreen('playing');
+    } else {
+      engine.setMode('title');
+    }
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const cycleCamera = useCallback(() => {
+    const order: CameraPreset[] = ['tele', 'broadcast', 'dynamic', 'pro'];
+    const next = order[(order.indexOf(cameraPreset) + 1) % order.length];
+    setCameraPreset(next);
+    saveCameraPreset(next);
+    engineRef.current?.setCameraPreset(next);
+  }, [cameraPreset]);
+
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      soundEngine.setMuted(next);
+      saveMuted(next);
+      return next;
+    });
+  }, []);
+
+  // Global quick shortcuts during gameplay ([M] mute, [C] camera)
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if (screenRef.current !== 'playing') return;
+      if (e.code === 'KeyM') {
+        toggleMute();
+      } else if (e.code === 'KeyC') {
+        cycleCamera();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [cycleCamera, toggleMute]);
+
+  const startMatch = useCallback((config: MatchConfig) => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    setActiveMatch(config);
+    setFinalStats(null);
+    setScreen('playing');
+    engineRef.current?.loadMatch(config, true);
+  }, []);
+
+  const handleQuickKickOff = useCallback(() => {
+    startMatch(DEFAULT_MATCH_CONFIG);
+  }, [startMatch]);
+
+  const handleSaveKeyBindings = useCallback((next: KeyBindings) => {
+    setKeyBindings(next);
+    saveKeyBindings(next);
+    engineRef.current?.updateKeyBindings(next);
+  }, []);
+
+  return (
+    <div className="relative w-full h-full overflow-hidden bg-[#090d16]">
+      {/* Isolated 3D WebGL Stadium Canvas Container */}
+      <div
+        ref={canvasMountRef}
+        data-testid="stadium-canvas-container"
+        className="absolute inset-0 w-full h-full"
+      />
+
+      {screen === 'title' && (
+        <TitleScreen
+          onQuickKickOff={handleQuickKickOff}
+          onOpenMatchSetup={() => setScreen('match_setup')}
+          onOpenTournaments={() => setScreen('tournaments')}
+          onOpenUltimateTeam={() => setScreen('ultimate_team')}
+          onOpenControls={() => {
+            setReturnScreenAfterControls('title');
+            setScreen('controls');
+          }}
+          futCoins={ut.coins}
+          futClubName={ut.clubName}
+          keyBindings={keyBindings}
+        />
+      )}
+
+      {(screen === 'match_setup' || screen === 'tournaments') && (
+        <ClubTournamentModal
+          initialTab={screen === 'tournaments' ? 'tournaments' : 'kickoff'}
+          tournament={tournament}
+          onUpdateTournament={updateTournamentState}
+          onStartMatch={startMatch}
+          onClose={() => setScreen('title')}
+        />
+      )}
+
+      {screen === 'ultimate_team' && (
+        <UltimateTeamHub
+          ut={ut}
+          onUpdateUt={updateUtState}
+          onStartFutMatch={startMatch}
+          onClose={() => setScreen('title')}
+        />
+      )}
+
+      {screen === 'controls' && (
+        <ControlsModal
+          bindings={keyBindings}
+          onSave={handleSaveKeyBindings}
+          onClose={() => setScreen(returnScreenAfterControls)}
+        />
+      )}
+
+      {(screen === 'playing' || screen === 'paused') && (
+        <MatchHUD
+          hud={hud}
+          homeClub={activeMatch.homeClub}
+          awayClub={activeMatch.awayClub}
+          cameraPreset={cameraPreset}
+          muted={muted}
+          keyBindings={keyBindings}
+          onCycleCamera={cycleCamera}
+          onToggleMute={toggleMute}
+          onPause={() => {
+            engineRef.current?.setMode('paused');
+            setScreen('paused');
+          }}
+        />
+      )}
+
+      {screen === 'paused' && (
+        <PauseModal
+          cameraPreset={cameraPreset}
+          onChangeCamera={(preset) => {
+            setCameraPreset(preset);
+            saveCameraPreset(preset);
+            engineRef.current?.setCameraPreset(preset);
+          }}
+          onResume={() => {
+            engineRef.current?.setMode('playing');
+            setScreen('playing');
+          }}
+          onOpenControls={() => {
+            setReturnScreenAfterControls('paused');
+            setScreen('controls');
+          }}
+          onRestart={() => startMatch(activeMatch)}
+          onQuitToMenu={() => {
+            engineRef.current?.loadMatch(DEFAULT_MATCH_CONFIG, false);
+            engineRef.current?.setMode('title');
+            setScreen('title');
+          }}
+        />
+      )}
+
+      {screen === 'gameover' && finalStats && (
+        <MatchResultModal
+          config={activeMatch}
+          stats={finalStats}
+          coinsEarned={lastRewards.coins}
+          packEarned={lastRewards.pack}
+          onPlayAgain={() => startMatch(activeMatch)}
+          onReturnHub={() => {
+            engineRef.current?.loadMatch(DEFAULT_MATCH_CONFIG, false);
+            engineRef.current?.setMode('title');
+            if (activeMatch.mode === 'ultimate_team') {
+              setScreen('ultimate_team');
+            } else if (activeMatch.mode === 'tournament') {
+              setScreen('tournaments');
+            } else {
+              setScreen('title');
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Golden Era FC",
+  "description": "3D retro football game featuring 2008-2017 top five league clubs, classic tournaments, customizable keyboard and mouse controls, and full Ultimate Team mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
