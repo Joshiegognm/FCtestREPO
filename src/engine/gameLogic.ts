@@ -1456,8 +1456,12 @@ export function resolveTackleContest(
   rng: () => number = Math.random,
 ): TackleContestResult {
   const tacklerBallDist = Math.hypot(ballX - tackler.x, ballZ - tackler.z);
-  const reach = tackler.isLunging ? 1.62 : 1.08;
-  if (tacklerBallDist > reach) {
+  const carrierDistance = Math.hypot(carrier.x - tackler.x, carrier.z - tackler.z);
+  const ballReach = tackler.isLunging ? 1.62 : 1.08;
+  // Ball reach alone allowed a player to steal from well over a body length away.
+  // Require both a reachable ball and visible player-to-player contact.
+  const contactReach = tackler.isLunging ? 1.48 : 1.05;
+  if (tacklerBallDist > ballReach || carrierDistance > contactReach) {
     return {
       outcome: 'missed',
       knockVx: 0,
