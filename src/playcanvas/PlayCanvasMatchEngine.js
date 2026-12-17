@@ -216,6 +216,46 @@ export class PlayCanvasMatchEngine {
     addTeam(this.home, 'home', fallback.homeClub);
     addTeam(this.away, 'away', fallback.awayClub);
     this.players = all;
+    for (const player of this.players) {
+      const club = player.team === 'home' ? fallback.homeClub : fallback.awayClub;
+      this.applyPlayerCardAppearance(player, club);
+    }
+  }
+
+  applyPlayerCardAppearance(player, club) {
+    const unit = player.entity;
+    const name = unit.name;
+    const tintChild = (suffix, color) => {
+      const child = unit.findByName(name + suffix);
+      if (!child?.render?.material || !color) return;
+      const source = child.__fcBaseMaterial || child.render.material;
+      child.__fcBaseMaterial = source;
+      const material = source.clone();
+      material.diffuse = hexColor(color);
+      material.update();
+      child.render.material = material;
+    };
+    tintChild(' torso / jersey', club.primaryColor);
+    tintChild(' shorts', club.shortsColor || club.secondaryColor);
+    tintChild(' head', player.card.appearance?.skinTone);
+    tintChild(' neck', player.card.appearance?.skinTone);
+    tintChild(' left ear', player.card.appearance?.skinTone);
+    tintChild(' right ear', player.card.appearance?.skinTone);
+    tintChild(' hair', player.card.appearance?.hairColor);
+    tintChild(' left boot', player.card.appearance?.bootColor);
+    tintChild(' right boot', player.card.appearance?.bootColor);
+    tintChild(' front shirt panel', club.secondaryColor);
+    const hair = unit.findByName(name + ' hair');
+    if (hair) {
+      const styleScale = {
+        short: [1, 0.82, 1],
+        buzz: [0.98, 0.58, 0.98],
+        afro: [1.2, 1.18, 1.18],
+        slick: [1.04, 0.76, 1.12],
+        long: [1.04, 0.96, 1.05],
+      }[player.card.appearance?.hairStyle] || [1, 0.82, 1];
+      hair.setLocalScale(styleScale[0], styleScale[1], styleScale[2]);
+    }
   }
 
   recolourKits() {
@@ -527,6 +567,45 @@ export class PlayCanvasMatchEngine {
       if (d < distance) { distance = d; best = other; }
     }
     return { player: best, distance };
+  }
+
+  resolvePlayerCollisions() {
+    // PHY-weighted body separation prevents players from occupying the same space.
+    for (let i = 0; i < this.players.length; i += 1) {
+      for (let j = i + 1; j < this.players.length; j += 1) {
+        const a = this.players[i];
+        const b = this.players[j];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance < 0.001 || distance >= 1.02) continue;
+
+        const strengthA = Math.max(30, a.card.stats.phy || 60);
+        const strengthB = Math.max(30, b.card.stats.phy || 60);
+        const total = strengthA + strengthB;
+        const penetration = 1.02 - distance;
+        const nx = dx / distance;
+        const nz = dz / distance;
+        const shareA = strengthB / total;
+        const shareB = strengthA / total;
+
+        a.x = clamp(a.x - nx * penetration * shareA, -HALF_LENGTH - 2.5, HALF_LENGTH + 2.5);
+        a.z = clamp(a.z - nz * penetration * shareA, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
+        b.x = clamp(b.x + nx * penetration * shareB, -HALF_LENGTH - 2.5, HALF_LENGTH + 2.5);
+        b.z = clamp(b.z + nz * penetration * shareB, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
+
+        const relativeNormalSpeed = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+        if (relativeNormalSpeed < 0) {
+          const impulse = -relativeNormalSpeed * 0.42;
+          a.vx -= nx * impulse * shareA;
+          a.vz -= nz * impulse * shareA;
+          b.vx += nx * impulse * shareB;
+          b.vz += nz * impulse * shareB;
+        }
+        a.entity.setPosition(a.x, 0, a.z);
+        b.entity.setPosition(b.x, 0, b.z);
+      }
+    }
   }
 
   executePass(passer, type = 'pass') {
@@ -1009,6 +1088,7 @@ export class PlayCanvasMatchEngine {
           this.updateAi(dt);
           this.updateKeeper(this.home, 'home');
           this.updateKeeper(this.away, 'away');
+          this.resolvePlayerCollisions();
           this.updateBall(dt);
         }
       }
