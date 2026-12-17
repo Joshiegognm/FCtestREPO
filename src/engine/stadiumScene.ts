@@ -373,6 +373,48 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createKitFabricTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#e6e6e6';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Fine interlaced knit pattern; the material's team colour supplies the actual kit colour.
+  for (let y = 0; y < canvas.height; y += 2) {
+    ctx.strokeStyle = y % 4 === 0 ? 'rgba(30, 35, 40, 0.055)' : 'rgba(255, 255, 255, 0.075)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(canvas.width, y + 0.5);
+    ctx.stroke();
+  }
+  for (let x = 0; x < canvas.width; x += 3) {
+    ctx.strokeStyle = x % 6 === 0 ? 'rgba(30, 35, 40, 0.045)' : 'rgba(255, 255, 255, 0.055)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, canvas.height);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 900; i++) {
+    const tone = i % 2 === 0 ? 'rgba(15, 23, 42, 0.045)' : 'rgba(255, 255, 255, 0.06)';
+    ctx.fillStyle = tone;
+    ctx.fillRect(Math.random() * 128, Math.random() * 128, 1, 1);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3, 2);
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  return texture;
+}
+
 export class StadiumMatchEngine {
   private container: HTMLElement;
   private callbacks: StadiumEngineCallbacks;
@@ -481,6 +523,7 @@ export class StadiumMatchEngine {
   }> = [];
 
   private shadowTex: THREE.CanvasTexture;
+  private fabricTex: THREE.CanvasTexture;
   private camFocusX = 0;
   private camFocusZ = 0;
   private camLookX = 0;
@@ -547,6 +590,8 @@ export class StadiumMatchEngine {
     pmrem.dispose();
 
     this.shadowTex = createContactShadowTexture();
+    this.fabricTex = createKitFabricTexture();
+    this.fabricTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     this.buildLighting();
     this.buildStadium();
     this.buildBallAndIndicators();
@@ -1169,10 +1214,29 @@ export class StadiumMatchEngine {
     const socksColor = isGk ? '#10b981' : club.socksColor;
 
     // Distinct PBR roughness contrast: matte cotton/poly fabric vs mid-sheen skin vs glossy synthetic boots
-    const jerseyMat = new THREE.MeshStandardMaterial({ color: jerseyColor, roughness: 0.80, metalness: 0.03 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.48, metalness: 0.14 });
-    const shortsMat = new THREE.MeshStandardMaterial({ color: shortsColor, roughness: 0.82, metalness: 0.02 });
-    const socksMat = new THREE.MeshStandardMaterial({ color: socksColor, roughness: 0.78, metalness: 0.02 });
+    const jerseyMat = new THREE.MeshStandardMaterial({
+      color: jerseyColor,
+      map: this.fabricTex,
+      bumpMap: this.fabricTex,
+      bumpScale: 0.012,
+      roughness: 0.88,
+      metalness: 0.0,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.48, metalness: 0.08 });
+    const shortsMat = new THREE.MeshStandardMaterial({
+      color: shortsColor,
+      map: this.fabricTex,
+      bumpMap: this.fabricTex,
+      bumpScale: 0.01,
+      roughness: 0.9,
+      metalness: 0.0,
+    });
+    const socksMat = new THREE.MeshStandardMaterial({
+      color: socksColor,
+      map: this.fabricTex,
+      roughness: 0.9,
+      metalness: 0.0,
+    });
     const skinMat = new THREE.MeshStandardMaterial({ color: card.appearance.skinTone, roughness: 0.68, metalness: 0.0 });
     const hairMat = new THREE.MeshStandardMaterial({ color: card.appearance.hairColor, roughness: 0.88, metalness: 0.02 });
     const bootMat = new THREE.MeshStandardMaterial({ color: card.appearance.bootColor, roughness: 0.24, metalness: 0.35 });
@@ -3650,6 +3714,8 @@ export class StadiumMatchEngine {
         else obj.material.dispose();
       }
     });
+    this.fabricTex.dispose();
+    this.shadowTex.dispose();
     this.renderer.dispose();
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);
