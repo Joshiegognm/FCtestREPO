@@ -158,6 +158,17 @@ test('computePassTarget picks teammate aligned with aim direction', () => {
   assert.equal(target.targetIndex, 8);
 });
 
+test('computePassTarget follows the mouse-selected teammate when cursor intent is clear', () => {
+  const mates = [
+    { index: 5, x: 0, z: 0, vx: 0, vz: 0 },
+    { index: 8, x: 18, z: -14, vx: 0, vz: 0 },
+    { index: 9, x: 22, z: 12, vx: 0, vz: 0 },
+  ];
+  const target = computePassTarget(0, 0, 1, 0, mates, 5, { x: 15, z: 14 });
+  assert.ok(target !== null);
+  assert.equal(target.targetIndex, 9);
+});
+
 test('computeBestSwitchTarget favors goal-side defender and respects directional input', () => {
   const candidates = [
     { index: 0, x: -50, z: 0 }, // GK (ignored)
