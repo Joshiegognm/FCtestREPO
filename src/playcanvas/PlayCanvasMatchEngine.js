@@ -1536,14 +1536,15 @@ export class PlayCanvasMatchEngine {
       }
     }
 
-    const holdChaser = (team, list, currentIndex, nearestDistance) => {
-      const incumbent = list.find((player) => player.index === currentIndex);
-      if (!incumbent || (team === 'home' && incumbent.index === this.activeIndex)) return currentIndex;
+    const holdChaser = (team, list, previousIndex, candidateIndex, nearestDistance) => {
+      if (candidateIndex < 0) return -1;
+      const incumbent = list.find((player) => player.index === previousIndex);
+      if (!incumbent || (team === 'home' && incumbent.index === this.activeIndex)) return candidateIndex;
       const incumbentDistance = Math.hypot(incumbent.x - this.ball.x, incumbent.z - this.ball.z);
-      return incumbentDistance <= nearestDistance + 2.6 ? incumbent.index : currentIndex;
+      return incumbentDistance <= nearestDistance + 2.6 ? incumbent.index : candidateIndex;
     };
-    nearestHomeIndex = holdChaser('home', this.home, this.aiChasers.home, nearestHomeDistance);
-    nearestAwayIndex = holdChaser('away', this.away, this.aiChasers.away, nearestAwayDistance);
+    nearestHomeIndex = holdChaser('home', this.home, this.aiChasers.home, nearestHomeIndex, nearestHomeDistance);
+    nearestAwayIndex = holdChaser('away', this.away, this.aiChasers.away, nearestAwayIndex, nearestAwayDistance);
     this.aiChasers.home = nearestHomeIndex;
     this.aiChasers.away = nearestAwayIndex;
 
