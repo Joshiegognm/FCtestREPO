@@ -132,12 +132,14 @@
               <div class="binding-grid" id="control-bindings"></div>
               <div class="controls-aside">
                 <h4>PLAYER CONTROL</h4>
-                <p>Move with the mouse. Left click passes, right click shoots, and middle click plays a through ball. Keyboard shortcuts modify your actions.</p>
+                <p>Move the reticle across the pitch to steer your active player. Left-click to pass when attacking or tackle when defending. Hold right-click to charge a shot. Keyboard shortcuts handle sprint, shot modifiers, switching and skills.</p>
                 <button id="reset-bindings" type="button">RESTORE DEFAULTS</button>
-                <div class="skill-help"><b>Q</b> / <b>R</b><span>Skill move left / right</span></div>
-                <div class="skill-help"><b>E</b><span>Hold for finesse shot</span></div>
-                <div class="skill-help"><b>T</b><span>Power shot</span></div>
-                <div class="skill-help"><b>G</b> / <b>V</b><span>Through ball / lob pass</span></div>
+                <div class="skill-help"><b>L-SHIFT</b><span>Sprint</span></div>
+                <div class="skill-help"><b>Q</b> / <b>W</b><span>Lob pass / through ball</span></div>
+                <div class="skill-help"><b>F</b> / <b>R</b><span>Finesse / power shot</span></div>
+                <div class="skill-help"><b>SPACE</b><span>Tackle / shield</span></div>
+                <div class="skill-help"><b>E</b><span>Switch player</span></div>
+                <div class="skill-help"><b>1–4</b><span>Skill moves</span></div>
               </div>
             </div>
           </div>
@@ -190,7 +192,7 @@
         </div>
       </div>
 
-      <div class="desktop-help"><b>MOUSE</b> MOVE <i>·</i> <b>LEFT CLICK</b> PASS <i>·</i> <b>RIGHT CLICK</b> SHOOT <i>·</i> <b>SHIFT</b> SPRINT <i>·</i> <b>E</b> FINESSE <i>·</i> <b>T</b> POWER SHOT <i>·</i> <b>G / V</b> THROUGH / LOB <i>·</i> <b>Q / R</b> SKILL</div>
+      <div class="desktop-help"><b>MOUSE MOVE</b> STEER <i>·</i> <b>LEFT CLICK</b> PASS / TACKLE <i>·</i> <b>HOLD RIGHT CLICK</b> CHARGE SHOT <i>·</i> <b>L-SHIFT</b> SPRINT <i>·</i> <b>Q / W</b> LOB / THROUGH <i>·</i> <b>F / R</b> FINESSE / POWER <i>·</i> <b>SPACE</b> TACKLE / SHIELD <i>·</i> <b>E</b> SWITCH <i>·</i> <b>1–4</b> SKILLS</div>
 
       <div class="touch-controls" aria-label="Touch controls">
         <div class="dpad">
@@ -200,6 +202,7 @@
         <button id="shoot-button" class="shoot-button">SHOOT</button>
       </div>
 
+      <div id="aim-reticle" aria-hidden="true">+</div>
       <div id="goal-banner" class="goal-banner"><span id="goal-text">GOAL!</span></div>
 
       <div id="loading" class="loading-overlay">
