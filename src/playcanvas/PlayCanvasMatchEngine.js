@@ -100,6 +100,8 @@ export class PlayCanvasMatchEngine {
     this.stadium = null;
     this.app = null;
     this.graphicsDevice = null;
+    this.particles = [];
+    this.particleMaterials = new Map();
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'pc-match-canvas';
     this.canvas.setAttribute('aria-label', 'PlayCanvas 3D football match');
@@ -1199,7 +1201,10 @@ export class PlayCanvasMatchEngine {
       this.stats[player.team === 'home' ? 'homePossessionTicks' : 'awayPossessionTicks'] += dt;
     } else {
       const result = stepBallPhysics(this.ball, dt);
-      if (result.hitPost) soundEngine.playPostClang();
+      if (result.hitPost) {
+        soundEngine.playPostClang();
+        this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 8, 0xe2e8f0, 3.2);
+      }
       const keeperSaved = this.checkKeeperContact();
       if (!keeperSaved && result.goalScored && this.goalTimer <= 0) {
         // The side whose goal line was crossed is the scoring team; the last touch only identifies the scorer.
@@ -1270,6 +1275,7 @@ export class PlayCanvasMatchEngine {
       keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
       keeper.diveTimer = 0.45;
       keeper.diveDuration = 0.45;
+      this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 9, 0x93c5fd, 3.6);
       return true;
     } else if (result.outcome === 'parried') {
       this.ball.vx = result.parryVx;
@@ -1278,6 +1284,7 @@ export class PlayCanvasMatchEngine {
       keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
       keeper.diveTimer = 0.62;
       keeper.diveDuration = 0.62;
+      this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 12, 0x93c5fd, 4.2);
       return true;
     }
     if (result.outcome === 'beaten') {
@@ -1323,6 +1330,7 @@ export class PlayCanvasMatchEngine {
     this.ball.vx *= 0.12;
     this.ball.vy = 0;
     this.ball.vz *= 0.12;
+    this.spawnParticles(this.ball.x, 1.2, this.ball.z, 26, 0xfacc15, 8.5);
     soundEngine.playGoalRoar();
     this.pushHud(true);
   }
@@ -1408,6 +1416,7 @@ export class PlayCanvasMatchEngine {
     if (this.disposed || !this.ready) return;
     dt = clamp(dt, 0.001, 0.05);
     this.elapsed += dt;
+    this.updateParticles(dt);
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
       if (this.bannerTimer === 0) { this.bannerText = null; this.bannerSubtext = null; }
@@ -1479,9 +1488,79 @@ export class PlayCanvasMatchEngine {
     this.pushHud(false);
   }
 
+  particleMaterial(color) {
+    const key = typeof color === 'number'
+      ? color >>> 0
+      : parseInt(String(color).replace('#', ''), 16) >>> 0;
+    if (this.particleMaterials.has(key)) return this.particleMaterials.get(key);
+    const material = new pc.StandardMaterial();
+    const shade = new pc.Color(
+      ((key >> 16) & 255) / 255,
+      ((key >> 8) & 255) / 255,
+      (key & 255) / 255
+    );
+    material.diffuse = shade;
+    material.emissive = new pc.Color(shade.r * 0.42, shade.g * 0.42, shade.b * 0.42);
+    material.update();
+    this.particleMaterials.set(key, material);
+    return material;
+  }
+
+  spawnParticles(x, y, z, count = 8, color = 0xfacc15, speed = 3.5) {
+    if (!this.app || this.disposed) return;
+    const safeCount = Math.max(0, Math.min(26, Math.floor(count)));
+    const material = this.particleMaterial(color);
+    for (let index = 0; index < safeCount; index += 1) {
+      if (this.particles.length >= 96) {
+        const oldest = this.particles.shift();
+        oldest.entity.destroy();
+      }
+      const entity = new pc.Entity('Match feedback particle');
+      entity.addComponent('render', { type: 'sphere', material });
+      const size = 0.055 + Math.random() * 0.035;
+      entity.setLocalScale(size, size, size);
+      entity.setPosition(x, y, z);
+      this.app.root.addChild(entity);
+      const angle = Math.random() * Math.PI * 2;
+      const horizontal = speed * (0.28 + Math.random() * 0.72);
+      this.particles.push({
+        entity,
+        vx: Math.cos(angle) * horizontal,
+        vy: 0.8 + Math.random() * speed * 0.7,
+        vz: Math.sin(angle) * horizontal,
+        life: 0.34 + Math.random() * 0.38,
+        maxLife: 0.72,
+        baseSize: size,
+      });
+    }
+  }
+
+  updateParticles(dt) {
+    for (let index = this.particles.length - 1; index >= 0; index -= 1) {
+      const particle = this.particles[index];
+      particle.life -= dt;
+      if (particle.life <= 0) {
+        particle.entity.destroy();
+        this.particles.splice(index, 1);
+        continue;
+      }
+      particle.vy -= 7.8 * dt;
+      const position = particle.entity.getPosition();
+      particle.entity.setPosition(
+        position.x + particle.vx * dt,
+        Math.max(0.035, position.y + particle.vy * dt),
+        position.z + particle.vz * dt
+      );
+      const scale = particle.baseSize * Math.max(0.2, particle.life / particle.maxLife);
+      particle.entity.setLocalScale(scale, scale, scale);
+    }
+  }
+
   triggerPlayStyleFlash(label, tier, color) {
     this.playStyleFlash = { label, tier, color };
     this.playStyleFlashTimer = 1.15;
+    const player = this.currentUser();
+    if (player) this.spawnParticles(player.x, 0.42, player.z, tier === 'gold_plus' ? 12 : tier === 'gold' ? 9 : 6, color, 3.7);
   }
 
   pushHud(force = false) {
@@ -1537,6 +1616,10 @@ export class PlayCanvasMatchEngine {
     this.canvas.removeEventListener('pointercancel', this.onPointerUp);
     window.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
+    for (const particle of this.particles) particle.entity.destroy();
+    this.particles = [];
+    for (const material of this.particleMaterials.values()) material.destroy();
+    this.particleMaterials.clear();
     if (this.app) {
       this.app.destroy();
       this.app = null;
