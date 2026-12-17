@@ -199,12 +199,12 @@ export default function App() {
     }
   }, [screen]);
 
-  // Mount Three.js StadiumMatchEngine once
+  // Mount the PlayCanvas match engine once
   useEffect(() => {
     const container = canvasMountRef.current;
     if (!container) return;
 
-    const engine = new StadiumMatchEngine(
+    const engine = new PlayCanvasMatchEngine(
       container,
       {
         onHudUpdate: (snap) => setHud(snap),
