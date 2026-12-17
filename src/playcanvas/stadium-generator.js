@@ -210,52 +210,122 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     unit.setPosition(position[0], 0, position[1]);
     parent.addChild(unit);
 
-    const torso = capsule(unit, `${name} body`, [0, 1.28, 0], [0.78, 1.34, 0.68], shirt);
-    sphere(unit, `${name} head`, [0, 2.34, 0], [0.39, 0.43, 0.39], mats.skin);
-    box(unit, `${name} shorts`, [0, 0.65, 0], [0.75, 0.43, 0.68], shorts);
+    const torso = capsule(unit, name + ' torso / jersey', [0, 1.30, 0], [0.78, 1.30, 0.66], shirt);
+    sphere(unit, name + ' neck', [0, 2.02, 0], [0.25, 0.30, 0.25], mats.skin);
+    sphere(unit, name + ' head', [0, 2.34, 0.02], [0.38, 0.43, 0.37], mats.skin);
+    sphere(unit, name + ' hair', [0, 2.57, -0.015], [0.39, 0.22, 0.38], mats.hair);
+    sphere(unit, name + ' left ear', [-0.37, 2.32, 0.02], [0.075, 0.12, 0.09], mats.skin);
+    sphere(unit, name + ' right ear', [0.37, 2.32, 0.02], [0.075, 0.12, 0.09], mats.skin);
+    sphere(unit, name + ' left eye', [-0.13, 2.38, 0.34], [0.055, 0.055, 0.035], mats.eye);
+    sphere(unit, name + ' right eye', [0.13, 2.38, 0.34], [0.055, 0.055, 0.035], mats.eye);
+    box(unit, name + ' shorts', [0, 0.66, 0], [0.76, 0.42, 0.68], shorts);
+    box(unit, name + ' jersey collar', [0, 1.94, 0.01], [0.34, 0.10, 0.42], mats.trim);
+    box(unit, name + ' front shirt panel', [0, 1.34, 0.336], [0.32, 0.82, 0.025], mats.trim);
 
-    const leftArm = new pc.Entity(`${name} left arm pivot`);
-    leftArm.setLocalPosition(-0.47, 1.79, 0);
-    unit.addChild(leftArm);
-    capsule(leftArm, `${name} left arm`, [0, -0.34, 0], [0.25, 0.72, 0.28], shirt);
-    sphere(leftArm, `${name} left hand`, [0, -0.69, 0.01], [0.13, 0.14, 0.13], mats.skin);
+    const makeArm = (side) => {
+        const pivot = new pc.Entity(name + (side < 0 ? ' left shoulder' : ' right shoulder'));
+        pivot.setLocalPosition(side * 0.47, 1.78, 0);
+        unit.addChild(pivot);
+        capsule(pivot, name + ' upper arm', [0, -0.29, 0], [0.25, 0.67, 0.27], shirt);
+        sphere(pivot, name + ' elbow', [0, -0.62, 0], [0.15, 0.15, 0.15], mats.skin);
+        const forearm = new pc.Entity(name + (side < 0 ? ' left forearm pivot' : ' right forearm pivot'));
+        forearm.setLocalPosition(0, -0.62, 0);
+        pivot.addChild(forearm);
+        capsule(forearm, name + ' forearm', [0, -0.22, 0], [0.19, 0.48, 0.20], mats.skin);
+        sphere(forearm, name + ' hand', [0, -0.48, 0.01], [0.14, 0.15, 0.14], mats.skin);
+        return { pivot, forearm };
+    };
 
-    const rightArm = new pc.Entity(`${name} right arm pivot`);
-    rightArm.setLocalPosition(0.47, 1.79, 0);
-    unit.addChild(rightArm);
-    capsule(rightArm, `${name} right arm`, [0, -0.34, 0], [0.25, 0.72, 0.28], shirt);
-    sphere(rightArm, `${name} right hand`, [0, -0.69, 0.01], [0.13, 0.14, 0.13], mats.skin);
+    const leftArmRig = makeArm(-1);
+    const rightArmRig = makeArm(1);
 
-    const leftLeg = new pc.Entity(`${name} left hip pivot`);
-    leftLeg.setLocalPosition(-0.22, 0.58, 0);
-    unit.addChild(leftLeg);
-    capsule(leftLeg, `${name} left leg`, [0, -0.27, 0], [0.29, 0.66, 0.31], mats.skin);
-    box(leftLeg, `${name} left sock`, [0, -0.47, 0], [0.27, 0.31, 0.29], mats.homeShorts);
-    box(leftLeg, `${name} left boot`, [0, -0.61, 0.13], [0.29, 0.18, 0.45], mats.boots);
+    const makeLeg = (side) => {
+        const hip = new pc.Entity(name + (side < 0 ? ' left hip pivot' : ' right hip pivot'));
+        hip.setLocalPosition(side * 0.22, 0.58, 0);
+        unit.addChild(hip);
+        capsule(hip, name + ' thigh', [0, -0.22, 0], [0.30, 0.58, 0.31], mats.skin);
+        box(hip, name + ' shorts hem', [0, -0.44, 0], [0.30, 0.13, 0.32], shorts);
+        const shin = new pc.Entity(name + (side < 0 ? ' left knee pivot' : ' right knee pivot'));
+        shin.setLocalPosition(0, -0.47, 0);
+        hip.addChild(shin);
+        capsule(shin, name + ' lower leg', [0, -0.18, 0], [0.25, 0.49, 0.27], mats.skin);
+        box(shin, name + ' sock', [0, -0.36, 0], [0.27, 0.40, 0.29], mats.socks);
+        box(shin, name + ' boot', [0, -0.54, 0.13], [0.30, 0.18, 0.46], mats.boots);
+        box(shin, name + ' boot sole', [0, -0.63, 0.16], [0.31, 0.045, 0.45], mats.bootSole);
+        return { hip, shin };
+    };
 
-    const rightLeg = new pc.Entity(`${name} right hip pivot`);
-    rightLeg.setLocalPosition(0.22, 0.58, 0);
-    unit.addChild(rightLeg);
-    capsule(rightLeg, `${name} right leg`, [0, -0.27, 0], [0.29, 0.66, 0.31], mats.skin);
-    box(rightLeg, `${name} right sock`, [0, -0.47, 0], [0.27, 0.31, 0.29], mats.homeShorts);
-    box(rightLeg, `${name} right boot`, [0, -0.61, 0.13], [0.29, 0.18, 0.45], mats.boots);
+    const leftLegRig = makeLeg(-1);
+    const rightLegRig = makeLeg(1);
 
-    unit.rig = { torso, leftArm, rightArm, leftLeg, rightLeg };
+    unit.rig = {
+        torso,
+        head: unit.children.find((child) => child.name === name + ' head'),
+        leftArm: leftArmRig.pivot,
+        rightArm: rightArmRig.pivot,
+        leftForearm: leftArmRig.forearm,
+        rightForearm: rightArmRig.forearm,
+        leftLeg: leftLegRig.hip,
+        rightLeg: rightLegRig.hip,
+        leftShin: leftLegRig.shin,
+        rightShin: rightLegRig.shin,
+    };
     return unit;
 }
 
-export function animatePlayerUnit(unit, phase, intensity = 0) {
+export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run') {
     if (!unit?.rig) return;
     const amount = Math.max(0, Math.min(1, intensity));
-    const swing = Math.sin(phase) * amount * 31;
+    const swing = Math.sin(phase) * amount * 33;
     const counterSwing = -swing;
+    const kneeLeft = Math.max(0, Math.sin(phase + 0.55)) * amount * 48;
+    const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.55)) * amount * 48;
+
+    if (action === 'celebrate') {
+        unit.rig.leftLeg.setLocalEulerAngles(-8 + Math.sin(phase * 1.7) * 12, 0, 0);
+        unit.rig.rightLeg.setLocalEulerAngles(8 - Math.sin(phase * 1.7) * 12, 0, 0);
+        unit.rig.leftShin.setLocalEulerAngles(12, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(12, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(-75, 0, -22);
+        unit.rig.rightArm.setLocalEulerAngles(75, 0, 22);
+        unit.rig.leftForearm.setLocalEulerAngles(-35, 0, 0);
+        unit.rig.rightForearm.setLocalEulerAngles(-35, 0, 0);
+        unit.rig.torso.setLocalPosition(0, 1.34 + Math.abs(Math.sin(phase * 2)) * 0.16, 0);
+        return;
+    }
+
+    if (action === 'dive') {
+        unit.rig.torso.setLocalPosition(0, 1.12, 0);
+        unit.rig.torso.setLocalEulerAngles(0, 0, 58);
+        unit.rig.leftArm.setLocalEulerAngles(-25, 0, -80);
+        unit.rig.rightArm.setLocalEulerAngles(-25, 0, 80);
+        unit.rig.leftLeg.setLocalEulerAngles(18, 0, 0);
+        unit.rig.rightLeg.setLocalEulerAngles(-18, 0, 0);
+        return;
+    }
+
+    if (action === 'kick') {
+        unit.rig.leftLeg.setLocalEulerAngles(-16 + Math.sin(phase) * 15, 0, 0);
+        unit.rig.rightLeg.setLocalEulerAngles(-82 + Math.sin(phase) * 8, 0, 0);
+        unit.rig.leftShin.setLocalEulerAngles(8, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(18, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(-25, 0, -18);
+        unit.rig.rightArm.setLocalEulerAngles(28, 0, 18);
+        unit.rig.torso.setLocalPosition(0, 1.30, 0);
+        return;
+    }
+
     unit.rig.leftLeg.setLocalEulerAngles(swing, 0, 0);
     unit.rig.rightLeg.setLocalEulerAngles(counterSwing, 0, 0);
-    unit.rig.leftArm.setLocalEulerAngles(counterSwing * 0.7, 0, 0);
-    unit.rig.rightArm.setLocalEulerAngles(swing * 0.7, 0, 0);
-    unit.rig.torso.setLocalPosition(0, 1.28 + Math.abs(Math.sin(phase * 2)) * amount * 0.055, 0);
+    unit.rig.leftShin.setLocalEulerAngles(kneeLeft, 0, 0);
+    unit.rig.rightShin.setLocalEulerAngles(kneeRight, 0, 0);
+    unit.rig.leftArm.setLocalEulerAngles(counterSwing * 0.72, 0, 0);
+    unit.rig.rightArm.setLocalEulerAngles(swing * 0.72, 0, 0);
+    unit.rig.leftForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
+    unit.rig.rightForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
+    unit.rig.torso.setLocalPosition(0, 1.30 + Math.abs(Math.sin(phase * 2)) * amount * 0.06, 0);
+    unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2);
 }
-
 function createPlayers(root, mats) {
     const homeFormation = [
         [-48, 0],
@@ -327,7 +397,12 @@ export function buildStadium(app) {
         awayKit: material('Away shirt', '#c43a43', { shininess: 35 }),
         awayShorts: material('Away shorts', '#f0f0eb'),
         skin: material('Player skin', '#bd8c6c'),
+        hair: material('Player hair', '#17191e'),
+        eye: material('Player eyes', '#111820'),
+        trim: material('Kit trim', '#eaf0f7'),
+        socks: material('Football socks', '#e8f0f7'),
         boots: material('Football boots', '#111820', { shininess: 65 }),
+        bootSole: material('Boot sole', '#05090d'),
         homeKeeper: material('Home goalkeeper shirt', '#e6bd35'),
         homeKeeperShorts: material('Home goalkeeper shorts', '#24313d'),
         awayKeeper: material('Away goalkeeper shirt', '#42c78b'),
