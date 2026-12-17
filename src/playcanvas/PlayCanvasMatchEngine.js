@@ -675,22 +675,44 @@ export class PlayCanvasMatchEngine {
     const pace = player.card.stats.pac || 75;
     const rapidTier = getPlayStyleTier(player.card.playstyles || [], 'rapid');
     const quickstepTier = getPlayStyleTier(player.card.playstyles || [], 'quickstep');
-    const rapidMultiplier = rapidTier === 'gold_plus' ? 1.15 : rapidTier === 'gold' ? 1.09 : rapidTier === 'silver' ? 1.04 : 1;
-    const quickstepMultiplier = quickstepTier === 'gold_plus' ? 1.08 : quickstepTier ? 1.04 : 1;
-    const sprintMultiplier = sprint ? 1.18 * rapidMultiplier * quickstepMultiplier : 0.94;
+    const relentlessTier = getPlayStyleTier(player.card.playstyles || [], 'relentless');
+    const sprinting = sprint && player.stamina > 8;
+
+    const rapidMultiplier =
+      rapidTier === 'gold_plus' ? 1.22 :
+      rapidTier === 'gold' ? 1.14 :
+      rapidTier === 'silver' ? 1.07 : 1;
+    const quickstepMultiplier =
+      sprinting && quickstepTier === 'gold_plus' ? 1.18 :
+      sprinting && quickstepTier === 'gold' ? 1.12 :
+      sprinting && quickstepTier === 'silver' ? 1.07 : 1;
     const fatigueMultiplier = player.stamina < 15 ? 0.86 : player.stamina < 35 ? 0.93 : 1;
-    let maxSpeed = (5.6 + (pace / 100) * 2.9) * sprintMultiplier * fatigueMultiplier;
+
+    let maxSpeed = (6.2 + (pace / 100) * 3.3) *
+      (sprinting ? 1.32 * rapidMultiplier * quickstepMultiplier : 1) *
+      fatigueMultiplier;
+    if (player === this.currentUser() && this.shielding) maxSpeed *= 0.68;
     if (player.index === 0) {
       maxSpeed = Math.min(maxSpeed * 0.72, 6.2 + Math.max(0, player.card.ovr - 95) * 0.08);
     }
     if (player.stumbleTimer > 0) maxSpeed *= 0.35;
+    if (player.skillTimer > 0 && player.skillKind) {
+      const skillMultiplier = player.skillKind === 'roulette' ? 1.42
+        : player.skillKind === 'elastico' ? 1.28
+          : player.skillKind === 'stepover' ? 1.20 : 1.12;
+      maxSpeed *= skillMultiplier;
+    }
+
     const speed = distance < 0.12 ? 0 : Math.min(maxSpeed, distance * 3.8);
     const desiredX = distance > 0.001 ? (dx / distance) * speed : 0;
     const desiredZ = distance > 0.001 ? (dz / distance) * speed : 0;
-    player.vx = damp(player.vx, desiredX, 9, dt);
-    player.vz = damp(player.vz, desiredZ, 9, dt);
+    const turnResponsiveness = 11.5 + ((player.card.stats.dri || 70) / 100) * 3.5 +
+      (quickstepTier === 'gold_plus' ? 10 : quickstepTier === 'gold' ? 6.5 : quickstepTier === 'silver' ? 3.5 : 0);
+    player.vx = damp(player.vx, desiredX, turnResponsiveness, dt);
+    player.vz = damp(player.vz, desiredZ, turnResponsiveness, dt);
     player.x = clamp(player.x + player.vx * dt, -HALF_LENGTH - 2.5, HALF_LENGTH + 2.5);
     player.z = clamp(player.z + player.vz * dt, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
+
     const moving = Math.hypot(player.vx, player.vz);
     if (moving > 0.18) player.facing = Math.atan2(player.vz, player.vx);
     // Smooth the rendered heading while leaving the simulation-facing vector responsive.
@@ -701,9 +723,9 @@ export class PlayCanvasMatchEngine {
     player.visualYaw += angleDiff * (1 - Math.exp(-13 * dt));
     const desiredTurnRate = clamp(angleDiff * 0.42 * (moving / 7.5), -0.26, 0.26);
     player.turnRate = damp(player.turnRate, desiredTurnRate, 10, dt);
-    player.entity.setEulerAngles(0, player.visualYaw * 180 / Math.PI, 0);
     player.entity.__turnRate = player.turnRate;
-    player.stride += moving * dt * (2.05 + (sprint && moving > 5.8 ? 0.62 : 0));
+
+    player.stride += moving * dt * (2.05 + (sprinting && moving > 5.8 ? 0.62 : 0));
     const strideLift = moving > 1.2
       ? Math.pow(Math.max(0, Math.sin(player.stride * 2)), 1.65) * Math.min(0.078, moving * 0.0067)
       : 0;
@@ -736,9 +758,27 @@ export class PlayCanvasMatchEngine {
     const actionPhase = player.diveTimer > 0
       ? clamp(1 - player.diveTimer / Math.max(0.01, player.diveDuration), 0, 1)
       : player.stride;
-    animatePlayerUnit(player.entity, actionPhase, clamp(moving / maxSpeed, 0, 1), action, player.diveSide);
-    if (sprint && moving > 4) player.stamina = Math.max(8, player.stamina - dt * 2.8);
-    else player.stamina = Math.min(100, player.stamina + dt * 1.1);
+    animatePlayerUnit(player.entity, actionPhase, clamp(moving / Math.max(0.1, maxSpeed), 0, 1), action, player.diveSide);
+
+    const relentlessRecovery =
+      relentlessTier === 'gold_plus' ? 2.5 :
+      relentlessTier === 'gold' ? 1.85 :
+      relentlessTier === 'silver' ? 1.4 : 1;
+    const relentlessDrain =
+      relentlessTier === 'gold_plus' ? 0.25 :
+      relentlessTier === 'gold' ? 0.45 :
+      relentlessTier === 'silver' ? 0.68 : 1;
+    const rapidDrain =
+      rapidTier === 'gold_plus' ? 0.38 :
+      rapidTier === 'gold' ? 0.55 :
+      rapidTier === 'silver' ? 0.72 : 1;
+    if (sprinting && moving > 4) {
+      player.stamina = Math.max(0, player.stamina - dt * 15 * rapidDrain * relentlessDrain);
+    } else {
+      const recovery = 8.5 + ((player.card.stats.phy || 60) / 100) * 3.5;
+      player.stamina = Math.min(100, player.stamina + dt * recovery * relentlessRecovery);
+    }
+
     player.actionCooldown = Math.max(0, player.actionCooldown - dt);
     player.kickTimer = Math.max(0, player.kickTimer - dt);
     player.diveTimer = Math.max(0, player.diveTimer - dt);
