@@ -324,12 +324,24 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         return;
     }
     if (action === 'dive') {
+        const diveProgress = Math.max(0, Math.min(1, kickData.progress ?? phase));
+        const diveEnvelope = Math.sin(Math.PI * diveProgress);
+        const side = direction < 0 ? -1 : 1;
+        const forward = kickData.diveForward < 0 ? -1 : 1;
         unit.rig.torso.setLocalPosition(0, 1.12, 0);
-        unit.rig.torso.setLocalEulerAngles(0, 0, 58 * direction);
-        unit.rig.leftArm.setLocalEulerAngles(-25, 0, -80 * direction);
-        unit.rig.rightArm.setLocalEulerAngles(-25, 0, 80 * direction);
-        unit.rig.leftLeg.setLocalEulerAngles(18, 0, 0);
-        unit.rig.rightLeg.setLocalEulerAngles(-18, 0, 0);
+        unit.rig.torso.setLocalEulerAngles(
+            -9.2 * forward - diveEnvelope * 6.9,
+            0,
+            -side * (10.3 + diveEnvelope * 52.7)
+        );
+        unit.rig.leftArm.setLocalEulerAngles(-44.7, 0, -side * (52.7 + diveEnvelope * 6.9));
+        unit.rig.rightArm.setLocalEulerAngles(-44.7, 0, side * (52.7 + diveEnvelope * 6.9));
+        unit.rig.leftForearm.setLocalEulerAngles(-43.5 - diveEnvelope * 11.5, 0, 0);
+        unit.rig.rightForearm.setLocalEulerAngles(-43.5 - diveEnvelope * 11.5, 0, 0);
+        unit.rig.leftLeg.setLocalEulerAngles(18.3 + diveEnvelope * 27.5, 0, -side * 10.3);
+        unit.rig.rightLeg.setLocalEulerAngles(-14.9 - diveEnvelope * 20.1, 0, -side * 10.3);
+        unit.rig.leftShin.setLocalEulerAngles(29.8 + diveEnvelope * 9.2, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(19.5 + diveEnvelope * 12.6, 0, 0);
         return;
     }
 
