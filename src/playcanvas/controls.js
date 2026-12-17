@@ -1,37 +1,43 @@
 export const DEFAULT_BINDINGS = {
-    moveUp: 'KeyW',
-    moveDown: 'KeyS',
-    moveLeft: 'KeyA',
-    moveRight: 'KeyD',
+    moveUp: 'Unbound',
+    moveDown: 'Unbound',
+    moveLeft: 'Unbound',
+    moveRight: 'Unbound',
     sprint: 'ShiftLeft',
-    shoot: 'Space',
-    powerShot: 'KeyT',
-    pass: 'KeyF',
-    throughPass: 'KeyG',
-    lobPass: 'KeyV',
-    finesse: 'KeyE',
-    skillLeft: 'KeyQ',
-    skillRight: 'KeyR',
-    switchPlayer: 'Tab',
+    shoot: 'Unbound',
+    powerShot: 'KeyR',
+    pass: 'Unbound',
+    throughPass: 'KeyW',
+    lobPass: 'KeyQ',
+    finesse: 'KeyF',
+    tackleShield: 'Space',
+    switchPlayer: 'KeyE',
+    skill1: 'Digit1',
+    skill2: 'Digit2',
+    skill3: 'Digit3',
+    skill4: 'Digit4',
     pause: 'Escape',
     gameplayCamera: 'KeyC'
 };
 
 export const ACTION_LABELS = {
-    moveUp: 'Move forward',
-    moveDown: 'Move backward',
-    moveLeft: 'Move left',
-    moveRight: 'Move right',
+    moveUp: 'Touch / optional move forward',
+    moveDown: 'Touch / optional move backward',
+    moveLeft: 'Touch / optional move left',
+    moveRight: 'Touch / optional move right',
     sprint: 'Sprint',
-    shoot: 'Shoot',
+    shoot: 'Keyboard shoot (optional)',
     powerShot: 'Power shot',
-    pass: 'Ground pass',
+    pass: 'Keyboard ground pass (optional)',
     throughPass: 'Through ball',
     lobPass: 'Lob pass / cross',
-    finesse: 'Finesse modifier',
-    skillLeft: 'Skill move left',
-    skillRight: 'Skill move right',
+    finesse: 'Finesse shot modifier',
+    tackleShield: 'Tackle / shield',
     switchPlayer: 'Switch player',
+    skill1: 'Skill move 1 — left exit',
+    skill2: 'Skill move 2 — right exit',
+    skill3: 'Skill move 3 — burst forward',
+    skill4: 'Skill move 4 — drag back',
     pause: 'Pause match',
     gameplayCamera: 'Gameplay camera'
 };
@@ -57,5 +63,5 @@ export function formatCode(code) {
     return (code || '').replace(/^Key/, '').replace(/^Digit/, '').replace('Space', 'SPACE')
         .replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('ArrowLeft', '←').replace('ArrowRight', '→')
         .replace('ShiftLeft', 'L-SHIFT').replace('ShiftRight', 'R-SHIFT').replace('Escape', 'ESC')
-        .replace('Tab', 'TAB').replace('Backspace', 'BACKSPACE');
+        .replace('Tab', 'TAB').replace('Backspace', 'BACKSPACE').replace('Unbound', '—');
 }
