@@ -915,10 +915,28 @@ export class PlayCanvasMatchEngine {
   switchPlayer() {
     const user = this.currentUser();
     if (!user) return;
+    let inputX = 0;
+    let inputZ = 0;
+    inputX = (this.heldKeys.has(this.keyBindings.moveRight) ? 1 : 0) -
+      (this.heldKeys.has(this.keyBindings.moveLeft) ? 1 : 0);
+    inputZ = (this.heldKeys.has(this.keyBindings.moveDown) ? 1 : 0) -
+      (this.heldKeys.has(this.keyBindings.moveUp) ? 1 : 0);
+    if (this.cameraPreset === 'pro') {
+      const forward = -inputZ;
+      const strafe = inputX;
+      inputX = forward;
+      inputZ = strafe;
+    }
+    if (Math.hypot(inputX, inputZ) <= 0.1 &&
+        this.keyBindings.mouseMoveEnabled && this.keyBindings.mouseAimEnabled &&
+        this.mouseTarget.valid && this.mouseMoved) {
+      inputX = this.mouseTarget.x - user.x;
+      inputZ = this.mouseTarget.z - user.z;
+    }
     const target = computeBestSwitchTarget(
       this.activeIndex, user.x, user.z, this.ball.x, this.ball.z,
       this.ball.vx, this.ball.vz, -this.teamAttackSign('home') * HALF_LENGTH,
-      0, 0, this.home.map((p) => ({ index: p.index, x: p.x, z: p.z }))
+      inputX, inputZ, this.home.map((p) => ({ index: p.index, x: p.x, z: p.z }))
     );
     this.activeIndex = target;
   }
@@ -1479,10 +1497,13 @@ export class PlayCanvasMatchEngine {
         this.owner.team !== player.team &&
         isChaser &&
         player.actionCooldown <= 0 &&
-        Math.hypot(this.owner.x - player.x, this.owner.z - player.z) < claimReach + 0.35 &&
-        player.tackleTimer > 0
+        player.kickTimer <= 0 &&
+        player.stumbleTimer <= 0 &&
+        Math.hypot(this.owner.x - player.x, this.owner.z - player.z) < claimReach + 0.35
       ) {
-        this.tryTackle(player, false);
+        // The previous engine resolved shoulder/body contests even without a held tackle;
+        // lunging still changes the contest when the AI is already in its tackle phase.
+        this.tryTackle(player, player.tackleTimer > 0);
       }
 
       const hasBall = this.owner === player;
@@ -1745,8 +1766,14 @@ export class PlayCanvasMatchEngine {
     if (this.pointerPositionValid) this.pointerToPitch();
 
     const kb = this.keyBindings;
-    const xInput = (this.heldKeys.has(kb.moveRight) ? 1 : 0) - (this.heldKeys.has(kb.moveLeft) ? 1 : 0);
-    const zInput = (this.heldKeys.has(kb.moveDown) ? 1 : 0) - (this.heldKeys.has(kb.moveUp) ? 1 : 0);
+    let xInput = (this.heldKeys.has(kb.moveRight) ? 1 : 0) - (this.heldKeys.has(kb.moveLeft) ? 1 : 0);
+    let zInput = (this.heldKeys.has(kb.moveDown) ? 1 : 0) - (this.heldKeys.has(kb.moveUp) ? 1 : 0);
+    if (this.cameraPreset === 'pro') {
+      const forward = -zInput;
+      const strafe = xInput;
+      xInput = forward;
+      zInput = strafe;
+    }
     const keyboardActive = Math.hypot(xInput, zInput) > 0.1;
 
     // Consume buffered pass input only when the controlled player can actually reach the ball.
@@ -1807,6 +1834,40 @@ export class PlayCanvasMatchEngine {
       animatePlayerUnit(user.entity, this.elapsed * 5, 0.04, 'shield');
     } else {
       this.movePlayer(user, targetX, targetZ, sprint, dt, mouseFacingTarget);
+    }
+
+    const interceptTier = getPlayStyleTier(user.card.playstyles || [], 'intercept');
+    if (
+      !this.owner &&
+      Math.hypot(this.ball.x - user.x, this.ball.z - user.z) <
+        (interceptTier === 'gold_plus' ? 2.35 : interceptTier === 'gold' ? 1.95 : interceptTier === 'silver' ? 1.65 : 1.35) &&
+      this.ball.y < 1.45 &&
+      user.kickTimer <= 0 &&
+      user.touchCooldown <= 0 &&
+      user.stumbleTimer <= 0
+    ) {
+      const wasAwayBall = this.ball.lastTouchTeam === 'away';
+      this.owner = user;
+      const retain = getPlayStyleTier(user.card.playstyles || [], 'tikitaka') === 'gold_plus' ? 0.04
+        : getPlayStyleTier(user.card.playstyles || [], 'tikitaka') === 'gold' ? 0.10
+          : getPlayStyleTier(user.card.playstyles || [], 'tikitaka') === 'silver' ? 0.16 : 0.25;
+      this.ball.vx = this.ball.vx * retain + user.vx * 0.85;
+      this.ball.vz = this.ball.vz * retain + user.vz * 0.85;
+      this.ball.lastTouchTeam = 'home';
+      this.ball.lastTouchPlayerName = user.card.shortName;
+      if (wasAwayBall && interceptTier) {
+        this.triggerPlayStyleFlash('INTERCEPT', interceptTier, '#14b8a6');
+        this.spawnParticles(this.ball.x, 0.2, this.ball.z, interceptTier === 'gold_plus' ? 12 : 8, 0x14b8a6, 4.4);
+      }
+    } else if (
+      this.owner?.team === 'away' &&
+      user.touchCooldown <= 0 &&
+      user.stumbleTimer <= 0 &&
+      Math.hypot(this.ball.x - user.x, this.ball.z - user.z) <
+        (user.tackleTimer > 0 ? 1.55 : 1.05) +
+          (interceptTier === 'gold_plus' ? 0.52 : interceptTier === 'gold' ? 0.34 : interceptTier === 'silver' ? 0.18 : 0)
+    ) {
+      this.tryTackle(user, user.tackleTimer > 0);
     }
 
     if (this.owner === user) {
