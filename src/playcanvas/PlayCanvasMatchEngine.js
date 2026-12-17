@@ -340,9 +340,10 @@ export class PlayCanvasMatchEngine {
     const name = unit.name;
     const isKeeper = player.index === 0;
     const skin = player.card.appearance?.skinTone;
-    const kitColour = isKeeper ? '#10b981' : club.primaryColor;
+    const keeperColour = player.team === 'home' ? '#f59e0b' : '#38bdf8';
+    const kitColour = isKeeper ? keeperColour : club.primaryColor;
     const shortsColour = isKeeper ? '#0f172a' : (club.shortsColor || club.secondaryColor);
-    const sockColour = isKeeper ? '#10b981' : (club.socksColor || club.secondaryColor);
+    const sockColour = isKeeper ? keeperColour : (club.socksColor || club.secondaryColor);
     const tintChild = (suffix, color) => {
       const child = unit.findByName(name + suffix);
       if (!child?.render?.material || !color) return;
@@ -360,6 +361,7 @@ export class PlayCanvasMatchEngine {
     tintChild(' right upper arm', kitColour);
     tintChild(' shorts', shortsColour);
     tintChild(' head', skin);
+    tintChild(' nose', skin);
     tintChild(' neck', skin);
     tintChild(' left ear', skin);
     tintChild(' right ear', skin);
@@ -372,11 +374,22 @@ export class PlayCanvasMatchEngine {
     tintChild(' left lower leg', skin);
     tintChild(' right lower leg', skin);
     tintChild(' hair', player.card.appearance?.hairColor);
+    tintChild(' hair fringe', player.card.appearance?.hairColor);
+    tintChild(' hair volume', player.card.appearance?.hairColor);
+    tintChild(' long hair back', player.card.appearance?.hairColor);
+    tintChild(' left sideburn', player.card.appearance?.hairColor);
+    tintChild(' right sideburn', player.card.appearance?.hairColor);
+    tintChild(' left eyebrow', player.card.appearance?.hairColor);
+    tintChild(' right eyebrow', player.card.appearance?.hairColor);
     tintChild(' left boot', player.card.appearance?.bootColor);
     tintChild(' right boot', player.card.appearance?.bootColor);
+    tintChild(' left boot stripe', player.card.appearance?.bootColor);
+    tintChild(' right boot stripe', player.card.appearance?.bootColor);
+    tintChild(' left shoulder cap', kitColour);
+    tintChild(' right shoulder cap', kitColour);
     tintChild(' left sock', sockColour);
     tintChild(' right sock', sockColour);
-    tintChild(' front shirt panel', isKeeper ? '#064e3b' : club.secondaryColor);
+    tintChild(' front shirt panel', isKeeper ? (player.team === 'home' ? '#92400e' : '#075985') : club.secondaryColor);
     const patternName = String(club.name || '').toLowerCase();
     const code = String(club.shortCode || club.id || '').toLowerCase();
     let pattern = 'sash';
@@ -415,6 +428,17 @@ export class PlayCanvasMatchEngine {
       }
     }
     const hair = unit.findByName(name + ' hair');
+    const hairStyle = player.card.appearance?.hairStyle || 'short';
+    const hairFringe = unit.findByName(name + ' hair fringe');
+    const hairVolume = unit.findByName(name + ' hair volume');
+    const longHair = unit.findByName(name + ' long hair back');
+    const leftSideburn = unit.findByName(name + ' left sideburn');
+    const rightSideburn = unit.findByName(name + ' right sideburn');
+    if (hairFringe) hairFringe.enabled = hairStyle !== 'buzz';
+    if (hairVolume) hairVolume.enabled = hairStyle === 'afro';
+    if (longHair) longHair.enabled = hairStyle === 'long';
+    if (leftSideburn) leftSideburn.enabled = hairStyle === 'slick' || hairStyle === 'long';
+    if (rightSideburn) rightSideburn.enabled = hairStyle === 'slick' || hairStyle === 'long';
     if (hair) {
       const styleScale = {
         short: [1, 0.82, 1],

@@ -218,7 +218,19 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     sphere(unit, name + ' right ear', [0.37, 2.32, 0.02], [0.075, 0.12, 0.09], mats.skin);
     sphere(unit, name + ' left eye', [-0.13, 2.38, 0.34], [0.055, 0.055, 0.035], mats.eye);
     sphere(unit, name + ' right eye', [0.13, 2.38, 0.34], [0.055, 0.055, 0.035], mats.eye);
+    box(unit, name + ' left eyebrow', [-0.13, 2.47, 0.345], [0.15, 0.035, 0.045], mats.hair);
+    box(unit, name + ' right eyebrow', [0.13, 2.47, 0.345], [0.15, 0.035, 0.045], mats.hair);
+    sphere(unit, name + ' nose', [0, 2.29, 0.385], [0.075, 0.105, 0.09], mats.skin);
+    box(unit, name + ' mouth', [0, 2.19, 0.367], [0.13, 0.025, 0.025], mats.eye);
+    sphere(unit, name + ' hair fringe', [0, 2.49, 0.28], [0.24, 0.085, 0.13], mats.hair);
+    sphere(unit, name + ' hair volume', [0, 2.60, -0.01], [0.43, 0.28, 0.41], mats.hair);
+    capsule(unit, name + ' long hair back', [0, 2.24, -0.29], [0.30, 0.46, 0.22], mats.hair);
+    sphere(unit, name + ' left sideburn', [-0.33, 2.30, 0.06], [0.08, 0.20, 0.12], mats.hair);
+    sphere(unit, name + ' right sideburn', [0.33, 2.30, 0.06], [0.08, 0.20, 0.12], mats.hair);
     box(unit, name + ' shorts', [0, 0.66, 0], [0.76, 0.42, 0.68], shorts);
+    sphere(unit, name + ' left shoulder cap', [-0.42, 1.77, 0], [0.27, 0.22, 0.31], shirt);
+    sphere(unit, name + ' right shoulder cap', [0.42, 1.77, 0], [0.27, 0.22, 0.31], shirt);
+    box(unit, name + ' jersey hem', [0, 0.78, 0], [0.73, 0.09, 0.64], mats.trim);
     box(unit, name + ' jersey collar', [0, 1.94, 0.01], [0.34, 0.10, 0.42], mats.trim);
     box(unit, name + ' front shirt panel', [0, 1.34, 0.336], [0.32, 0.82, 0.025], mats.trim);
     // Club-specific overlays are switched and recoloured by the match engine.
@@ -265,7 +277,9 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
         hip.addChild(shin);
         capsule(shin, name + sideName + ' lower leg', [0, -0.18, 0], [0.25, 0.49, 0.27], mats.skin);
         box(shin, name + sideName + ' sock', [0, -0.36, 0], [0.27, 0.40, 0.29], mats.socks);
+        box(shin, name + sideName + ' sock cuff', [0, -0.18, 0], [0.28, 0.085, 0.30], mats.trim);
         box(shin, name + sideName + ' boot', [0, -0.54, 0.13], [0.30, 0.18, 0.46], mats.boots);
+        box(shin, name + sideName + ' boot stripe', [side * 0.115, -0.54, 0.15], [0.035, 0.11, 0.33], mats.trim);
         box(shin, name + sideName + ' boot sole', [0, -0.63, 0.16], [0.31, 0.045, 0.45], mats.bootSole);
         return { hip, shin };
     };
