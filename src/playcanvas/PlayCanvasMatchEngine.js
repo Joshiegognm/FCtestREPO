@@ -547,8 +547,10 @@ export class PlayCanvasMatchEngine {
     if (!this.cameraEntity || !this.cameraEntity.camera) return;
     const rect = this.canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const sx = (event.clientX - rect.left) * (this.canvas.width / rect.width);
-    const sy = (event.clientY - rect.top) * (this.canvas.height / rect.height);
+    // CameraComponent.screenToWorld() expects CSS-pixel coordinates by default.
+    // Do not multiply by the canvas backing-store/device-pixel ratio here.
+    const sx = event.clientX - rect.left;
+    const sy = event.clientY - rect.top;
     const near = new pc.Vec3();
     const far = new pc.Vec3();
     this.cameraEntity.camera.screenToWorld(sx, sy, 0.1, near);
@@ -769,7 +771,30 @@ export class PlayCanvasMatchEngine {
     if (technicalTier) this.triggerPlayStyleFlash('TECHNICAL', technicalTier, '#ec4899');
   }
 
-  movePlayer(player, targetX, targetZ, sprint, dt) {
+  updatePlayerFacing(player, target, dt, movingSpeed = 0) {
+    if (target) {
+      const dx = target.x - player.x;
+      const dz = target.z - player.z;
+      if (Math.hypot(dx, dz) > 0.15) player.facing = Math.atan2(dz, dx);
+      else if (movingSpeed > 0.18) player.facing = Math.atan2(player.vz, player.vx);
+    } else if (movingSpeed > 0.18) {
+      player.facing = Math.atan2(player.vz, player.vx);
+    }
+
+    // The player model's authored forward axis is +Z. Convert the simulation
+    // heading (+X at angle 0) into a PlayCanvas Y rotation and apply it.
+    const targetYaw = Math.atan2(Math.cos(player.facing), Math.sin(player.facing));
+    let angleDiff = targetYaw - player.visualYaw;
+    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+    player.visualYaw += angleDiff * (1 - Math.exp(-13 * dt));
+    const desiredTurnRate = clamp(angleDiff * 0.42 * (movingSpeed / 7.5), -0.26, 0.26);
+    player.turnRate = damp(player.turnRate, desiredTurnRate, 10, dt);
+    player.entity.__turnRate = player.turnRate;
+    player.entity.setEulerAngles(0, player.visualYaw * (180 / Math.PI), 0);
+  }
+
+  movePlayer(player, targetX, targetZ, sprint, dt, faceTarget = null) {
     const dx = targetX - player.x;
     const dz = targetZ - player.z;
     const distance = Math.hypot(dx, dz);
@@ -815,16 +840,7 @@ export class PlayCanvasMatchEngine {
     player.z = clamp(player.z + player.vz * dt, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
 
     const moving = Math.hypot(player.vx, player.vz);
-    if (moving > 0.18) player.facing = Math.atan2(player.vz, player.vx);
-    // Smooth the rendered heading while leaving the simulation-facing vector responsive.
-    const targetYaw = Math.atan2(Math.cos(player.facing), Math.sin(player.facing));
-    let angleDiff = targetYaw - player.visualYaw;
-    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-    player.visualYaw += angleDiff * (1 - Math.exp(-13 * dt));
-    const desiredTurnRate = clamp(angleDiff * 0.42 * (moving / 7.5), -0.26, 0.26);
-    player.turnRate = damp(player.turnRate, desiredTurnRate, 10, dt);
-    player.entity.__turnRate = player.turnRate;
+    this.updatePlayerFacing(player, faceTarget, dt, moving);
 
     player.stride += moving * dt * (2.05 + (sprinting && moving > 5.8 ? 0.62 : 0));
     const strideLift = moving > 1.2
@@ -1557,13 +1573,22 @@ export class PlayCanvasMatchEngine {
         : user.z + Math.sin(user.facing) * 0.01;
 
     const sprint = this.heldKeys.has(kb.sprint) && user.stamina > 8;
+    const mouseFacingTarget =
+      !keyboardActive &&
+      this.keyBindings.mouseAimEnabled &&
+      this.mouseTarget.valid &&
+      this.mouseMoved
+        ? { x: this.mouseTarget.x, z: this.mouseTarget.z }
+        : null;
+
     if (this.owner === user && this.shielding) {
+      this.updatePlayerFacing(user, mouseFacingTarget, dt, 0);
       user.vx *= Math.exp(-8 * dt);
       user.vz *= Math.exp(-8 * dt);
       user.entity.setPosition(user.x, 0, user.z);
       animatePlayerUnit(user.entity, this.elapsed * 5, 0.04, 'shield');
     } else {
-      this.movePlayer(user, targetX, targetZ, sprint, dt);
+      this.movePlayer(user, targetX, targetZ, sprint, dt, mouseFacingTarget);
     }
 
     if (this.owner === user) {
