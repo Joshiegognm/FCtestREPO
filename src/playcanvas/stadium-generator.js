@@ -205,24 +205,61 @@ function createFloodlights(root, mats) {
     }
 }
 
+function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
+    const unit = new pc.Entity(name);
+    unit.setPosition(position[0], 0, position[1]);
+    parent.addChild(unit);
+
+    capsule(unit, \`\${name} body\`, [0, 1.25, 0], [0.84, 1.38, 0.72], shirt);
+    sphere(unit, \`\${name} head\`, [0, 2.32, 0], [0.4, 0.44, 0.4], mats.skin);
+    box(unit, \`\${name} shorts\`, [0, 0.55, 0], [0.76, 0.42, 0.7], shorts);
+    capsule(unit, \`\${name} left arm\`, [-0.49, 1.22, 0], [0.27, 0.78, 0.3], shirt);
+    capsule(unit, \`\${name} right arm\`, [0.49, 1.22, 0], [0.27, 0.78, 0.3], shirt);
+    box(unit, \`\${name} left boot\`, [-0.22, 0.13, 0.08], [0.28, 0.22, 0.48], mats.boots);
+    box(unit, \`\${name} right boot\`, [0.22, 0.13, 0.08], [0.28, 0.22, 0.48], mats.boots);
+    return unit;
+}
+
 function createPlayers(root, mats) {
-    const home = [
-        [-48, 0], [-35, -20], [-35, -7], [-35, 7], [-35, 20],
-        [-18, -24], [-18, -8], [-18, 8], [-18, 24], [0, -10], [0, 10]
+    const homeFormation = [
+        [-48, 0],
+        [-35, -20], [-35, -7], [-35, 7], [-35, 20],
+        [-18, -23], [-18, -8], [-18, 8], [-18, 23],
+        [-4, -10]
     ];
-    const away = home.map(([x, z]) => [-x, -z]);
+    const awayFormation = homeFormation.map(([x, z]) => [-x, -z]);
+    awayFormation.push([-4, 10]);
 
-    const makeTeam = (formation, bodyMat, prefix, shortsMat) => {
-        formation.forEach(([x, z], index) => {
-            const bodyY = 1.28;
-            capsule(root, `${prefix} player ${index + 1} body`, [x, bodyY, z], [0.86, 1.42, 0.78], bodyMat);
-            sphere(root, `${prefix} player ${index + 1} head`, [x, 2.35, z], [0.42, 0.46, 0.42], mats.skin);
-            box(root, `${prefix} player ${index + 1} shorts`, [x, 0.55, z], [0.78, 0.45, 0.75], shortsMat);
-        });
-    };
+    const home = homeFormation.map((position, index) => createPlayerUnit(
+        root,
+        \`Home player \${index + 1}\`,
+        position,
+        index === 0 ? mats.homeKeeper : mats.homeKit,
+        index === 0 ? mats.homeKeeperShorts : mats.homeShorts,
+        mats
+    ));
 
-    makeTeam(home, mats.homeKit, 'Home', mats.homeShorts);
-    makeTeam(away, mats.awayKit, 'Away', mats.awayShorts);
+    const away = awayFormation.map((position, index) => createPlayerUnit(
+        root,
+        \`Away player \${index + 1}\`,
+        position,
+        index === 0 ? mats.awayKeeper : mats.awayKit,
+        index === 0 ? mats.awayKeeperShorts : mats.awayShorts,
+        mats
+    ));
+
+    const controlled = createPlayerUnit(
+        root,
+        'Controlled footballer',
+        [-4, 10],
+        mats.controlledKit,
+        mats.controlledShorts,
+        mats
+    );
+
+    // The controlled unit occupies the home side's second striker position.
+    // The 10 non-controlled home units + 11 away units + this unit = 22 players.
+    return { home, away, controlled };
 }
 
 export function buildStadium(app) {
@@ -254,6 +291,13 @@ export function buildStadium(app) {
         awayKit: material('Away shirt', '#c43a43', { shininess: 35 }),
         awayShorts: material('Away shorts', '#f0f0eb'),
         skin: material('Player skin', '#bd8c6c'),
+        boots: material('Football boots', '#111820', { shininess: 65 }),
+        homeKeeper: material('Home goalkeeper shirt', '#e6bd35'),
+        homeKeeperShorts: material('Home goalkeeper shorts', '#24313d'),
+        awayKeeper: material('Away goalkeeper shirt', '#42c78b'),
+        awayKeeperShorts: material('Away goalkeeper shorts', '#172c31'),
+        controlledKit: material('Controlled player shirt', '#b8f36b', { shininess: 55 }),
+        controlledShorts: material('Controlled player shorts', '#173c68'),
         ball: material('Match ball', '#f5f5f0', { shininess: 90 }),
         ground: material('Stadium surroundings', '#17252a')
     };
@@ -265,9 +309,9 @@ export function buildStadium(app) {
     createAdvertising(root, mats);
     createStands(root, mats);
     createFloodlights(root, mats);
-    createPlayers(root, mats);
+    const teams = createPlayers(root, mats);
 
-    const ball = sphere(root, 'Match ball', [0, 0.64, 0], [0.58, 0.58, 0.58], mats.ball);
+    const ball = sphere(root, 'Match ball', [-2.8, 0.58, 0], [0.58, 0.58, 0.58], mats.ball);
 
     const sun = new pc.Entity('Directional stadium sun');
     sun.addComponent('light', {
@@ -283,5 +327,5 @@ export function buildStadium(app) {
 
     app.scene.ambientLight = new pc.Color(0.38, 0.43, 0.48);
 
-    return { root, ball, sun, materials: mats };
+    return { root, ball, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, materials: mats };
 }
