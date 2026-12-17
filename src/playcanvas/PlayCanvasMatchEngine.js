@@ -284,10 +284,9 @@ export class PlayCanvasMatchEngine {
     const club = team === 'home' ? this.matchConfig.homeClub : this.matchConfig.awayClub;
     const slots = FORMATION_SLOTS[club.formation] || FORMATION_SLOTS['4-3-3'];
     const slot = slots[index] || slots[9];
-    const sign = team === 'home' ? 1 : -1;
-    const rawX = slot.xNorm * (HALF_LENGTH - 3) * sign;
     const homeSideSign = this.half === 1 ? 1 : -1;
     const teamSideSign = team === 'home' ? homeSideSign : -homeSideSign;
+    const rawX = slot.xNorm * (HALF_LENGTH - 3) * teamSideSign;
     player.x = teamSideSign > 0 ? Math.min(-2, rawX * 0.72) : Math.max(2, rawX * 0.72);
     player.baseX = slot.xNorm * (HALF_LENGTH - 3) * teamSideSign;
     player.baseZ = slot.zNorm * (HALF_WIDTH - 3) * teamSideSign;
@@ -807,11 +806,11 @@ export class PlayCanvasMatchEngine {
 
   checkKeeperContact() {
     if (this.ball.y > 2.95 || Math.abs(this.ball.x) < 43) return;
-    const keeperTeam = this.ball.x > 0 ? 'away' : 'home';
-    const keeper = keeperTeam === 'home' ? this.home[0] : this.away[0];
-    if (!keeper || Math.hypot(this.ball.x - keeper.x, this.ball.z - keeper.z) > 1.35) return;
-    const shootingTeam = this.ball.lastTouchTeam || (keeperTeam === 'home' ? 'away' : 'home');
+    const shootingTeam = this.ball.lastTouchTeam || (this.ball.x > 0 ? 'home' : 'away');
     const attackSign = this.teamAttackSign(shootingTeam);
+    const keeperTeam = attackSign > 0 ? 'away' : 'home';
+    const keeper = keeperTeam === 'home' ? this.home[0] : this.away[0];
+    if (!keeper || Math.hypot(this.ball.x - keeper.x, this.ball.z - keeper.z) > 1.35) return false;
     const result = resolveGkSaveContest({
       gkX: keeper.x, gkZ: keeper.z, gkOvr: keeper.card.ovr,
       ballX: this.ball.x, ballY: this.ball.y, ballZ: this.ball.z,
@@ -863,6 +862,8 @@ export class PlayCanvasMatchEngine {
   resetKickoff(kickingTeam = 'home') {
     this.owner = null;
     this.ball = emptyBall();
+    this.home.forEach((player, index) => this.placeAtFormation(player, index, 'home'));
+    this.away.forEach((player, index) => this.placeAtFormation(player, index, 'away'));
     const team = kickingTeam === 'home' ? this.home : this.away;
     const striker = team[9] || team[10];
     if (striker) {
