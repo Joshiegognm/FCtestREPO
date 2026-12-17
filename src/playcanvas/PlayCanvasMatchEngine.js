@@ -74,6 +74,7 @@ export class PlayCanvasMatchEngine {
     this.celebrationTimer = 0;
     this.celebrationElapsed = 0;
     this.celebrationPlayer = null;
+    this.celebrationTeam = null;
     this.bannerTimer = 0;
     this.bannerText = null;
     this.bannerSubtext = null;
@@ -886,7 +887,8 @@ export class PlayCanvasMatchEngine {
       const result = stepBallPhysics(this.ball, dt);
       const keeperSaved = this.checkKeeperContact();
       if (!keeperSaved && result.goalScored && this.goalTimer <= 0) {
-        this.registerGoal(this.ball.lastTouchTeam || (result.goalScored === 'home' ? 'home' : 'away'));
+        // The side whose goal line was crossed is the scoring team; the last touch only identifies the scorer.
+        this.registerGoal(result.goalScored);
       } else if (result.outOfBounds && this.goalTimer <= 0) {
         this.resetKickoff(this.ball.lastTouchTeam === 'home' ? 'away' : 'home');
       }
@@ -958,6 +960,7 @@ export class PlayCanvasMatchEngine {
     this.goalTimer = 2.35;
     this.celebrationTimer = 2.35;
     this.celebrationElapsed = 0;
+    this.celebrationTeam = team;
     this.celebrationPlayer = this.players.find(
       (player) => player.team === team && player.card.name === this.ball.lastTouchPlayerName
     ) || null;
@@ -994,6 +997,7 @@ export class PlayCanvasMatchEngine {
     this.celebrationTimer = 0;
     this.celebrationElapsed = 0;
     this.celebrationPlayer = null;
+    this.celebrationTeam = null;
     this.bannerTimer = 0.8;
     this.bannerText = 'KICK OFF';
     this.bannerSubtext = this.stats.homeGoals + ' - ' + this.stats.awayGoals;
@@ -1059,12 +1063,26 @@ export class PlayCanvasMatchEngine {
         this.goalTimer -= dt;
         this.celebrationElapsed += dt;
         this.celebrationTimer = Math.max(0, this.celebrationTimer - dt);
+        const scorer = this.celebrationPlayer ||
+          this.players.find((player) => player.team === this.celebrationTeam && player.index === 9);
         for (const player of this.players) {
-          if (player === this.celebrationPlayer) {
+          if (player === scorer) {
             animatePlayerUnit(player.entity, this.celebrationElapsed * 7, 1, 'celebrate');
+          } else if (scorer && player.team === this.celebrationTeam && player.index !== 0) {
+            const dx = scorer.x - player.x;
+            const dz = scorer.z - player.z;
+            const distance = Math.hypot(dx, dz);
+            if (distance > 2.2) {
+              this.movePlayer(player, scorer.x - Math.sign(dx || 1) * 1.4, scorer.z - Math.sign(dz || 1) * 1.4, true, dt);
+            } else {
+              player.stride += dt * 2.8;
+              animatePlayerUnit(player.entity, this.celebrationElapsed * 6 + player.index, 0.8, 'celebrate');
+            }
           } else {
-            player.stride += dt * 3;
-            animatePlayerUnit(player.entity, player.stride, 0.18, 'run');
+            const targetX = -player.x * 0.3;
+            const targetZ = player.baseZ * 0.5;
+            this.movePlayer(player, targetX, targetZ, false, dt);
+            animatePlayerUnit(player.entity, player.stride + this.celebrationElapsed, 0.18, 'disappoint');
           }
         }
         if (this.goalTimer <= 0) this.resetKickoff(this.ball.lastTouchTeam === 'home' ? 'away' : 'home');
