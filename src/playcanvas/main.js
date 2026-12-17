@@ -1,5 +1,8 @@
 import * as pc from 'playcanvas';
-import { buildStadium } from './stadium-generator.js';
+import { animatePlayerUnit, buildStadium } from './stadium-generator.js';
+import { ACTION_LABELS, DEFAULT_BINDINGS, actionForCode, formatCode, loadBindings, saveBindings } from './controls.js';
+import { CLUBS, LEAGUES, SEASONS, TOURNAMENTS, clubsForLeague } from './football-data.js';
+import { addToSquad, awardMatch, buyMarketPlayer, getMarketListings, listCardForSale, loadProfile, openPack, removeFromSquad } from './ultimate-team.js';
 import './styles.css';
 
 const canvas = document.querySelector('#game-canvas');
@@ -7,6 +10,11 @@ const loading = document.querySelector('#loading');
 const errorPanel = document.querySelector('#error-panel');
 const statusLabel = document.querySelector('#render-status');
 const fpsLabel = document.querySelector('#fps-value');
+const profile = loadProfile();
+let bindings = loadBindings();
+let captureAction = null;
+let selectedSeason = '2023/24';
+let selectedTournament = 'continental-cup';
 
 if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error('The PlayCanvas canvas element was not found.');
@@ -61,6 +69,14 @@ async function startGame() {
         const goalBanner = document.querySelector('#goal-banner');
         const goalText = document.querySelector('#goal-text');
         const possessionLabel = document.querySelector('#possession-label');
+        const homeNameLabel = document.querySelector('#home-team-name');
+        const awayNameLabel = document.querySelector('#away-team-name');
+        const gameHub = document.querySelector('#game-hub');
+        const hubMessage = document.querySelector('#hub-message');
+        const utMessage = document.querySelector('#ut-message');
+        let homeClubName = 'Manchester United';
+        let awayClubName = 'Liverpool';
+        let rewardGranted = false;
         const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
         let homeScore = 0;
@@ -79,6 +95,10 @@ async function startGame() {
         let elapsed = 0;
         let kickPressed = false;
         let passPressed = false;
+        let passKind = 'ground';
+        let skillPressed = null;
+        let skillCooldown = 0;
+        let skillActive = 0;
         let goalTimer = 0;
         let followPlayer = true;
         let matchFinished = false;
@@ -184,19 +204,48 @@ async function startGame() {
             });
         }
 
-        function isPressed(code) {
-            return keys.has(code) || touchKeys.has(code);
+        function isPressed(action) {
+            const code = bindings[action];
+            const touchFallback = {
+                moveUp: 'KeyW', moveDown: 'KeyS', moveLeft: 'KeyA', moveRight: 'KeyD'
+            }[action];
+            return Boolean(code && (keys.has(code) || touchKeys.has(code)))
+                || Boolean(touchFallback && touchKeys.has(touchFallback));
         }
 
         function keyDown(event) {
-            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
+            if (captureAction) {
+                event.preventDefault();
+                if (event.code !== 'Escape' || captureAction === 'pause') {
+                    const conflicting = Object.keys(bindings).find((action) => action !== captureAction && bindings[action] === event.code);
+                    if (conflicting) bindings[conflicting] = DEFAULT_BINDINGS[conflicting];
+                    bindings[captureAction] = event.code;
+                    saveBindings(bindings);
+                }
+                captureAction = null;
+                renderControlBindings();
+                return;
+            }
+
+            const action = actionForCode(event.code, bindings);
+            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)
+                || ['shoot', 'pass', 'throughPass', 'lobPass'].includes(action)) {
                 event.preventDefault();
             }
             if (event.repeat) return;
             keys.add(event.code);
-            if (event.code === 'Space') kickPressed = true;
-            if (event.code === 'KeyF') passPressed = true;
-            if (event.code === 'KeyC') selectCamera('gameplay');
+            if (action === 'shoot') kickPressed = true;
+            if (action === 'pass') { passPressed = true; passKind = 'ground'; }
+            if (action === 'throughPass') { passPressed = true; passKind = 'through'; }
+            if (action === 'lobPass') { passPressed = true; passKind = 'lob'; }
+            if (action === 'skillLeft' || action === 'skillRight') skillPressed = action;
+            if (action === 'gameplayCamera') selectCamera('gameplay');
+            if (action === 'pause') {
+                paused = !paused;
+                const pauseButton = document.querySelector('#pause-scene');
+                pauseButton.classList.toggle('is-active', paused);
+                pauseButton.textContent = paused ? '▶ RESUME' : 'Ⅱ PAUSE';
+            }
         }
 
         function keyUp(event) {
@@ -312,9 +361,188 @@ async function startGame() {
             awayScore = 0;
             matchSeconds = 0;
             matchFinished = false;
+            rewardGranted = false;
             updateScoreboard();
             resetKickoff();
         });
+
+
+        function setHubView(view) {
+            document.querySelectorAll('[data-hub-view]').forEach((button) => {
+                button.classList.toggle('is-active', button.dataset.hubView === view);
+            });
+            document.querySelectorAll('.hub-view').forEach((panel) => {
+                panel.classList.toggle('is-active', panel.id === `hub-${view}`);
+            });
+            if (view === 'ultimate-team') renderUltimateTeam();
+            if (view === 'settings') renderControlBindings();
+        }
+
+        function populateClubSelect(select, leagueId, preferred) {
+            const clubs = clubsForLeague(leagueId);
+            select.innerHTML = clubs.map((club) => `<option value="${club.id}">${club.name}</option>`).join('');
+            const selected = clubs.find((club) => club.name === preferred) || clubs[0];
+            if (selected) select.value = selected.id;
+        }
+
+        function renderControlBindings() {
+            const container = document.querySelector('#control-bindings');
+            if (!container) return;
+            container.innerHTML = Object.entries(ACTION_LABELS).map(([action, label]) => `
+                <div class="binding-row">
+                    <span>${label}</span>
+                    <button type="button" data-bind-action="${action}">${formatCode(bindings[action])}</button>
+                </div>
+            `).join('');
+            container.querySelectorAll('[data-bind-action]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    captureAction = button.dataset.bindAction;
+                    button.textContent = 'PRESS A KEY…';
+                    button.classList.add('is-listening');
+                });
+            });
+        }
+
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, (character) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[character]);
+        }
+
+        function renderUltimateTeam() {
+            document.querySelector('#ut-coins').textContent = String(profile.coins);
+            document.querySelector('#ut-record').textContent = `${profile.wins} W · ${profile.matchesPlayed} MATCHES`;
+            document.querySelector('#ut-collection-count').textContent = String(profile.collection.length);
+            document.querySelector('#claim-starter-pack').disabled = profile.starterPackClaimed;
+
+            document.querySelector('#ut-collection').innerHTML = profile.collection.length ? profile.collection.map((card) => {
+                const inSquad = profile.squad.includes(card.id);
+                return `<article class="ut-card ${escapeHtml(card.cardType || 'gold')}">
+                    <div class="ut-card-top"><b>${card.rating}</b><span>${escapeHtml(card.position)}</span></div>
+                    <strong>${escapeHtml(card.name)}</strong>
+                    <small>${escapeHtml(card.cardType || 'PLAYER')} · DEMO CARD</small>
+                    <div class="ut-stats"><span>PAC ${card.pace}</span><span>SHO ${card.shooting}</span><span>PAS ${card.passing}</span></div>
+                    <div class="ut-card-actions">
+                        <button data-squad-action="${inSquad ? 'remove' : 'add'}" data-card-id="${card.id}">${inSquad ? 'REMOVE XI' : 'ADD TO XI'}</button>
+                        <button data-list-card="${card.id}">LIST</button>
+                    </div>
+                </article>`;
+            }).join('') : '<p class="hub-empty">Your club is empty. Claim the starter pack to sign your first players.</p>';
+
+            document.querySelector('#ut-squad').innerHTML = profile.squad.length
+                ? profile.squad.map((id) => {
+                    const card = profile.collection.find((item) => item.id === id);
+                    return card ? `<div class="squad-row"><b>${card.rating}</b><span>${escapeHtml(card.position)}</span><strong>${escapeHtml(card.name)}</strong><small>STARTING XI</small></div>` : '';
+                }).join('')
+                : '<p class="hub-empty">No players selected yet. Add cards from your club collection.</p>';
+
+            document.querySelector('#ut-market').innerHTML = getMarketListings().map((listing) => `
+                <div class="market-row">
+                    <div><b>${listing.rating}</b><strong>${escapeHtml(listing.name)}</strong><small>${listing.position} · DEMO TRANSFER MARKET</small></div>
+                    <button data-market-buy="${listing.id}">${listing.price.toLocaleString()} COINS</button>
+                </div>`
+            ).join('') + (profile.listings.length ? profile.listings.map((listing) => `
+                <div class="market-row your-listing"><div><b>${listing.rating}</b><strong>${escapeHtml(listing.name)}</strong><small>YOUR LISTING · ${listing.price.toLocaleString()} COINS</small></div><span>LISTED</span></div>`
+            ).join('') : '');
+        }
+
+        function startSelectedMatch(mode) {
+            const leagueId = document.querySelector('#league-select').value;
+            const homeClub = CLUBS.find((club) => club.id === document.querySelector('#home-club-select').value);
+            const awayClub = CLUBS.find((club) => club.id === document.querySelector('#away-club-select').value);
+            homeClubName = homeClub?.name || 'HOME FC';
+            awayClubName = awayClub?.name || 'AWAY FC';
+            selectedSeason = document.querySelector('#era-select').value;
+            homeNameLabel.textContent = homeClubName.toUpperCase();
+            awayNameLabel.textContent = awayClubName.toUpperCase();
+            document.querySelector('.scene-heading .eyebrow').textContent =
+                `${mode.toUpperCase()} / ${leagueId.replace('-', ' ').toUpperCase()} / ${selectedSeason}`;
+            gameHub.classList.add('is-hidden');
+            paused = false;
+            homeScore = 0;
+            awayScore = 0;
+            matchSeconds = 0;
+            matchFinished = false;
+            rewardGranted = false;
+            updateScoreboard();
+            resetKickoff();
+            selectCamera('gameplay');
+            if (hubMessage) hubMessage.textContent = `${homeClubName} vs ${awayClubName} · ${selectedSeason}`;
+        }
+
+        const leagueSelect = document.querySelector('#league-select');
+        const homeSelect = document.querySelector('#home-club-select');
+        const awaySelect = document.querySelector('#away-club-select');
+        document.querySelector('#era-select').innerHTML = SEASONS.map((season) => `<option value="${season}">${season}</option>`).join('');
+        leagueSelect.innerHTML = LEAGUES.map((league) => `<option value="${league.id}">${league.name}</option>`).join('');
+        populateClubSelect(homeSelect, 'premier-league', 'Manchester United');
+        populateClubSelect(awaySelect, 'premier-league', 'Liverpool');
+        homeSelect.value = 'manchester-united';
+        awaySelect.value = 'liverpool';
+        document.querySelector('#tournament-select').innerHTML = TOURNAMENTS.map((tournament) =>
+            `<option value="${tournament.id}">${tournament.name}</option>`).join('');
+        document.querySelector('#tournament-select').addEventListener('change', (event) => {
+            const tournament = TOURNAMENTS.find((item) => item.id === event.target.value);
+            document.querySelector('#tournament-description').textContent = tournament?.description || '';
+        });
+        leagueSelect.addEventListener('change', () => {
+            populateClubSelect(homeSelect, leagueSelect.value);
+            populateClubSelect(awaySelect, leagueSelect.value);
+            if (homeSelect.options.length > 1) awaySelect.selectedIndex = 1;
+        });
+        document.querySelectorAll('[data-hub-view]').forEach((button) => {
+            button.addEventListener('click', () => setHubView(button.dataset.hubView));
+        });
+        document.querySelector('#quick-match').addEventListener('click', () => startSelectedMatch('QUICK MATCH'));
+        document.querySelector('#classic-kickoff').addEventListener('click', () => {
+            selectedTournament = document.querySelector('#tournament-select').value;
+            const tournament = TOURNAMENTS.find((item) => item.id === selectedTournament);
+            startSelectedMatch(tournament?.name || 'CLASSIC CUP');
+        });
+        document.querySelector('#open-game-hub').addEventListener('click', () => {
+            gameHub.classList.remove('is-hidden');
+            paused = true;
+            setHubView('home');
+        });
+        document.querySelector('#claim-starter-pack').addEventListener('click', () => {
+            const result = openPack(profile, 'starter');
+            utMessage.textContent = result.message;
+            renderUltimateTeam();
+        });
+        document.querySelector('#open-premium-pack').addEventListener('click', () => {
+            const result = openPack(profile, 'premium');
+            utMessage.textContent = result.message;
+            renderUltimateTeam();
+        });
+        document.querySelector('#ut-collection').addEventListener('click', (event) => {
+            const action = event.target.closest('[data-squad-action], [data-list-card]');
+            if (!action) return;
+            let result;
+            if (action.dataset.squadAction === 'add') result = addToSquad(profile, action.dataset.cardId);
+            else if (action.dataset.squadAction === 'remove') {
+                removeFromSquad(profile, action.dataset.cardId);
+                result = { ok: true, message: 'Player removed from your matchday squad.' };
+            } else result = listCardForSale(profile, action.dataset.listCard);
+            utMessage.textContent = result.message;
+            renderUltimateTeam();
+        });
+        document.querySelector('#ut-market').addEventListener('click', (event) => {
+            const button = event.target.closest('[data-market-buy]');
+            if (!button) return;
+            const result = buyMarketPlayer(profile, button.dataset.marketBuy);
+            utMessage.textContent = result.message;
+            renderUltimateTeam();
+        });
+        document.querySelector('#reset-bindings').addEventListener('click', () => {
+            bindings = { ...DEFAULT_BINDINGS };
+            saveBindings(bindings);
+            captureAction = null;
+            renderControlBindings();
+        });
+        renderControlBindings();
+        renderUltimateTeam();
+        setHubView('home');
+        paused = true;
 
         updateCamera();
         updateScoreboard();
@@ -325,17 +553,17 @@ async function startGame() {
                 matchSeconds = Math.min(5400, matchSeconds + dt * 30);
                 updateScoreboard();
 
-                const moveX = (isPressed('KeyW') || isPressed('ArrowUp') ? 1 : 0)
-                    - (isPressed('KeyS') || isPressed('ArrowDown') ? 1 : 0);
-                const moveZ = (isPressed('KeyD') || isPressed('ArrowRight') ? 1 : 0)
-                    - (isPressed('KeyA') || isPressed('ArrowLeft') ? 1 : 0);
+                const moveX = (isPressed('moveUp') || keys.has('ArrowUp') ? 1 : 0)
+                    - (isPressed('moveDown') || keys.has('ArrowDown') ? 1 : 0);
+                const moveZ = (isPressed('moveRight') || keys.has('ArrowRight') ? 1 : 0)
+                    - (isPressed('moveLeft') || keys.has('ArrowLeft') ? 1 : 0);
                 const movement = new pc.Vec3(moveX, 0, moveZ);
 
                 player.getPosition(playerPosition);
+                const sprinting = isPressed('sprint');
                 if (Math.hypot(moveX, moveZ) > 0) {
                     movement.normalize();
                     facing.copy(movement);
-                    const sprinting = isPressed('ShiftLeft') || isPressed('ShiftRight');
                     const speed = sprinting ? 10.2 : 6.5;
                     playerPosition.x = clamp(playerPosition.x + movement.x * speed * dt, -50.8, 50.8);
                     playerPosition.z = clamp(playerPosition.z + movement.z * speed * dt, -32.5, 32.5);
@@ -348,14 +576,33 @@ async function startGame() {
                 const dz = ballPosition.z - playerPosition.z;
                 const distanceToBall = Math.hypot(dx, dz);
 
+                if (skillCooldown > 0) skillCooldown -= dt;
+                if (skillActive > 0) skillActive -= dt;
+                if (skillPressed && skillCooldown <= 0 && distanceToBall <= 2.7 && ballControlled) {
+                    const side = skillPressed === 'skillLeft' ? -1 : 1;
+                    const lateralX = -facing.z * side;
+                    const lateralZ = facing.x * side;
+                    playerPosition.x = clamp(playerPosition.x + lateralX * 1.12 + facing.x * 0.28, -50.8, 50.8);
+                    playerPosition.z = clamp(playerPosition.z + lateralZ * 1.12 + facing.z * 0.28, -32.5, 32.5);
+                    player.setPosition(playerPosition.x, playerPosition.y, playerPosition.z);
+                    facing.set(facing.x * 0.82 + lateralX * 0.18, 0, facing.z * 0.82 + lateralZ * 0.18).normalize();
+                    skillCooldown = 0.95;
+                    skillActive = 0.48;
+                    possessionTime = 0;
+                }
+                skillPressed = null;
+
                 if ((kickPressed || passPressed) && distanceToBall <= 2.7 && ballControlled) {
-                    const power = kickPressed ? 29 : 17;
-                    ballVelocity.set(facing.x * power, kickPressed ? 4.4 : 1.3, facing.z * power);
+                    const finesse = isPressed('finesse');
+                    const power = kickPressed ? (finesse ? 25 : 29) : passKind === 'through' ? 23 : passKind === 'lob' ? 20 : 17;
+                    const lift = kickPressed ? (finesse ? 3.6 : 4.4) : passKind === 'lob' ? 5.3 : passKind === 'through' ? 1.8 : 1.3;
+                    ballVelocity.set(facing.x * power, lift, facing.z * power);
                     ballControlled = false;
                     possessionTime = 0;
                 }
                 kickPressed = false;
                 passPressed = false;
+                passKind = 'ground';
 
                 if (ballControlled) {
                     const controlDistance = 1.12;
@@ -430,8 +677,19 @@ async function startGame() {
                     matchFinished = true;
                     showGoal('FULL TIME');
                     goalText.textContent = `FULL TIME · ${homeScore} — ${awayScore}`;
+                    if (!rewardGranted) {
+                        const outcome = homeScore > awayScore ? 'win' : homeScore === awayScore ? 'draw' : 'loss';
+                        const reward = awardMatch(profile, outcome);
+                        rewardGranted = true;
+                        if (utMessage) utMessage.textContent = `Full-time reward: +${reward} coins. Open Ultimate Team from the main hub.`;
+                    }
                 }
 
+                animatePlayerUnit(player, elapsed * (sprinting ? 17 : 12),
+                    Math.hypot(moveX, moveZ) > 0 ? (sprinting ? 1 : 0.68) : (skillActive > 0 ? 1 : 0.04));
+                stadium.players.forEach((unit, index) => {
+                    if (unit !== player) animatePlayerUnit(unit, elapsed * 2.1 + index * 0.37, 0.035);
+                });
                 if (followPlayer) updateCamera();
                 possessionLabel.textContent = ballControlled ? 'POSSESSION: HOME' : 'BALL IN PLAY';
                 document.querySelector('#match-clock').textContent = formatClock(matchSeconds);
