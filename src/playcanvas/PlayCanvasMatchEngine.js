@@ -229,7 +229,7 @@ export class PlayCanvasMatchEngine {
           decisionTimer: Math.random() * 0.25,
           actionCooldown: 0, kickTimer: 0, diveTimer: 0,
           tackleTimer: 0, skillTimer: 0, skillKind: null, stumbleTimer: 0,
-          diveSide: 1,
+          diveSide: 1, diveDuration: 0.62,
         };
         all.push(state);
       });
@@ -412,6 +412,7 @@ export class PlayCanvasMatchEngine {
     player.skillKind = null;
     player.stumbleTimer = 0;
     player.diveSide = 1;
+    player.diveDuration = 0.62;
     player.entity.setPosition(player.x, 0, player.z);
     player.entity.setEulerAngles(0, teamSideSign > 0 ? 90 : -90, 0);
   }
@@ -704,7 +705,21 @@ export class PlayCanvasMatchEngine {
     const strideLift = moving > 1.2
       ? Math.pow(Math.max(0, Math.sin(player.stride * 2)), 1.65) * Math.min(0.078, moving * 0.0067)
       : 0;
-    player.entity.setPosition(player.x, strideLift, player.z);
+    let visualX = player.x;
+    let visualY = strideLift;
+    let visualZ = player.z;
+    if (player.diveTimer > 0) {
+      const progress = clamp(1 - player.diveTimer / Math.max(0.01, player.diveDuration), 0, 1);
+      const envelope = Math.sin(Math.PI * progress);
+      const rightX = Math.cos(player.visualYaw);
+      const rightZ = -Math.sin(player.visualYaw);
+      const forwardX = Math.sin(player.visualYaw);
+      const forwardZ = Math.cos(player.visualYaw);
+      visualX += rightX * player.diveSide * 0.72 * envelope + forwardX * 0.16 * envelope;
+      visualZ += rightZ * player.diveSide * 0.72 * envelope + forwardZ * 0.16 * envelope;
+      visualY = 0.025 + envelope * 0.12;
+    }
+    player.entity.setPosition(visualX, visualY, visualZ);
     const action = player.diveTimer > 0
       ? 'dive'
       : player.stumbleTimer > 0
@@ -716,7 +731,10 @@ export class PlayCanvasMatchEngine {
             : player.skillTimer > 0
               ? 'skill'
               : 'run';
-    animatePlayerUnit(player.entity, player.stride, clamp(moving / maxSpeed, 0, 1), action, player.diveSide);
+    const actionPhase = player.diveTimer > 0
+      ? clamp(1 - player.diveTimer / Math.max(0.01, player.diveDuration), 0, 1)
+      : player.stride;
+    animatePlayerUnit(player.entity, actionPhase, clamp(moving / maxSpeed, 0, 1), action, player.diveSide);
     if (sprint && moving > 4) player.stamina = Math.max(8, player.stamina - dt * 2.8);
     else player.stamina = Math.min(100, player.stamina + dt * 1.1);
     player.actionCooldown = Math.max(0, player.actionCooldown - dt);
@@ -1251,6 +1269,7 @@ export class PlayCanvasMatchEngine {
       this.ball.vx = this.ball.vy = this.ball.vz = 0;
       keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
       keeper.diveTimer = 0.45;
+      keeper.diveDuration = 0.45;
       return true;
     } else if (result.outcome === 'parried') {
       this.ball.vx = result.parryVx;
@@ -1258,7 +1277,13 @@ export class PlayCanvasMatchEngine {
       this.ball.vz = result.parryVz;
       keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
       keeper.diveTimer = 0.62;
+      keeper.diveDuration = 0.62;
       return true;
+    }
+    if (result.outcome === 'beaten') {
+      keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
+      keeper.diveTimer = 0.54;
+      keeper.diveDuration = 0.54;
     }
     return false;
   }
