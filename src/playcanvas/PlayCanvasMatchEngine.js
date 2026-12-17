@@ -1520,18 +1520,32 @@ export class PlayCanvasMatchEngine {
     const homeGoalkeeperZ = this.home[0]?.z || 0;
     const awayGoalkeeperZ = this.away[0]?.z || 0;
 
-    // Find a primary non-user chaser for both teams.
+    // Only the defending side sends a dedicated presser; attacking teammates retain
+    // their shape and provide passing lanes instead of converging on the ball.
     for (const player of this.players) {
       if (player.index === 0) continue;
       const distance = Math.hypot(player.x - this.ball.x, player.z - this.ball.z);
-      if (player.team === 'home' && player.index !== this.activeIndex && distance < nearestHomeDistance) {
+      if ((!this.owner || this.owner.team !== 'home') &&
+          player.team === 'home' && player.index !== this.activeIndex && distance < nearestHomeDistance) {
         nearestHomeDistance = distance;
         nearestHomeIndex = player.index;
-      } else if (player.team === 'away' && distance < nearestAwayDistance) {
+      } else if ((!this.owner || this.owner.team !== 'away') &&
+          player.team === 'away' && distance < nearestAwayDistance) {
         nearestAwayDistance = distance;
         nearestAwayIndex = player.index;
       }
     }
+
+    const holdChaser = (team, list, currentIndex, nearestDistance) => {
+      const incumbent = list.find((player) => player.index === currentIndex);
+      if (!incumbent || (team === 'home' && incumbent.index === this.activeIndex)) return currentIndex;
+      const incumbentDistance = Math.hypot(incumbent.x - this.ball.x, incumbent.z - this.ball.z);
+      return incumbentDistance <= nearestDistance + 2.6 ? incumbent.index : currentIndex;
+    };
+    nearestHomeIndex = holdChaser('home', this.home, this.aiChasers.home, nearestHomeDistance);
+    nearestAwayIndex = holdChaser('away', this.away, this.aiChasers.away, nearestAwayDistance);
+    this.aiChasers.home = nearestHomeIndex;
+    this.aiChasers.away = nearestAwayIndex;
 
     for (const player of this.players) {
       player.touchCooldown = Math.max(0, player.touchCooldown - dt);
@@ -1625,33 +1639,48 @@ export class PlayCanvasMatchEngine {
         }
       }
 
-      const decision = computeAiTacticalAction({
-        playerX: player.x,
-        playerZ: player.z,
-        attackSign,
-        hasBall,
-        teamHasBall,
-        isChaser,
-        baseX: player.baseX,
-        baseZ: player.baseZ,
-        ballX: this.ball.x,
-        ballZ: this.ball.z,
-        ballVx: this.ball.vx,
-        ballVz: this.ball.vz,
-        nearestOpponentDist: nearestOpponentDistance,
-        nearestOpponentDx,
-        nearestOpponentDz,
-        nearestTeammateDist: nearestTeammateDistance,
-        nearestTeammateDx,
-        nearestTeammateDz,
-        opposingGkZ: player.team === 'home' ? awayGoalkeeperZ : homeGoalkeeperZ,
-        hasForwardPassOption,
-        difficulty,
-      });
-
-      let targetX = decision.moveTargetX;
-      let targetZ = decision.moveTargetZ;
-      let aiSprint = decision.sprint;
+      const decisionDue = player.aiDecisionTimer <= 0 ||
+        player.aiTargetX === null || player.aiTargetZ === null;
+      if (decisionDue) {
+        const nextDecision = computeAiTacticalAction({
+          playerX: player.x,
+          playerZ: player.z,
+          attackSign,
+          hasBall,
+          teamHasBall,
+          isChaser,
+          baseX: player.baseX,
+          baseZ: player.baseZ,
+          ballX: this.ball.x,
+          ballZ: this.ball.z,
+          ballVx: this.ball.vx,
+          ballVz: this.ball.vz,
+          nearestOpponentDist: nearestOpponentDistance,
+          nearestOpponentDx,
+          nearestOpponentDz,
+          nearestTeammateDist: nearestTeammateDistance,
+          nearestTeammateDx,
+          nearestTeammateDz,
+          opposingGkZ: player.team === 'home' ? awayGoalkeeperZ : homeGoalkeeperZ,
+          hasForwardPassOption,
+          difficulty,
+        });
+        player.aiTargetX = nextDecision.moveTargetX;
+        player.aiTargetZ = nextDecision.moveTargetZ;
+        player.aiSprint = nextDecision.sprint;
+        player.aiAction = nextDecision.action;
+        player.aiAimCornerZ = nextDecision.aimCornerZ;
+      }
+      const decision = {
+        moveTargetX: player.aiTargetX ?? player.x,
+        moveTargetZ: player.aiTargetZ ?? player.z,
+        sprint: player.aiSprint,
+        action: player.aiAction,
+        aimCornerZ: player.aiAimCornerZ,
+      };
+      const targetX = decision.moveTargetX;
+      const targetZ = decision.moveTargetZ;
+      const aiSprint = decision.sprint;
 
       // Execute original tactical possession decisions with card-based shot and pass calculations.
       if (
@@ -1660,7 +1689,7 @@ export class PlayCanvasMatchEngine {
         player.kickTimer <= 0 &&
         player.stumbleTimer <= 0 &&
         player.touchCooldown <= 0 &&
-        player.aiDecisionTimer <= 0
+        decisionDue
       ) {
         const goalX = attackSign * HALF_LENGTH;
         if (decision.action === 'clear') {
@@ -1745,6 +1774,7 @@ export class PlayCanvasMatchEngine {
           player.aiDecisionTimer = 0.14;
         }
       } else if (
+        decisionDue &&
         decision.action === 'tackle' &&
         player.tackleTimer <= 0 &&
         player.touchCooldown <= 0 &&
@@ -1796,6 +1826,9 @@ export class PlayCanvasMatchEngine {
         this.ball.lastTouchPlayerName = player.card.shortName;
       }
 
+      if (decisionDue && player.aiDecisionTimer <= 0) {
+        player.aiDecisionTimer = 0.22 + Math.random() * 0.12;
+      }
       this.movePlayer(player, targetX, targetZ, aiSprint, dt);
     }
   }
@@ -2416,6 +2449,7 @@ export class PlayCanvasMatchEngine {
       }
     }
     this.updateCamera(dt);
+    this.updatePitchIndicators();
     this.pushHud(false);
   }
 
@@ -2494,12 +2528,32 @@ export class PlayCanvasMatchEngine {
     if (player) this.spawnParticles(player.x, 0.42, player.z, tier === 'gold_plus' ? 12 : tier === 'gold' ? 9 : 6, color, 3.7);
   }
 
+  updatePitchIndicators() {
+    const aimMarker = this.stadium?.aimMarker;
+    const showAim = this.mode === 'playing' && this.pointerPositionValid &&
+      this.mouseTarget.valid && this.keyBindings.mouseAimEnabled;
+    if (aimMarker) {
+      aimMarker.enabled = showAim;
+      if (showAim) aimMarker.setPosition(this.mouseTarget.x, 0.075, this.mouseTarget.z);
+    }
+    for (const player of this.players) {
+      const indicators = player.entity?.__fcIndicators;
+      if (!indicators) continue;
+      indicators.selected.enabled = player.team === 'home' && player.index === this.activeIndex;
+      indicators.possession.enabled = this.owner === player;
+      indicators.next.enabled = player.team === 'home' &&
+        player.index === this.nextSelectionIndex && player.index !== this.activeIndex;
+    }
+  }
+
   pushHud(force = false) {
     const now = performance.now();
     if (!force && now - this.lastHudPush < 100) return;
     this.lastHudPush = now;
     const user = this.currentUser();
     const total = this.stats.homePossessionTicks + this.stats.awayPossessionTicks;
+    const nextPlayer = this.nextSelectionIndex === null
+      ? null : this.home.find((player) => player.index === this.nextSelectionIndex) || null;
     const clockMinutes = Math.min(90, Math.floor((this.matchElapsed / Math.max(1, (this.matchConfig?.halfDurationSec || 90) * 2)) * 90));
     this.callbacks.onHudUpdate({
       clockMinutes,
@@ -2517,6 +2571,11 @@ export class PlayCanvasMatchEngine {
         : this.skillTimer > 0 ? { label: this.skillLabel || 'SKILL', tier: 'gold', color: '#facc15' } : null,
       activeStamina: Math.round(user?.stamina ?? 100),
       shotPower: this.shotCharge,
+      chargingPass: ['pass', 'through', 'lob'].includes(this.chargingAction),
+      ballCarrierName: this.owner?.card.shortName || null,
+      ballCarrierNumber: this.owner?.card.jerseyNumber ?? null,
+      nextPlayerName: nextPlayer?.card.shortName || null,
+      nextPlayerNumber: nextPlayer?.card.jerseyNumber ?? null,
       finesseActive: this.heldKeys.has(this.keyBindings.finesseMod) || this.chargingAction === 'finesse',
       powerShotActive: this.heldKeys.has(this.keyBindings.powerShotMod) || this.chargingAction === 'power',
       activeSkillLabel: this.skillTimer > 0 ? this.skillLabel : null,
@@ -2527,6 +2586,8 @@ export class PlayCanvasMatchEngine {
         z: clamp(p.z / HALF_WIDTH, -1, 1),
         team: p.team,
         isUser: p.team === 'home' && p.index === this.activeIndex,
+        isNext: p.team === 'home' && p.index === this.nextSelectionIndex,
+        hasBall: this.owner === p,
       })),
       ballNormX: clamp(this.ball.x / HALF_LENGTH, -1, 1),
       ballNormZ: clamp(this.ball.z / HALF_WIDTH, -1, 1),
