@@ -34,9 +34,9 @@ async function startGame() {
         app.setCanvasResolution(pc.RESOLUTION_AUTO);
         app.maxDeltaTime = 0.1;
 
-        const camera = new pc.Entity('Broadcast camera');
+        const camera = new pc.Entity('Gameplay camera');
         camera.addComponent('camera', {
-            fov: 48,
+            fov: 58,
             nearClip: 0.1,
             farClip: 500,
             clearColor: new pc.Color(0.035, 0.055, 0.075)
@@ -44,7 +44,28 @@ async function startGame() {
         app.root.addChild(camera);
 
         const stadium = buildStadium(app);
+        const player = stadium.player;
+        const ball = stadium.ball;
+        const ballVelocity = new pc.Vec3();
+        const facing = new pc.Vec3(1, 0, 0);
+        const keys = new Set();
+        const touchKeys = new Set();
+        const target = new pc.Vec3();
+        const cameraPosition = new pc.Vec3();
+        const ballPosition = new pc.Vec3();
+        const playerPosition = new pc.Vec3();
 
+        const homeScoreLabel = document.querySelector('#home-score');
+        const awayScoreLabel = document.querySelector('#away-score');
+        const clockLabel = document.querySelector('#match-clock');
+        const goalBanner = document.querySelector('#goal-banner');
+        const goalText = document.querySelector('#goal-text');
+        const possessionLabel = document.querySelector('#possession-label');
+        const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+        let homeScore = 0;
+        let awayScore = 0;
+        let matchSeconds = 0;
         let azimuth = 42;
         let elevation = 28;
         let radius = 190;
@@ -55,13 +76,81 @@ async function startGame() {
         let paused = false;
         let frameCounter = 0;
         let fpsElapsed = 0;
-        let fps = 0;
         let elapsed = 0;
+        let kickPressed = false;
+        let passPressed = false;
+        let goalTimer = 0;
+        let followPlayer = true;
+        let matchFinished = false;
+        let ballControlled = true;
+        let possessionTime = 0;
+        let previousBallX = -2.8;
 
-        const target = new pc.Vec3(0, 7, 0);
-        const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+        player.setPosition(-4, 0, 0);
+        ball.setPosition(-2.8, 0.58, 0);
+
+        function formatClock(seconds) {
+            const whole = Math.floor(seconds);
+            const minutes = Math.floor(whole / 60);
+            const secs = whole % 60;
+            return String(minutes).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+        }
+
+        function updateScoreboard() {
+            homeScoreLabel.textContent = String(homeScore);
+            awayScoreLabel.textContent = String(awayScore);
+            clockLabel.textContent = formatClock(matchSeconds);
+        }
+
+        function resetKickoff() {
+            player.setPosition(-4, 0, 0);
+            facing.set(1, 0, 0);
+            player.setEulerAngles(0, 0, 0);
+            ball.setPosition(-2.8, 0.58, 0);
+            ballVelocity.set(0, 0, 0);
+            ballControlled = true;
+            goalTimer = 0;
+            goalBanner.classList.remove('is-visible');
+            previousBallX = -2.8;
+        }
+
+        function showGoal(message) {
+            goalText.textContent = message;
+            goalBanner.classList.add('is-visible');
+            goalTimer = 2.4;
+            ballControlled = false;
+            ballVelocity.set(0, 0, 0);
+        }
+
+        function registerGoal(team) {
+            if (team === 'home') {
+                homeScore += 1;
+                showGoal('GOAL! HOME FC');
+            } else {
+                awayScore += 1;
+                showGoal('GOAL! AWAY FC');
+            }
+            updateScoreboard();
+        }
 
         function updateCamera() {
+            if (followPlayer) {
+                player.getPosition(playerPosition);
+                cameraPosition.set(
+                    playerPosition.x - facing.x * 22 + facing.z * 7,
+                    13.5,
+                    playerPosition.z - facing.z * 22 - facing.x * 7
+                );
+                camera.setPosition(cameraPosition);
+                target.set(
+                    playerPosition.x + facing.x * 7,
+                    2.1,
+                    playerPosition.z + facing.z * 7
+                );
+                camera.lookAt(target);
+                return;
+            }
+
             const az = azimuth * Math.PI / 180;
             const el = elevation * Math.PI / 180;
             const horizontal = Math.cos(el) * radius;
@@ -73,17 +162,94 @@ async function startGame() {
             camera.lookAt(target);
         }
 
-        updateCamera();
+        function selectCamera(mode) {
+            if (mode === 'gameplay') {
+                followPlayer = true;
+            } else {
+                followPlayer = false;
+                if (mode === 'broadcast') {
+                    azimuth = 42; elevation = 28; radius = 190;
+                    target.set(0, 7, 0);
+                } else if (mode === 'aerial') {
+                    azimuth = 0; elevation = 69; radius = 205;
+                    target.set(0, 0, 0);
+                } else if (mode === 'touchline') {
+                    azimuth = 72; elevation = 15; radius = 168;
+                    target.set(0, 5, 0);
+                }
+            }
+            updateCamera();
+            document.querySelectorAll('[data-camera]').forEach((button) => {
+                button.classList.toggle('is-active', button.dataset.camera === mode);
+            });
+        }
 
+        function isPressed(code) {
+            return keys.has(code) || touchKeys.has(code);
+        }
+
+        function keyDown(event) {
+            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
+                event.preventDefault();
+            }
+            if (event.repeat) return;
+            keys.add(event.code);
+            if (event.code === 'Space') kickPressed = true;
+            if (event.code === 'KeyF') passPressed = true;
+            if (event.code === 'KeyC') selectCamera('gameplay');
+        }
+
+        function keyUp(event) {
+            keys.delete(event.code);
+        }
+
+        window.addEventListener('keydown', keyDown);
+        window.addEventListener('keyup', keyUp);
+        window.addEventListener('blur', () => {
+            keys.clear();
+            touchKeys.clear();
+        });
+
+        document.querySelectorAll('[data-move]').forEach((button) => {
+            const code = button.dataset.move;
+            const start = (event) => {
+                event.preventDefault();
+                touchKeys.add(code);
+                button.classList.add('is-pressed');
+                button.setPointerCapture?.(event.pointerId);
+            };
+            const stop = () => {
+                touchKeys.delete(code);
+                button.classList.remove('is-pressed');
+            };
+            button.addEventListener('pointerdown', start);
+            button.addEventListener('pointerup', stop);
+            button.addEventListener('pointercancel', stop);
+            button.addEventListener('lostpointercapture', stop);
+        });
+
+        const shootButton = document.querySelector('#shoot-button');
+        shootButton.addEventListener('pointerdown', (event) => {
+            event.preventDefault();
+            kickPressed = true;
+            shootButton.classList.add('is-pressed');
+        });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((type) => {
+            shootButton.addEventListener(type, () => shootButton.classList.remove('is-pressed'));
+        });
+
+        let orbitPointer = false;
         canvas.addEventListener('pointerdown', (event) => {
+            if (event.pointerType === 'mouse' && event.button !== 0) return;
+            orbitPointer = true;
             dragging = true;
             lastX = event.clientX;
             lastY = event.clientY;
-            canvas.setPointerCapture(event.pointerId);
+            if (event.pointerType === 'mouse') canvas.setPointerCapture(event.pointerId);
         });
 
         canvas.addEventListener('pointermove', (event) => {
-            if (!dragging) return;
+            if (!dragging || !orbitPointer || followPlayer) return;
             azimuth -= (event.clientX - lastX) * 0.22;
             elevation = clamp(elevation + (event.clientY - lastY) * 0.16, 8, 78);
             lastX = event.clientX;
@@ -91,31 +257,18 @@ async function startGame() {
             updateCamera();
         });
 
-        const stopDragging = () => { dragging = false; };
+        const stopDragging = () => {
+            dragging = false;
+            orbitPointer = false;
+        };
         canvas.addEventListener('pointerup', stopDragging);
         canvas.addEventListener('pointercancel', stopDragging);
         canvas.addEventListener('wheel', (event) => {
             event.preventDefault();
+            if (followPlayer) return;
             radius = clamp(radius + event.deltaY * 0.08, 95, 270);
             updateCamera();
         }, { passive: false });
-
-        function selectCamera(mode) {
-            if (mode === 'broadcast') {
-                azimuth = 42; elevation = 28; radius = 190;
-                target.set(0, 7, 0);
-            } else if (mode === 'aerial') {
-                azimuth = 0; elevation = 69; radius = 205;
-                target.set(0, 0, 0);
-            } else if (mode === 'touchline') {
-                azimuth = 72; elevation = 15; radius = 168;
-                target.set(0, 5, 0);
-            }
-            updateCamera();
-            document.querySelectorAll('[data-camera]').forEach((button) => {
-                button.classList.toggle('is-active', button.dataset.camera === mode);
-            });
-        }
 
         document.querySelectorAll('[data-camera]').forEach((button) => {
             button.addEventListener('click', () => selectCamera(button.dataset.camera));
@@ -124,7 +277,7 @@ async function startGame() {
         document.querySelectorAll('[data-quality]').forEach((button) => {
             button.addEventListener('click', () => {
                 const quality = button.dataset.quality;
-                const pixelRatio = quality === 'low' ? 1 : quality === 'high' ? 1.75 : 1.35;
+                const pixelRatio = quality === 'low' ? 1 : quality === 'high' ? 1.5 : 1.15;
                 app.graphicsDevice.maxPixelRatio = pixelRatio;
                 app.resizeCanvas();
                 document.querySelectorAll('[data-quality]').forEach((item) => {
@@ -149,25 +302,145 @@ async function startGame() {
 
         document.querySelector('#pause-scene').addEventListener('click', (event) => {
             paused = !paused;
-            app.timeScale = paused ? 0 : 1;
             event.currentTarget.classList.toggle('is-active', paused);
             event.currentTarget.textContent = paused ? '▶ RESUME' : 'Ⅱ PAUSE';
         });
 
-        document.querySelector('#reset-camera').addEventListener('click', () => selectCamera('broadcast'));
+        document.querySelector('#reset-camera').addEventListener('click', () => selectCamera('gameplay'));
+        document.querySelector('#restart-match').addEventListener('click', () => {
+            homeScore = 0;
+            awayScore = 0;
+            matchSeconds = 0;
+            matchFinished = false;
+            updateScoreboard();
+            resetKickoff();
+        });
+
+        updateCamera();
+        updateScoreboard();
 
         app.on('update', (dt) => {
-            if (!paused) {
+            if (!paused && !matchFinished) {
                 elapsed += dt;
-                stadium.ball.setPosition(0, 0.64 + Math.sin(elapsed * 1.7) * 0.09, 0);
-                stadium.ball.rotate(0, dt * 28, 0);
+                matchSeconds = Math.min(5400, matchSeconds + dt * 30);
+                updateScoreboard();
+
+                const moveX = (isPressed('KeyW') || isPressed('ArrowUp') ? 1 : 0)
+                    - (isPressed('KeyS') || isPressed('ArrowDown') ? 1 : 0);
+                const moveZ = (isPressed('KeyD') || isPressed('ArrowRight') ? 1 : 0)
+                    - (isPressed('KeyA') || isPressed('ArrowLeft') ? 1 : 0);
+                const movement = new pc.Vec3(moveX, 0, moveZ);
+
+                player.getPosition(playerPosition);
+                if (movement.lengthSq() > 0) {
+                    movement.normalize();
+                    facing.copy(movement);
+                    const sprinting = isPressed('ShiftLeft') || isPressed('ShiftRight');
+                    const speed = sprinting ? 10.2 : 6.5;
+                    playerPosition.x = clamp(playerPosition.x + movement.x * speed * dt, -50.8, 50.8);
+                    playerPosition.z = clamp(playerPosition.z + movement.z * speed * dt, -32.5, 32.5);
+                    player.setPosition(playerPosition);
+                    player.setEulerAngles(0, Math.atan2(-facing.z, facing.x) * 180 / Math.PI, 0);
+                }
+
+                ball.getPosition(ballPosition);
+                const dx = ballPosition.x - playerPosition.x;
+                const dz = ballPosition.z - playerPosition.z;
+                const distanceToBall = Math.hypot(dx, dz);
+
+                if ((kickPressed || passPressed) && distanceToBall <= 2.7 && ballControlled) {
+                    const power = kickPressed ? 29 : 17;
+                    ballVelocity.set(facing.x * power, kickPressed ? 4.4 : 1.3, facing.z * power);
+                    ballControlled = false;
+                    possessionTime = 0;
+                }
+                kickPressed = false;
+                passPressed = false;
+
+                if (ballControlled) {
+                    const controlDistance = 1.12;
+                    ball.setPosition(
+                        playerPosition.x + facing.x * controlDistance,
+                        0.58,
+                        playerPosition.z + facing.z * controlDistance
+                    );
+                    ball.rotate(0, dt * 95, 0);
+                    possessionTime += dt;
+                } else {
+                    ballVelocity.y -= 9.81 * dt;
+                    ballPosition.x += ballVelocity.x * dt;
+                    ballPosition.y += ballVelocity.y * dt;
+                    ballPosition.z += ballVelocity.z * dt;
+
+                    if (ballPosition.y < 0.58) {
+                        ballPosition.y = 0.58;
+                        if (ballVelocity.y < -1.2) ballVelocity.y = -ballVelocity.y * 0.28;
+                        else ballVelocity.y = 0;
+                        const friction = Math.exp(-1.45 * dt);
+                        ballVelocity.x *= friction;
+                        ballVelocity.z *= friction;
+                    }
+                    ballPosition.x = clamp(ballPosition.x, -57, 57);
+                    ballPosition.z = clamp(ballPosition.z, -39, 39);
+                    ball.setPosition(ballPosition);
+                    ball.rotate(ballVelocity.z * dt * 8, 0, -ballVelocity.x * dt * 8);
+
+                    const speed = Math.hypot(ballVelocity.x, ballVelocity.z);
+                    const nearPlayer = Math.hypot(ballPosition.x - playerPosition.x, ballPosition.z - playerPosition.z);
+                    if (speed < 3.6 && nearPlayer < 1.8) {
+                        ballControlled = true;
+                        ballVelocity.set(0, 0, 0);
+                    }
+                }
+
+                // A simple keeper reads the ball when it enters the penalty area.
+                const keeper = stadium.opponents[0];
+                const keeperPosition = keeper.getPosition();
+                const keeperTargetZ = ballPosition.x > 32 ? clamp(ballPosition.z * 0.62, -2.7, 2.7) : 0;
+                keeper.setPosition(48, 0, keeperPosition.z + clamp(keeperTargetZ - keeperPosition.z, -3.2 * dt, 3.2 * dt));
+
+                if (!ballControlled) {
+                    const defender = stadium.opponents[6];
+                    const defenderPosition = defender.getPosition();
+                    const toPlayerX = playerPosition.x - defenderPosition.x;
+                    const toPlayerZ = playerPosition.z - defenderPosition.z;
+                    const defenderDistance = Math.hypot(toPlayerX, toPlayerZ);
+                    if (defenderDistance > 2.7 && defenderDistance < 34) {
+                        const speed = 3.1;
+                        defender.setPosition(
+                            defenderPosition.x + (toPlayerX / defenderDistance) * speed * dt,
+                            0,
+                            defenderPosition.z + (toPlayerZ / defenderDistance) * speed * dt
+                        );
+                    }
+                }
+
+                if (ballPosition.x >= 52.8 && Math.abs(ballPosition.z) <= 3.65 && ballPosition.y <= 2.55) {
+                    registerGoal('home');
+                } else if (ballPosition.x <= -52.8 && Math.abs(ballPosition.z) <= 3.65 && ballPosition.y <= 2.55) {
+                    registerGoal('away');
+                }
+
+                if (goalTimer > 0) {
+                    goalTimer -= dt;
+                    if (goalTimer <= 0) resetKickoff();
+                }
+
+                if (matchSeconds >= 5400) {
+                    matchFinished = true;
+                    showGoal('FULL TIME');
+                    goalText.textContent = `FULL TIME · ${homeScore} — ${awayScore}`;
+                }
+
+                if (followPlayer) updateCamera();
+                possessionLabel.textContent = ballControlled ? 'POSSESSION: HOME' : 'BALL IN PLAY';
+                document.querySelector('#match-clock').textContent = formatClock(matchSeconds);
             }
 
             frameCounter += 1;
             fpsElapsed += dt;
             if (fpsElapsed >= 0.5) {
-                fps = Math.round(frameCounter / fpsElapsed);
-                fpsLabel.textContent = String(fps);
+                fpsLabel.textContent = String(Math.round(frameCounter / fpsElapsed));
                 frameCounter = 0;
                 fpsElapsed = 0;
             }
@@ -178,7 +451,7 @@ async function startGame() {
 
         statusLabel.textContent = device.isWebGPU ? 'WEBGPU ACTIVE' : 'WEBGL2 ACTIVE';
         loading.classList.add('is-hidden');
-        document.querySelector('#scene-ready').textContent = 'STADIUM SCENE READY';
+        document.querySelector('#scene-ready').textContent = 'MATCH ENGINE READY';
         document.querySelector('#scene-ready').classList.add('is-ready');
     } catch (error) {
         console.error(error);
