@@ -543,21 +543,33 @@ export class PlayCanvasMatchEngine {
     const dz = targetZ - player.z;
     const distance = Math.hypot(dx, dz);
     const pace = player.card.stats.pac || 75;
-    const maxSpeed = (5.1 + pace * 0.027) * (sprint ? 1.24 : 1);
-    const speed = distance < 0.12 ? 0 : Math.min(maxSpeed, distance * 2.25);
+    const rapidTier = getPlayStyleTier(player.card.playstyles || [], 'rapid');
+    const quickstepTier = getPlayStyleTier(player.card.playstyles || [], 'quickstep');
+    const rapidMultiplier = rapidTier === 'gold_plus' ? 1.15 : rapidTier === 'gold' ? 1.09 : rapidTier === 'silver' ? 1.04 : 1;
+    const quickstepMultiplier = quickstepTier === 'gold_plus' ? 1.08 : quickstepTier ? 1.04 : 1;
+    const sprintMultiplier = sprint ? 1.18 * rapidMultiplier * quickstepMultiplier : 0.94;
+    const fatigueMultiplier = player.stamina < 15 ? 0.86 : player.stamina < 35 ? 0.93 : 1;
+    let maxSpeed = (5.6 + (pace / 100) * 2.9) * sprintMultiplier * fatigueMultiplier;
+    if (player.index === 0) {
+      maxSpeed = Math.min(maxSpeed * 0.72, 6.2 + Math.max(0, player.card.ovr - 95) * 0.08);
+    }
+    if (player.stumbleTimer > 0) maxSpeed *= 0.35;
+    const speed = distance < 0.12 ? 0 : Math.min(maxSpeed, distance * 3.8);
     const desiredX = distance > 0.001 ? (dx / distance) * speed : 0;
     const desiredZ = distance > 0.001 ? (dz / distance) * speed : 0;
-    const response = 1 - Math.exp(-8.5 * dt);
-    player.vx = damp(player.vx, desiredX, 8.5, dt);
-    player.vz = damp(player.vz, desiredZ, 8.5, dt);
-    player.x = clamp(player.x + player.vx * dt, -HALF_LENGTH + 1.2, HALF_LENGTH - 1.2);
-    player.z = clamp(player.z + player.vz * dt, -HALF_WIDTH + 1.2, HALF_WIDTH - 1.2);
+    player.vx = damp(player.vx, desiredX, 9, dt);
+    player.vz = damp(player.vz, desiredZ, 9, dt);
+    player.x = clamp(player.x + player.vx * dt, -HALF_LENGTH - 2.5, HALF_LENGTH + 2.5);
+    player.z = clamp(player.z + player.vz * dt, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
     const moving = Math.hypot(player.vx, player.vz);
     if (moving > 0.18) player.facing = Math.atan2(player.vz, player.vx);
-    player.entity.setPosition(player.x, 0, player.z);
     // Player rigs face local +Z, so rotate that axis toward the world-space movement vector.
     player.entity.setEulerAngles(0, Math.atan2(Math.cos(player.facing), Math.sin(player.facing)) * 180 / Math.PI, 0);
-    player.stride += dt * (sprint ? 15 : 10) * (0.25 + moving / maxSpeed);
+    player.stride += moving * dt * (2.05 + (sprint && moving > 5.8 ? 0.62 : 0));
+    const strideLift = moving > 1.2
+      ? Math.pow(Math.max(0, Math.sin(player.stride * 2)), 1.65) * Math.min(0.078, moving * 0.0067)
+      : 0;
+    player.entity.setPosition(player.x, strideLift, player.z);
     const action = player.diveTimer > 0
       ? 'dive'
       : player.stumbleTimer > 0
@@ -862,7 +874,7 @@ export class PlayCanvasMatchEngine {
       user.vx *= Math.exp(-8 * dt);
       user.vz *= Math.exp(-8 * dt);
       user.entity.setPosition(user.x, 0, user.z);
-      animatePlayerUnit(user.entity, this.elapsed * 5, 0.04);
+      animatePlayerUnit(user.entity, this.elapsed * 5, 0.04, 'shield');
     } else {
       this.movePlayer(user, targetX, targetZ, sprint, dt);
     }
@@ -893,7 +905,7 @@ export class PlayCanvasMatchEngine {
     }
   }
 
-  updateKeeper(players, team) {
+  updateKeeper(players, team, dt) {
     const keeper = players[0];
     if (!keeper) return;
     const attackSign = this.teamAttackSign(team);
@@ -902,7 +914,7 @@ export class PlayCanvasMatchEngine {
     const targetZ = clamp(this.ball.z * 0.44, -2.5, 2.5);
     const nearPost = ownGoal < 0 ? -50 : 44;
     const farPost = ownGoal < 0 ? -44 : 50;
-    this.movePlayer(keeper, clamp(targetX, nearPost, farPost), targetZ, false, 0.016);
+    this.movePlayer(keeper, clamp(targetX, nearPost, farPost), targetZ, false, dt);
   }
 
   updateBall(dt) {
@@ -1143,8 +1155,8 @@ export class PlayCanvasMatchEngine {
         } else {
           this.updateUser(dt);
           this.updateAi(dt);
-          this.updateKeeper(this.home, 'home');
-          this.updateKeeper(this.away, 'away');
+          this.updateKeeper(this.home, 'home', dt);
+          this.updateKeeper(this.away, 'away', dt);
           this.resolvePlayerCollisions();
           this.updateBall(dt);
         }
