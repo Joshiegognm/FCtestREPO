@@ -229,6 +229,8 @@ export class PlayCanvasMatchEngine {
           turnRate: 0,
           stamina: 100, stride: Math.random() * Math.PI * 2,
           decisionTimer: Math.random() * 0.25,
+          aiDecisionTimer: Math.random() * 0.18,
+          touchCooldown: 0,
           actionCooldown: 0, kickTimer: 0, diveTimer: 0,
           tackleTimer: 0, skillTimer: 0, skillKind: null, stumbleTimer: 0,
           diveSide: 1, diveDuration: 0.62,
@@ -406,6 +408,8 @@ export class PlayCanvasMatchEngine {
     player.turnRate = 0;
     player.stamina = 100;
     player.decisionTimer = 0.12 + Math.random() * 0.25;
+    player.aiDecisionTimer = 0.12 + Math.random() * 0.18;
+    player.touchCooldown = 0;
     player.actionCooldown = 0;
     player.kickTimer = 0;
     player.diveTimer = 0;
@@ -1020,70 +1024,288 @@ export class PlayCanvasMatchEngine {
   }
 
   updateAi(dt) {
-    const allTeams = [this.home, this.away];
-    for (const teamPlayers of allTeams) {
-      const teamName = teamPlayers === this.home ? 'home' : 'away';
-      const opponentPlayers = teamName === 'home' ? this.away : this.home;
-      const ownerIsThisTeam = this.owner && this.owner.team === teamName;
-      const chaser = this.owner ? null : this.closestChaser(teamPlayers);
-      for (const player of teamPlayers) {
-        if (teamName === 'home' && player.index === this.activeIndex) continue;
-        if (this.owner === player) {
-          player.decisionTimer -= dt;
-          if (player.decisionTimer <= 0) {
-            const nearest = this.nearestOpponent(player);
-            const decision = computeAiTacticalAction({
-              playerX: player.x, playerZ: player.z,
-              attackSign: this.teamAttackSign(teamName),
-              hasBall: true, teamHasBall: true, isChaser: true,
-              baseX: player.baseX, baseZ: player.baseZ,
-              ballX: this.ball.x, ballZ: this.ball.z,
-              ballVx: this.ball.vx, ballVz: this.ball.vz,
-              nearestOpponentDist: nearest.distance,
-              nearestOpponentDx: nearest.player ? nearest.player.x - player.x : 99,
-              nearestOpponentDz: nearest.player ? nearest.player.z - player.z : 0,
-              opposingGkZ: 0, hasForwardPassOption: true,
-              difficulty: this.matchConfig.difficulty,
-            });
-            player.decisionTimer = 0.3 + Math.random() * 0.25;
-            if (decision.action === 'shoot' && nearest.distance > 2.8) {
-              this.executeShot(player, 0.67, 'normal');
-              continue;
-            }
-            if (decision.action === 'pass') {
-              this.executePass(player, 'through');
-              continue;
-            }
-            this.movePlayer(player, decision.moveTargetX, decision.moveTargetZ, decision.sprint, dt);
-          }
-          continue;
-        }
+    const difficulty = this.matchConfig?.difficulty || 'professional';
+    let nearestHomeIndex = -1;
+    let nearestHomeDistance = Infinity;
+    let nearestAwayIndex = -1;
+    let nearestAwayDistance = Infinity;
+    const homeGoalkeeperZ = this.home[0]?.z || 0;
+    const awayGoalkeeperZ = this.away[0]?.z || 0;
 
-        let targetX = player.baseX * 0.72;
-        let targetZ = player.baseZ * 0.85;
-        let sprint = false;
-        if (this.owner && this.owner.team !== teamName) {
-          if (player === this.closestChaser(teamPlayers)) {
-            targetX = this.ball.x - this.ball.vx * 0.18;
-            targetZ = this.ball.z - this.ball.vz * 0.18;
-            sprint = true;
-            if (Math.hypot(player.x - this.owner.x, player.z - this.owner.z) < 1.35 && player.actionCooldown <= 0 && Math.random() < 0.08) {
-              this.tryTackle(player, false);
-            }
-          } else {
-            targetX += this.teamAttackSign(teamName) * clamp((this.ball.x - player.x) * 0.12, -6, 6);
-            targetZ += clamp((this.ball.z - player.z) * 0.12, -4, 4);
-          }
-        } else if (this.owner && this.owner.team === teamName) {
-          targetX += this.teamAttackSign(teamName) * (player.index >= 8 ? 6 : 1.4);
-          targetZ += clamp((this.ball.z - player.z) * 0.13, -5, 5);
-        } else if (player === chaser) {
-          targetX = this.ball.x - this.ball.vx * 0.12;
-          targetZ = this.ball.z - this.ball.vz * 0.12;
-          sprint = true;
-        }
-        this.movePlayer(player, targetX, targetZ, sprint, dt);
+    // Find a primary non-user chaser for both teams.
+    for (const player of this.players) {
+      if (player.index === 0) continue;
+      const distance = Math.hypot(player.x - this.ball.x, player.z - this.ball.z);
+      if (player.team === 'home' && player.index !== this.activeIndex && distance < nearestHomeDistance) {
+        nearestHomeDistance = distance;
+        nearestHomeIndex = player.index;
+      } else if (player.team === 'away' && distance < nearestAwayDistance) {
+        nearestAwayDistance = distance;
+        nearestAwayIndex = player.index;
       }
+    }
+
+    for (const player of this.players) {
+      player.touchCooldown = Math.max(0, player.touchCooldown - dt);
+      player.aiDecisionTimer = Math.max(0, player.aiDecisionTimer - dt);
+
+      // The user-controlled footballer is driven exclusively by the mouse/keyboard controller.
+      if (player.team === 'home' && player.index === this.activeIndex) continue;
+      if (player.index === 0) continue; // Goalkeepers use the dedicated tactical/save controller.
+
+      const isChaser = player.team === 'home'
+        ? player.index === nearestHomeIndex
+        : player.index === nearestAwayIndex;
+      const interceptTier = getPlayStyleTier(player.card.playstyles || [], 'intercept');
+      const claimReach = player.tackleTimer > 0
+        ? 1.55 + (interceptTier === 'gold_plus' ? 0.55 : interceptTier ? 0.28 : 0)
+        : 1.18 + (interceptTier === 'gold_plus' ? 0.72 : interceptTier === 'gold' ? 0.45 : interceptTier === 'silver' ? 0.22 : 0);
+
+      let justHandedToUser = false;
+      if (
+        !this.owner &&
+        player.kickTimer <= 0 &&
+        player.touchCooldown <= 0 &&
+        player.stumbleTimer <= 0 &&
+        this.ball.y < 1.35 &&
+        Math.hypot(this.ball.x - player.x, this.ball.z - player.z) < claimReach
+      ) {
+        this.owner = player;
+        this.ball.vx = this.ball.vx * 0.28 + player.vx * 0.85;
+        this.ball.vz = this.ball.vz * 0.28 + player.vz * 0.85;
+        this.ball.lastTouchTeam = player.team;
+        this.ball.lastTouchPlayerName = player.card.shortName;
+        if (player.team === 'home') {
+          this.activeIndex = player.index;
+          this.autoSwitchCooldown = 0.45;
+          justHandedToUser = true;
+        }
+      } else if (
+        this.owner &&
+        this.owner.team !== player.team &&
+        isChaser &&
+        player.actionCooldown <= 0 &&
+        Math.hypot(this.owner.x - player.x, this.owner.z - player.z) < claimReach + 0.35 &&
+        player.tackleTimer > 0
+      ) {
+        this.tryTackle(player, false);
+      }
+
+      const hasBall = this.owner === player;
+      const teamHasBall = this.owner?.team === player.team ||
+        (!this.owner && this.ball.lastTouchTeam === player.team);
+      let nearestOpponentDistance = 99;
+      let nearestOpponentDx = 0;
+      let nearestOpponentDz = 0;
+      let nearestTeammateDistance = 99;
+      let nearestTeammateDx = 0;
+      let nearestTeammateDz = 0;
+
+      for (const other of this.players) {
+        if (other === player || other.index === 0) continue;
+        const dx = other.x - player.x;
+        const dz = other.z - player.z;
+        const distance = Math.hypot(dx, dz);
+        if (other.team !== player.team) {
+          if (distance < nearestOpponentDistance) {
+            nearestOpponentDistance = distance;
+            nearestOpponentDx = dx;
+            nearestOpponentDz = dz;
+          }
+        } else if (distance < nearestTeammateDistance) {
+          nearestTeammateDistance = distance;
+          nearestTeammateDx = dx;
+          nearestTeammateDz = dz;
+        }
+      }
+
+      let hasForwardPassOption = false;
+      const attackSign = this.teamAttackSign(player.team);
+      if (hasBall) {
+        const teammates = player.team === 'home' ? this.home : this.away;
+        for (const mate of teammates) {
+          if (mate === player || mate.index === 0) continue;
+          const forwardDistance = (mate.x - player.x) * attackSign;
+          const distance = Math.hypot(mate.x - player.x, mate.z - player.z);
+          if (forwardDistance > 2.5 && distance < 36) {
+            hasForwardPassOption = true;
+            break;
+          }
+        }
+      }
+
+      const decision = computeAiTacticalAction({
+        playerX: player.x,
+        playerZ: player.z,
+        attackSign,
+        hasBall,
+        teamHasBall,
+        isChaser,
+        baseX: player.baseX,
+        baseZ: player.baseZ,
+        ballX: this.ball.x,
+        ballZ: this.ball.z,
+        ballVx: this.ball.vx,
+        ballVz: this.ball.vz,
+        nearestOpponentDist: nearestOpponentDistance,
+        nearestOpponentDx,
+        nearestOpponentDz,
+        nearestTeammateDist: nearestTeammateDistance,
+        nearestTeammateDx,
+        nearestTeammateDz,
+        opposingGkZ: player.team === 'home' ? awayGoalkeeperZ : homeGoalkeeperZ,
+        hasForwardPassOption,
+        difficulty,
+      });
+
+      let targetX = decision.moveTargetX;
+      let targetZ = decision.moveTargetZ;
+      let aiSprint = decision.sprint;
+
+      // Execute original tactical possession decisions with card-based shot and pass calculations.
+      if (
+        hasBall &&
+        !justHandedToUser &&
+        player.kickTimer <= 0 &&
+        player.stumbleTimer <= 0 &&
+        player.touchCooldown <= 0 &&
+        player.aiDecisionTimer <= 0
+      ) {
+        const goalX = attackSign * HALF_LENGTH;
+        if (decision.action === 'clear') {
+          this.owner = null;
+          this.ball.vx = attackSign * 24;
+          this.ball.vy = 6.2;
+          this.ball.vz = (player.z >= 0 ? 1 : -1) * 8;
+          this.ball.lastTouchTeam = player.team;
+          this.ball.lastTouchPlayerName = player.card.shortName;
+          player.kickTimer = 0.48;
+          player.touchCooldown = 0.35;
+          soundEngine.playKick(0.7);
+          this.syncBall();
+        } else if (decision.action === 'shoot') {
+          const aimDx = goalX - player.x;
+          const aimDz = decision.aimCornerZ - player.z;
+          const finesseTier = getPlayStyleTier(player.card.playstyles || [], 'finesse');
+          const powerTier = getPlayStyleTier(player.card.playstyles || [], 'powershot');
+          const shotMode = powerTier
+            ? 'power'
+            : (finesseTier || Math.random() > 0.5) ? 'finesse' : 'normal';
+          const shot = computeShotVelocity(
+            player.x, player.z, goalX, aimDx, aimDz,
+            0.72 + Math.random() * 0.24,
+            player.card.stats.sho,
+            shotMode,
+            Math.random,
+            player.card.playstyles
+          );
+          this.lastShotPowerTier = shotMode !== 'finesse' ? powerTier : null;
+          this.lastShotFinesseTier = shotMode === 'finesse'
+            ? (finesseTier || getPlayStyleTier(player.card.playstyles || [], 'trivela'))
+            : null;
+          this.owner = null;
+          this.ball.vx = shot.vx;
+          this.ball.vy = shot.vy;
+          this.ball.vz = shot.vz;
+          this.ball.spinY = shot.spinY;
+          this.ball.lastTouchTeam = player.team;
+          this.ball.lastTouchPlayerName = player.card.shortName;
+          player.kickTimer = 0.42;
+          player.touchCooldown = 0.35;
+          if (player.team === 'home') {
+            this.stats.homeShots += 1;
+            if (Math.abs(aimDz) < 0.82) this.stats.homeShotsOnTarget += 1;
+          } else {
+            this.stats.awayShots += 1;
+            this.stats.awayShotsOnTarget += 1;
+          }
+          soundEngine.playKick(0.85);
+          this.syncBall();
+        } else if (decision.action === 'pass') {
+          const teammates = (player.team === 'home' ? this.home : this.away)
+            .map((mate) => ({
+              index: mate.index, x: mate.x, z: mate.z, vx: mate.vx, vz: mate.vz,
+            }));
+          const target = computePassTarget(
+            player.x, player.z, attackSign,
+            (Math.random() - 0.5) * 0.5,
+            teammates,
+            player.index
+          );
+          if (target) {
+            const dx = target.targetX - this.ball.x;
+            const dz = target.targetZ - this.ball.z;
+            const distance = Math.hypot(dx, dz) || 1;
+            const speed = Math.min(24, Math.max(13, distance * 1.15));
+            this.owner = null;
+            this.ball.vx = (dx / distance) * speed;
+            this.ball.vz = (dz / distance) * speed;
+            this.ball.vy = 0.45;
+            this.ball.lastTouchTeam = player.team;
+            this.ball.lastTouchPlayerName = player.card.shortName;
+            player.kickTimer = 0.30;
+            player.touchCooldown = 0.32;
+            soundEngine.playKick(0.5);
+            this.syncBall();
+          } else {
+            player.aiDecisionTimer = 0.18;
+          }
+        } else {
+          player.aiDecisionTimer = 0.14;
+        }
+      } else if (
+        decision.action === 'tackle' &&
+        player.tackleTimer <= 0 &&
+        player.touchCooldown <= 0 &&
+        player.stumbleTimer <= 0
+      ) {
+        player.tackleTimer = 0.34;
+        const dx = this.ball.x - player.x;
+        const dz = this.ball.z - player.z;
+        const distance = Math.hypot(dx, dz) || 1;
+        player.vx += (dx / distance) * 6.5;
+        player.vz += (dz / distance) * 6.5;
+        if (this.owner && this.owner.team !== player.team) {
+          this.tryTackle(player, true);
+        } else if (!this.owner && Math.hypot(dx, dz) < 1.75) {
+          if (player.team === 'home') this.stats.homeTackles += 1;
+          else this.stats.awayTackles += 1;
+          this.ball.vx = (dx / distance) * 7.5;
+          this.ball.vz = (dz / distance) * 7.5;
+          this.ball.vy = 0.35;
+          this.ball.lastTouchTeam = player.team;
+          this.ball.lastTouchPlayerName = player.card.shortName;
+          player.touchCooldown = 0.16;
+          soundEngine.playKick(0.42);
+          this.spawnParticles(this.ball.x, 0.1, this.ball.z, 6, 0xfca5a5, 3.2);
+        }
+      }
+
+      if (this.owner === player && player.kickTimer <= 0 && player.stumbleTimer <= 0) {
+        const touch = computeDribbleTouch({
+          playerX: player.x,
+          playerZ: player.z,
+          playerVx: player.vx,
+          playerVz: player.vz,
+          facing: player.facing,
+          ballX: this.ball.x,
+          ballZ: this.ball.z,
+          ballVx: this.ball.vx,
+          ballVz: this.ball.vz,
+          driStat: player.card.stats.dri,
+          isSprinting: aiSprint,
+          lateralOffset: 0,
+          dt,
+          technicalTier: getPlayStyleTier(player.card.playstyles || [], 'technical'),
+          rapidTier: getPlayStyleTier(player.card.playstyles || [], 'rapid'),
+        });
+        this.ball.vx = touch.vx;
+        this.ball.vz = touch.vz;
+        this.ball.lastTouchTeam = player.team;
+        this.ball.lastTouchPlayerName = player.card.shortName;
+      }
+
+      this.movePlayer(player, targetX, targetZ, aiSprint, dt);
     }
   }
 
