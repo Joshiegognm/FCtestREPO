@@ -10,6 +10,7 @@ import {
   computeAiTacticalAction,
   computeBestSwitchTarget,
   computeDribbleTouch,
+  computeGkTarget,
   computePassTarget,
   computeShotVelocity,
   getPlayStyleTier,
@@ -1133,13 +1134,12 @@ export class PlayCanvasMatchEngine {
   updateKeeper(players, team, dt) {
     const keeper = players[0];
     if (!keeper) return;
-    const attackSign = this.teamAttackSign(team);
-    const ownGoal = -attackSign * HALF_LENGTH + attackSign * 2;
-    const targetX = this.ball.x * 0.035 + ownGoal;
-    const targetZ = clamp(this.ball.z * 0.44, -2.5, 2.5);
-    const nearPost = ownGoal < 0 ? -50 : 44;
-    const farPost = ownGoal < 0 ? -44 : 50;
-    this.movePlayer(keeper, clamp(targetX, nearPost, farPost), targetZ, false, dt);
+    const target = computeGkTarget(team, this.ball.x, this.ball.z, this.ball.vx, this.ball.vz);
+    const ownGoal = -this.teamAttackSign(team) * HALF_LENGTH;
+    const minX = ownGoal < 0 ? -50 : 44;
+    const maxX = ownGoal < 0 ? -44 : 50;
+    const sprintRead = Math.abs(this.ball.vx) > 8 && Math.abs(this.ball.vx) < 18;
+    this.movePlayer(keeper, clamp(target.x, minX, maxX), target.z, sprintRead, dt);
   }
 
   updateBall(dt) {
