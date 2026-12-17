@@ -69,7 +69,15 @@ export const DEMO_PLAYERS = [
 }));
 
 function slug(value) {
-    return value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return value.toLowerCase().normalize('NFD')
+        .split('')
+        .filter((character) => {
+            const code = character.charCodeAt(0);
+            return code < 768 || code > 879;
+        })
+        .join('')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
 }
 
 export function clubsForLeague(leagueId) {

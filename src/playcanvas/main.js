@@ -218,7 +218,7 @@ async function startGame() {
                 event.preventDefault();
                 if (event.code !== 'Escape' || captureAction === 'pause') {
                     const conflicting = Object.keys(bindings).find((action) => action !== captureAction && bindings[action] === event.code);
-                    if (conflicting) bindings[conflicting] = DEFAULT_BINDINGS[conflicting];
+                    if (conflicting) bindings[conflicting] = 'Unbound';
                     bindings[captureAction] = event.code;
                     saveBindings(bindings);
                 }
@@ -288,7 +288,17 @@ async function startGame() {
         });
 
         let orbitPointer = false;
+        canvas.addEventListener('contextmenu', (event) => event.preventDefault());
         canvas.addEventListener('pointerdown', (event) => {
+            if (event.pointerType === 'mouse' && followPlayer && event.button === 0) {
+                kickPressed = true;
+                return;
+            }
+            if (event.pointerType === 'mouse' && followPlayer && event.button === 2) {
+                passPressed = true;
+                passKind = 'ground';
+                return;
+            }
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             orbitPointer = true;
             dragging = true;
