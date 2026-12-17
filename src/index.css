@@ -50,3 +50,47 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(212, 175, 55, 0.6);
 }
+
+:root {
+  color-scheme: dark;
+  --stadium-ink: #070d18;
+  --stadium-panel: rgba(8, 16, 30, 0.88);
+  --stadium-line: rgba(226, 232, 240, 0.14);
+  --stadium-gold: #eabf53;
+}
+
+::selection {
+  color: #07111f;
+  background: rgba(234, 191, 83, 0.88);
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+[role='button']:focus-visible {
+  outline: 2px solid var(--stadium-gold);
+  outline-offset: 3px;
+}
+
+[data-testid='stadium-canvas-container'] {
+  isolation: isolate;
+  background: #101a27;
+}
+
+[data-testid='stadium-canvas-container'] canvas {
+  display: block;
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
