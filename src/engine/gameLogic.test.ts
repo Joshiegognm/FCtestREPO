@@ -132,6 +132,17 @@ test('resolveTackleContest protects against behind-back steals and knocks ball l
   assert.equal(frontRes.outcome, 'won');
   assert.ok(frontRes.knockVx < -4, 'Ball should be knocked away in tackler direction');
   assert.ok(frontRes.carrierStumble > 0.3, 'Dispossessed player briefly stumbles');
+
+  // A lunge can be close to the ball while the defender is still too far
+  // from the carrier to make physical contact. It must not dispossess here.
+  const noContactRes = resolveTackleContest(
+    { x: 10, z: 0, facing: 0, dri: 60, phy: 60, isShielding: false },
+    { x: 11.6, z: 0, vx: -6, vz: 0, def: 120, phy: 120, isLunging: true },
+    10.7,
+    0,
+    () => 0.99,
+  );
+  assert.equal(noContactRes.outcome, 'missed');
 });
 
 test('computePassTarget picks teammate aligned with aim direction', () => {
