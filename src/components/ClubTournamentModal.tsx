@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Trophy, X } from 'lucide-react';
+import { Flame, Trophy, X } from 'lucide-react';
 import { RETRO_CLUBS } from '../data/retroDatabase';
-import { createTournamentBracket } from '../engine/gameLogic';
+import { applyBotOverdriveClub, createTournamentBracket } from '../engine/gameLogic';
 import {
   EraSeason,
   LeagueName,
@@ -64,6 +64,7 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
     RETRO_CLUBS.find((c) => c.id === 'rma_1112') ?? RETRO_CLUBS[1],
   );
   const [difficulty, setDifficulty] = useState<MatchConfig['difficulty']>('professional');
+  const [overdriveAway, setOverdriveAway] = useState<boolean>(false);
   const [halfDurationSec, setHalfDurationSec] = useState<number>(90);
   const [selectedTournName, setSelectedTournName] = useState<string>(TOURNAMENT_PRESETS[0].name);
   const [selectedTournClubId, setSelectedTournClubId] = useState<string>(RETRO_CLUBS[0].id);
@@ -92,7 +93,7 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#090d16]/90 p-4">
-      <div className="w-full max-w-6xl h-[90vh] bg-slate-900 border border-slate-700 rounded-xl flex flex-col overflow-hidden shadow-2xl">
+      <div className="anim-modal w-full max-w-6xl h-[90vh] bg-slate-900 border border-slate-700 rounded-xl flex flex-col overflow-hidden shadow-2xl">
         {/* Top Bar */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 gap-6">
           <div className="flex items-center gap-6">
@@ -307,7 +308,7 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                 </div>
 
                 {/* Match Settings */}
-                <div className="grid grid-cols-2 gap-3 mb-5">
+                <div className="grid grid-cols-2 gap-3 mb-3">
                   <div>
                     <label className="block text-xs text-slate-400 mb-1">AI Difficulty</label>
                     <select
@@ -333,6 +334,24 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                     </select>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setOverdriveAway((v) => !v)}
+                  className={`w-full mb-4 px-3 py-2 rounded-lg border text-xs font-extrabold uppercase tracking-wider flex items-center justify-between cursor-pointer transition-colors ${
+                    overdriveAway
+                      ? 'bg-rose-950/80 border-rose-400 text-rose-100'
+                      : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Flame className="w-4 h-4 text-rose-400" />
+                    Away Bot 100+ Overdrive (104 OVR &amp; PlayStyle++)
+                  </span>
+                  <span className={overdriveAway ? 'text-amber-300' : 'text-slate-500'}>
+                    {overdriveAway ? 'ACTIVE' : 'OFF'}
+                  </span>
+                </button>
               </div>
 
               <button
@@ -341,12 +360,12 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                   onStartMatch({
                     mode: 'kickoff',
                     homeClub,
-                    awayClub,
-                    difficulty,
+                    awayClub: overdriveAway ? applyBotOverdriveClub(awayClub, 104) : awayClub,
+                    difficulty: overdriveAway ? 'world-class' : difficulty,
                     halfDurationSec,
                   })
                 }
-                className="w-full py-3.5 px-6 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-2xl font-extrabold uppercase tracking-wider cursor-pointer"
+                className="w-full py-3.5 px-6 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-2xl font-extrabold uppercase tracking-wider cursor-pointer transition-transform hover:-translate-y-0.5"
               >
                 Kick Off Match
               </button>

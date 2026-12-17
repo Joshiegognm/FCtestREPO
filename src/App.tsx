@@ -304,6 +304,7 @@ export default function App() {
             setScreen('controls');
           }}
           futCoins={ut.coins}
+          futTrainingPoints={ut.trainingPoints ?? 0}
           futClubName={ut.clubName}
           keyBindings={keyBindings}
         />

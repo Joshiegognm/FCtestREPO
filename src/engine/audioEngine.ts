@@ -153,24 +153,81 @@ class SoundEngine {
     });
   }
 
-  playWalkoutChime(isElite: boolean) {
+  playWalkoutChime(isElite: boolean, isWalkoutStage = false) {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const notes = isElite ? [523.25, 659.25, 783.99, 1046.5] : [392, 493.88, 587.33];
+    const notes = isWalkoutStage
+      ? [392, 523.25, 659.25, 783.99, 1046.5]
+      : isElite
+        ? [523.25, 659.25, 783.99, 1046.5]
+        : [392, 493.88, 587.33];
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + i * 0.09);
-      gain.gain.setValueAtTime(0.001, now + i * 0.09);
-      gain.gain.linearRampToValueAtTime(0.14, now + i * 0.09 + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.55);
+      osc.type = isWalkoutStage && i >= 2 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.085);
+      gain.gain.setValueAtTime(0.001, now + i * 0.085);
+      gain.gain.linearRampToValueAtTime(isWalkoutStage ? 0.16 : 0.14, now + i * 0.085 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.085 + 0.65);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + i * 0.09);
-      osc.stop(now + i * 0.09 + 0.6);
+      osc.start(now + i * 0.085);
+      osc.stop(now + i * 0.085 + 0.7);
     });
+  }
+
+  playBoardDrop() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const sub = ctx.createOscillator();
+    const g = ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(140, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.28);
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    sub.connect(g);
+    g.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.32);
+  }
+
+  playTpReward() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [587.33, 739.99, 880, 1174.66].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+      g.gain.setValueAtTime(0.001, now + idx * 0.06);
+      g.gain.linearRampToValueAtTime(0.12, now + idx * 0.06 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.38);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + idx * 0.06);
+      osc.stop(now + idx * 0.06 + 0.4);
+    });
+  }
+
+  playMenuClick() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(380, now + 0.045);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.055);
   }
 }
 

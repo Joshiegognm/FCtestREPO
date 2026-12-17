@@ -152,23 +152,26 @@ function renderEventWatermark(rarity: PlayerCard['rarity']) {
 
 const PlayStyleChip: React.FC<{ ps: PlayerPlayStyle; compact?: boolean }> = ({ ps, compact }) => {
   const meta = PLAYSTYLE_CATALOG[ps.id];
+  const isPlusPlus = ps.tier === 'gold_plus';
   const isGold = ps.tier === 'gold';
   return (
     <span
-      title={`${meta.name} (${isGold ? 'Gold PlayStyle+' : 'Silver PlayStyle'})`}
+      title={`${meta.name} (${isPlusPlus ? 'PlayStyle++' : isGold ? 'Gold PlayStyle+' : 'Silver PlayStyle'})`}
       className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-mono-tabular font-extrabold uppercase leading-none border ${
-        isGold
-          ? 'bg-amber-400/95 text-slate-950 border-amber-200'
-          : 'bg-slate-200/90 text-slate-900 border-white/70'
+        isPlusPlus
+          ? 'bg-gradient-to-r from-amber-300 via-fuchsia-400 to-amber-300 text-slate-950 border-white shadow-sm'
+          : isGold
+            ? 'bg-amber-400/95 text-slate-950 border-amber-200'
+            : 'bg-slate-200/90 text-slate-900 border-white/70'
       } ${compact ? 'text-[7px]' : 'text-[9px]'}`}
     >
       <span>{meta.shortLabel}</span>
-      {isGold && <span>+</span>}
+      {isPlusPlus ? <span className="font-black">++</span> : isGold ? <span>+</span> : null}
     </span>
   );
 };
 
-const PlayerPortrait: React.FC<{ card: PlayerCard; jerseyFill: string; compact?: boolean }> = ({
+export const PlayerPortrait: React.FC<{ card: PlayerCard; jerseyFill: string; compact?: boolean }> = ({
   card,
   jerseyFill,
   compact = false,
@@ -179,7 +182,7 @@ const PlayerPortrait: React.FC<{ card: PlayerCard; jerseyFill: string; compact?:
   return (
     <svg
       viewBox="0 0 100 100"
-      className={compact ? 'relative z-10 w-12 h-12 drop-shadow-md' : 'relative z-10 w-24 h-24 drop-shadow-lg'}
+      className={compact ? 'relative z-10 w-11 h-11 drop-shadow-md' : 'relative z-10 w-24 h-24 drop-shadow-lg'}
       aria-hidden="true"
     >
       <ellipse cx="50" cy="96" rx="39" ry="4" fill="rgba(2,6,23,0.28)" />
@@ -229,6 +232,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
   const st = RARITY_STYLES[card.rarity];
   const level = card.level ?? 0;
   const playstyles = card.playstyles ?? [];
+  const isOver100 = card.ovr >= 100;
 
   if (compact) {
     return (
@@ -236,12 +240,18 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
         type="button"
         onClick={onClick}
         aria-label={`${card.name} ${card.ovr} ${card.position}`}
-        className={`group relative overflow-hidden flex flex-col items-center justify-between w-[104px] h-[132px] rounded-t-xl rounded-b-lg border-2 p-1.5 text-left transition-transform duration-150 hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-amber-400 cursor-pointer ${st.bg} ${st.border} ${st.text} ${selected ? 'ring-2 ring-sky-400 scale-105' : ''}`}
+        className={`group relative overflow-hidden flex flex-col items-center justify-between w-[104px] h-[128px] rounded-t-xl rounded-b-lg border-2 p-1.5 text-left transition-transform duration-150 hover:-translate-y-1.5 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-amber-400 cursor-pointer ${st.bg} ${st.border} ${st.text} ${
+          selected ? 'ring-2 ring-lime-300 scale-105 shadow-lg' : ''
+        } ${isOver100 ? 'shadow-[0_0_16px_rgba(250,204,21,0.35)]' : ''}`}
       >
         {st.isEvent && renderEventWatermark(card.rarity)}
         <div className="relative z-10 w-full flex items-start justify-between leading-none">
           <div className="flex flex-col items-center">
-            <span className="font-display text-2xl font-extrabold tabular-nums tracking-tight">
+            <span
+              className={`font-display font-extrabold tabular-nums tracking-tight ${
+                isOver100 ? 'text-xl text-lime-200 drop-shadow' : 'text-2xl'
+              }`}
+            >
               {card.ovr}
             </span>
             <span className="text-[10px] font-bold tracking-wider opacity-90">
@@ -283,13 +293,19 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden flex flex-col rounded-t-2xl rounded-b-xl border-2 p-3 transition-transform duration-150 ${st.bg} ${st.border} ${st.text} ${selected ? 'ring-2 ring-sky-400' : ''}`}
+      className={`relative overflow-hidden flex flex-col rounded-t-2xl rounded-b-xl border-2 p-3 transition-transform duration-150 hover:-translate-y-0.5 ${st.bg} ${st.border} ${st.text} ${
+        selected ? 'ring-2 ring-lime-300' : ''
+      } ${isOver100 ? 'shadow-[0_0_24px_rgba(250,204,21,0.3)]' : ''}`}
     >
       {st.isEvent && renderEventWatermark(card.rarity)}
 
       <div className="relative z-10 flex items-start justify-between">
         <div className="flex flex-col leading-none">
-          <span className="font-display text-4xl font-extrabold tabular-nums">
+          <span
+            className={`font-display font-extrabold tabular-nums ${
+              isOver100 ? 'text-3xl sm:text-4xl text-lime-200 drop-shadow' : 'text-4xl'
+            }`}
+          >
             {card.ovr}
           </span>
           <span className="text-xs font-bold tracking-wider mt-0.5">{card.position}</span>
@@ -330,27 +346,27 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
       <div className="relative z-10 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs font-mono-tabular mt-2 px-1">
         <div className="flex justify-between">
           <span className="opacity-75">PAC</span>
-          <span className="font-bold">{card.stats.pac}</span>
+          <span className={`font-bold ${card.stats.pac >= 100 ? 'text-lime-300' : ''}`}>{card.stats.pac}</span>
         </div>
         <div className="flex justify-between">
           <span className="opacity-75">DRI</span>
-          <span className="font-bold">{card.stats.dri}</span>
+          <span className={`font-bold ${card.stats.dri >= 100 ? 'text-lime-300' : ''}`}>{card.stats.dri}</span>
         </div>
         <div className="flex justify-between">
           <span className="opacity-75">SHO</span>
-          <span className="font-bold">{card.stats.sho}</span>
+          <span className={`font-bold ${card.stats.sho >= 100 ? 'text-lime-300' : ''}`}>{card.stats.sho}</span>
         </div>
         <div className="flex justify-between">
           <span className="opacity-75">DEF</span>
-          <span className="font-bold">{card.stats.def}</span>
+          <span className={`font-bold ${card.stats.def >= 100 ? 'text-lime-300' : ''}`}>{card.stats.def}</span>
         </div>
         <div className="flex justify-between">
           <span className="opacity-75">PAS</span>
-          <span className="font-bold">{card.stats.pas}</span>
+          <span className={`font-bold ${card.stats.pas >= 100 ? 'text-lime-300' : ''}`}>{card.stats.pas}</span>
         </div>
         <div className="flex justify-between">
           <span className="opacity-75">PHY</span>
-          <span className="font-bold">{card.stats.phy}</span>
+          <span className={`font-bold ${card.stats.phy >= 100 ? 'text-lime-300' : ''}`}>{card.stats.phy}</span>
         </div>
       </div>
 

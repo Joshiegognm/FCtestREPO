@@ -3,6 +3,7 @@ import {
   Award,
   Coins,
   Dumbbell,
+  Flame,
   Lock,
   PackageOpen,
   Search,
@@ -10,10 +11,12 @@ import {
   Sparkles,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { RETRO_CLUBS } from '../data/retroDatabase';
 import { soundEngine } from '../engine/audioEngine';
 import {
+  applyBotOverdriveClub,
   buildClubFromUltimateTeam,
   calculateQuickSellValue,
   calculateTeamChemistry,
@@ -25,12 +28,15 @@ import {
   getEffectiveCard,
   getPlayStyleTier,
   MAX_PLAYER_LEVEL,
+  openTpPack,
   PACK_CATALOG,
   PLAYSTYLE_CATALOG,
   PLAYSTYLE_GOLD_TP_COST,
   PLAYSTYLE_LIST,
+  PLAYSTYLE_PLUS_PLUS_TP_COST,
   PLAYSTYLE_SILVER_TP_COST,
   PLAYSTYLE_UNLOCK_LEVEL,
+  TP_PACK_CATALOG,
   trainOwnedPlayerLevel,
   trainOwnedPlayerPlayStyle,
 } from '../engine/gameLogic';
@@ -44,9 +50,11 @@ import {
   PlayerStats,
   PlayStyleId,
   PositionGroup,
+  TpPackType,
   UltimateTeamState,
 } from '../types/game';
-import { PlayerCardGraphic } from './PlayerCardGraphic';
+import { PackWalkoutModal } from './PackWalkoutModal';
+import { PlayerCardGraphic, PlayerPortrait } from './PlayerCardGraphic';
 
 interface UltimateTeamHubProps {
   ut: UltimateTeamState;
@@ -67,6 +75,22 @@ const STAT_FOCUS_OPTIONS: Array<{ id: keyof PlayerStats | 'balanced'; label: str
   { id: 'phy', label: 'PHY (+2/+1 DEF)' },
 ];
 
+function getLinkColor(a: PlayerCard | undefined, b: PlayerCard | undefined): string {
+  if (!a || !b) return '#ef4444';
+  if (a.clubName === b.clubName || (a.league === b.league && a.nationCode === b.nationCode)) {
+    return '#22c55e';
+  }
+  if (
+    a.league === b.league ||
+    a.nationCode === b.nationCode ||
+    a.rarity === 'icon' ||
+    b.rarity === 'icon'
+  ) {
+    return '#eab308';
+  }
+  return '#ef4444';
+}
+
 export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
   ut,
   onUpdateUt,
@@ -74,14 +98,18 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<UtTab>('squad');
-  const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
+  const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(9);
   const [selectedTrainId, setSelectedTrainId] = useState<string>(
     () => ut.activeSquad[9] ?? ut.clubPlayers[0]?.instanceId ?? '',
   );
   const [statFocus, setStatFocus] = useState<keyof PlayerStats | 'balanced'>('balanced');
   const [openedPackCards, setOpenedPackCards] = useState<PlayerCard[] | null>(null);
   const [openedPackName, setOpenedPackName] = useState<string>('');
+  const [tpRewardModal, setTpRewardModal] = useState<{ packName: string; awardedTp: number } | null>(
+    null,
+  );
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [overdriveBot, setOverdriveBot] = useState<boolean>(false);
 
   // Market filters
   const [marketMode, setMarketMode] = useState<'buy' | 'sell'>('buy');
@@ -127,12 +155,12 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
   const sortedTrainingRoster = useMemo(() => {
     return [...ut.clubPlayers].sort((a, b) => {
-      const aStart = activeIdSet.has(a.instanceId) ? 1 : 0;
-      const bStart = activeIdSet.has(b.instanceId) ? 1 : 0;
-      if (aStart !== bStart) return bStart - aStart;
       const aOvr = effectiveMap.get(a.instanceId)?.ovr ?? a.card.ovr;
       const bOvr = effectiveMap.get(b.instanceId)?.ovr ?? b.card.ovr;
-      return bOvr - aOvr;
+      if (bOvr !== aOvr) return bOvr - aOvr;
+      const aStart = activeIdSet.has(a.instanceId) ? 1 : 0;
+      const bStart = activeIdSet.has(b.instanceId) ? 1 : 0;
+      return bStart - aStart;
     });
   }, [ut.clubPlayers, activeIdSet, effectiveMap]);
 
@@ -146,8 +174,39 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
     [selectedTrainPlayer],
   );
 
+  const inspectorSlotIdx = selectedSlotIdx ?? 9;
+  const inspectorOwned = playerMap.get(ut.activeSquad[inspectorSlotIdx] ?? '') ?? null;
+  const inspectorCard = inspectorOwned ? (effectiveMap.get(inspectorOwned.instanceId) ?? inspectorOwned.card) : null;
+
   const slots = FORMATION_SLOTS[ut.formation];
   const trainingPoints = ut.trainingPoints ?? 0;
+
+  // Compute SVG node coordinates & chemistry link segments across pitch lines
+  const pitchLinks = useMemo(() => {
+    const coords = slots.map((s) => ({
+      x: 50 + Math.max(-0.9, Math.min(0.9, s.zNorm)) * 39,
+      y: 88 - ((s.xNorm + 0.95) / 1.9) * 74,
+    }));
+
+    const edges: Array<{ from: number; to: number }> = [];
+    for (let i = 0; i < slots.length; i++) {
+      for (let j = i + 1; j < slots.length; j++) {
+        const d = Math.hypot(coords[i].x - coords[j].x, coords[i].y - coords[j].y);
+        if (d < 46) {
+          edges.push({ from: i, to: j });
+        }
+      }
+    }
+
+    return edges.slice(0, 22).map(({ from, to }) => ({
+      key: `${from}-${to}`,
+      x1: coords[from].x,
+      y1: coords[from].y,
+      x2: coords[to].x,
+      y2: coords[to].y,
+      color: getLinkColor(effectiveMap.get(ut.activeSquad[from]), effectiveMap.get(ut.activeSquad[to])),
+    }));
+  }, [slots, ut.activeSquad, effectiveMap]);
 
   const eventPacks = useMemo(() => PACK_CATALOG.filter((p) => p.isEvent), []);
   const standardPacks = useMemo(() => PACK_CATALOG.filter((p) => !p.isEvent), []);
@@ -158,12 +217,12 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
   };
 
   const handleSwapPlayer = (reserveInstanceId: string) => {
-    if (selectedSlotIdx === null) return;
+    const targetSlot = selectedSlotIdx ?? 9;
     const nextSquad = [...ut.activeSquad];
-    nextSquad[selectedSlotIdx] = reserveInstanceId;
+    nextSquad[targetSlot] = reserveInstanceId;
     onUpdateUt({ ...ut, activeSquad: nextSquad });
-    setSelectedSlotIdx(null);
-    showToast('Squad updated!');
+    soundEngine.playMenuClick();
+    showToast(`Swapped into ${slots[targetSlot]?.role ?? 'Squad'}!`);
   };
 
   const handleTrainLevels = (levelsToTrain: number) => {
@@ -184,7 +243,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
       if ((selectedTrainPlayer.level ?? 0) >= MAX_PLAYER_LEVEL) {
         showToast(`${selectedTrainPlayer.card.shortName} is already at Max Level ${MAX_PLAYER_LEVEL}!`);
       } else {
-        showToast('Not enough Training Points — Win or Draw matches to earn TP!');
+        showToast('Not enough Training Points — Buy TP Packs in Store or win matches!');
       }
       return;
     }
@@ -221,7 +280,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
       if ((selectedTrainPlayer.level ?? 0) < PLAYSTYLE_UNLOCK_LEVEL) {
         showToast(`Reach Level ${PLAYSTYLE_UNLOCK_LEVEL} first to unlock PlayStyles!`);
       } else {
-        showToast('Insufficient Training Points or PlayStyle already Gold+');
+        showToast('Insufficient Training Points or PlayStyle already ++');
       }
       return;
     }
@@ -234,11 +293,15 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
       ),
     });
 
-    soundEngine.playWalkoutChime(res.grantedTier === 'gold');
+    soundEngine.playWalkoutChime(res.grantedTier === 'gold_plus', res.grantedTier === 'gold_plus');
+    const tierText =
+      res.grantedTier === 'gold_plus'
+        ? 'PLAYSTYLE++'
+        : res.grantedTier === 'gold'
+          ? 'GOLD+'
+          : 'SILVER';
     showToast(
-      `${selectedTrainPlayer.card.shortName} unlocked ${PLAYSTYLE_CATALOG[playStyleId].name} (${
-        res.grantedTier === 'gold' ? 'GOLD+' : 'SILVER'
-      })!`,
+      `${selectedTrainPlayer.card.shortName} unlocked ${PLAYSTYLE_CATALOG[playStyleId].name} (${tierText})!`,
     );
   };
 
@@ -276,7 +339,23 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
     setOpenedPackName(def.name);
     setOpenedPackCards(cards);
-    soundEngine.playWalkoutChime(cards[0]?.ovr >= 85);
+    soundEngine.playMenuClick();
+  };
+
+  const handleBuyTpPack = (tpPackId: TpPackType) => {
+    const def = TP_PACK_CATALOG.find((p) => p.id === tpPackId) ?? TP_PACK_CATALOG[0];
+    if (ut.coins < def.cost) {
+      showToast(`Need ${def.cost.toLocaleString()} coins for ${def.name}`);
+      return;
+    }
+    const res = openTpPack(tpPackId);
+    onUpdateUt({
+      ...ut,
+      coins: ut.coins - res.pack.cost,
+      trainingPoints: trainingPoints + res.awardedTp,
+    });
+    soundEngine.playTpReward();
+    setTpRewardModal({ packName: res.pack.name, awardedTp: res.awardedTp });
   };
 
   const handleQuickSellCardFromPack = (card: PlayerCard, idx: number) => {
@@ -386,10 +465,10 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#090d16]/92 p-3 md:p-5">
-      <div className="w-full max-w-7xl h-[92vh] bg-slate-900 border border-slate-700 rounded-xl flex flex-col overflow-hidden shadow-2xl">
-        {/* Top Club Header Bar */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-950/60 gap-4 flex-wrap">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#060b16]/94 p-3 md:p-5">
+      <div className="anim-modal w-full max-w-7xl h-[93vh] bg-[#0b1324] border border-white/15 rounded-xl flex flex-col overflow-hidden shadow-2xl">
+        {/* Top FIFA 22 FUT Header Bar */}
+        <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#070c18] gap-4 flex-wrap">
           <div className="flex items-center gap-5 flex-wrap">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
@@ -400,12 +479,17 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
               </h2>
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-slate-900 rounded-lg border border-slate-800">
+            <div className="flex items-center gap-1 p-1 bg-slate-900 rounded-lg border border-white/10">
               <button
                 type="button"
-                onClick={() => setTab('squad')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold uppercase tracking-wider cursor-pointer ${
-                  tab === 'squad' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                onClick={() => {
+                  soundEngine.playMenuClick();
+                  setTab('squad');
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer border-b-2 ${
+                  tab === 'squad'
+                    ? 'bg-amber-400 text-slate-950 border-white'
+                    : 'text-slate-300 hover:text-white border-transparent'
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
@@ -413,9 +497,14 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setTab('train')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold uppercase tracking-wider cursor-pointer ${
-                  tab === 'train' ? 'bg-emerald-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                onClick={() => {
+                  soundEngine.playMenuClick();
+                  setTab('train');
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer border-b-2 ${
+                  tab === 'train'
+                    ? 'bg-emerald-400 text-slate-950 border-white'
+                    : 'text-slate-300 hover:text-white border-transparent'
                 }`}
               >
                 <Dumbbell className="w-3.5 h-3.5" />
@@ -423,21 +512,31 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setTab('store')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold uppercase tracking-wider cursor-pointer ${
-                  tab === 'store' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                onClick={() => {
+                  soundEngine.playMenuClick();
+                  setTab('store');
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer border-b-2 ${
+                  tab === 'store'
+                    ? 'bg-amber-400 text-slate-950 border-white'
+                    : 'text-slate-300 hover:text-white border-transparent'
                 }`}
               >
                 <PackageOpen className="w-3.5 h-3.5" />
                 <span>
-                  Store{ut.unopenedPacks.length > 0 ? ` (${ut.unopenedPacks.length})` : ''}
+                  Store &amp; TP Packs{ut.unopenedPacks.length > 0 ? ` (${ut.unopenedPacks.length})` : ''}
                 </span>
               </button>
               <button
                 type="button"
-                onClick={() => setTab('market')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold uppercase tracking-wider cursor-pointer ${
-                  tab === 'market' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                onClick={() => {
+                  soundEngine.playMenuClick();
+                  setTab('market');
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer border-b-2 ${
+                  tab === 'market'
+                    ? 'bg-sky-400 text-slate-950 border-white'
+                    : 'text-slate-300 hover:text-white border-transparent'
                 }`}
               >
                 <ShoppingBag className="w-3.5 h-3.5" />
@@ -449,18 +548,26 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-3 text-xs font-mono-tabular">
               <div className="text-slate-300">
-                OVR <span className="text-base font-bold text-white ml-1">{teamOvr}</span>
+                OVR{' '}
+                <span className={`text-base font-black ml-1 ${teamOvr >= 100 ? 'text-lime-300' : 'text-white'}`}>
+                  {teamOvr}
+                </span>
               </div>
               <div className="text-slate-300">
                 CHEM <span className="text-base font-bold text-emerald-400 ml-1">{teamChem}</span>
               </div>
-              <div
-                className="flex items-center gap-1.5 bg-slate-950 border border-emerald-500/45 px-2.5 py-1.5 rounded-lg"
-                title="Earn Training Points by winning or drawing matches"
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playMenuClick();
+                  setTab('store');
+                }}
+                className="flex items-center gap-1.5 bg-slate-950 hover:bg-slate-900 border border-emerald-500/50 px-2.5 py-1.5 rounded-lg cursor-pointer"
+                title="Buy TP Packs in Store or win matches"
               >
                 <Dumbbell className="w-3.5 h-3.5 text-emerald-400" />
                 <span className="text-sm font-bold text-emerald-300">{trainingPoints} TP</span>
-              </div>
+              </button>
               <div className="flex items-center gap-1.5 bg-slate-950 border border-amber-500/40 px-3 py-1.5 rounded-lg">
                 <Coins className="w-4 h-4 text-amber-400" />
                 <span className="text-sm font-bold text-amber-300">
@@ -471,7 +578,10 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                soundEngine.playMenuClick();
+                onClose();
+              }}
               aria-label="Close Ultimate Team"
               className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
             >
@@ -481,28 +591,32 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
         </div>
 
         {feedbackMsg && (
-          <div className="bg-emerald-950 border-b border-emerald-600/60 px-6 py-2 text-xs font-semibold text-emerald-200">
+          <div className="anim-banner-pop bg-emerald-950 border-b border-emerald-600/60 px-6 py-2 text-xs font-semibold text-emerald-200">
             {feedbackMsg}
           </div>
         )}
 
-        {/* TAB 1: SQUAD BUILDER & FUT MATCH LAUNCH */}
+        {/* TAB 1: FIFA 22 FUT PITCH + CHEMISTRY LINKS + RIGHT INSPECTOR + BOTTOM BENCH STRIP */}
         {tab === 'squad' && (
-          <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-            {/* Pitch Formation Canvas */}
-            <div className="lg:col-span-8 relative bg-gradient-to-b from-[#0d3b1e] via-[#14532d] to-[#0b2e17] p-4 overflow-y-auto flex flex-col justify-between">
-              <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-                <div className="flex items-center gap-2">
+          <div className="anim-tab flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            {/* Pitch Formation Canvas + Bench Strip */}
+            <div className="lg:col-span-8 relative bg-gradient-to-b from-[#0b2f19] via-[#134e29] to-[#082413] p-3.5 overflow-hidden flex flex-col justify-between gap-2.5">
+              {/* Top Squad Control Bar */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-xs font-bold uppercase text-emerald-200">Formation:</span>
                   {(['4-3-3', '4-2-3-1', '4-4-2', '4-1-2-1-2'] as FormationName[]).map((fm) => (
                     <button
                       key={fm}
                       type="button"
-                      onClick={() => onUpdateUt({ ...ut, formation: fm })}
+                      onClick={() => {
+                        soundEngine.playMenuClick();
+                        onUpdateUt({ ...ut, formation: fm });
+                      }}
                       className={`px-2.5 py-1 rounded text-xs font-mono-tabular font-bold cursor-pointer ${
                         ut.formation === fm
                           ? 'bg-amber-400 text-slate-950'
-                          : 'bg-slate-950/60 text-slate-200 hover:bg-slate-900'
+                          : 'bg-slate-950/65 text-slate-200 hover:bg-slate-900'
                       }`}
                     >
                       {fm}
@@ -510,12 +624,12 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                   ))}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <select
                     aria-label="Select FUT opponent"
                     value={opponentClubId}
                     onChange={(e) => setOpponentClubId(e.target.value)}
-                    className="bg-slate-950/85 border border-emerald-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    className="bg-slate-950/85 border border-emerald-700 rounded-lg px-2.5 py-1.5 text-xs text-white max-w-[215px]"
                   >
                     {RETRO_CLUBS.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -526,37 +640,72 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      soundEngine.playMenuClick();
+                      setOverdriveBot((v) => !v);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider border cursor-pointer transition-colors ${
+                      overdriveBot
+                        ? 'bg-rose-600 border-amber-300 text-white shadow'
+                        : 'bg-slate-950/75 border-slate-600 text-slate-300 hover:border-rose-400'
+                    }`}
+                    title="Boost opponent AI squad over 100 OVR & 100+ Stats"
+                  >
+                    <Flame className="w-3 h-3 inline mr-1" />
+                    Bot 100+ {overdriveBot ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       const futHome = buildClubFromUltimateTeam(ut);
-                      const opp = RETRO_CLUBS.find((c) => c.id === opponentClubId) ?? RETRO_CLUBS[0];
+                      const baseOpp =
+                        RETRO_CLUBS.find((c) => c.id === opponentClubId) ?? RETRO_CLUBS[0];
+                      const opp = overdriveBot ? applyBotOverdriveClub(baseOpp, 104) : baseOpp;
                       onStartFutMatch({
                         mode: 'ultimate_team',
                         homeClub: futHome,
                         awayClub: opp,
-                        difficulty: 'professional',
+                        difficulty: overdriveBot ? 'world-class' : 'professional',
                         halfDurationSec: 75,
                       });
                     }}
-                    className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg font-extrabold uppercase tracking-wider cursor-pointer"
+                    className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg font-extrabold uppercase tracking-wider cursor-pointer transition-transform hover:-translate-y-0.5"
                   >
-                    Play FUT Match (+Coins & TP)
+                    Play FUT Match
                   </button>
                 </div>
               </div>
 
-              <div className="relative flex-1 min-h-0 border border-white/25 rounded-xl bg-emerald-950/20 overflow-y-auto p-3 flex flex-col justify-center">
+              {/* Pitch Surface with Dynamic SVG Chemistry Link Lines */}
+              <div className="relative flex-1 min-h-0 border border-white/25 rounded-xl bg-emerald-950/25 overflow-y-auto px-3 py-3 flex flex-col justify-center">
                 <svg
                   viewBox="0 0 100 100"
                   preserveAspectRatio="none"
-                  className="absolute inset-0 w-full h-full pointer-events-none opacity-25"
+                  className="absolute inset-0 w-full h-full pointer-events-none"
                   aria-hidden="true"
                 >
-                  <line x1="0" y1="50" x2="100" y2="50" stroke="#fff" strokeWidth="0.4" />
-                  <circle cx="50" cy="50" r="11" fill="none" stroke="#fff" strokeWidth="0.4" />
-                  <rect x="28" y="0" width="44" height="14" fill="none" stroke="#fff" strokeWidth="0.4" />
-                  <rect x="28" y="86" width="44" height="14" fill="none" stroke="#fff" strokeWidth="0.4" />
+                  {/* Crisp Pitch Markings */}
+                  <line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,0.22)" strokeWidth="0.35" />
+                  <circle cx="50" cy="50" r="11" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="0.35" />
+                  <rect x="28" y="0" width="44" height="14" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="0.35" />
+                  <rect x="28" y="86" width="44" height="14" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="0.35" />
+
+                  {/* Dynamic Chemistry Link Lines (Green / Amber / Red) */}
+                  {pitchLinks.map((lnk) => (
+                    <line
+                      key={lnk.key}
+                      x1={lnk.x1}
+                      y1={lnk.y1}
+                      x2={lnk.x2}
+                      y2={lnk.y2}
+                      stroke={lnk.color}
+                      strokeWidth="1.05"
+                      strokeOpacity="0.72"
+                      strokeLinecap="round"
+                    />
+                  ))}
                 </svg>
 
-                <div className="relative z-10 flex flex-col justify-between gap-2 py-1">
+                <div className="relative z-10 flex flex-col justify-between gap-2 my-auto py-1">
                   {[
                     ut.activeSquad
                       .map((instId, idx) => ({ instId, idx, slot: slots[idx] }))
@@ -571,22 +720,23 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                       .map((instId, idx) => ({ instId, idx, slot: slots[idx] }))
                       .filter((item) => item.slot && item.slot.xNorm <= -0.85),
                   ].map((row, rowIdx) => (
-                    <div key={rowIdx} className="flex items-center justify-center gap-4 flex-wrap">
+                    <div key={rowIdx} className="flex items-center justify-center gap-3 md:gap-5 flex-wrap">
                       {row.map(({ instId, idx, slot }) => {
                         const effCard = effectiveMap.get(instId);
                         if (!effCard) return null;
                         return (
-                          <div key={`${instId}_${idx}`} className="flex flex-col items-center gap-1">
-                            <span className="text-[10px] font-mono-tabular font-bold text-emerald-200">
+                          <div key={`${instId}_${idx}`} className="flex flex-col items-center gap-0.5">
+                            <span className="text-[10px] font-mono-tabular font-bold text-lime-200 bg-black/45 px-1.5 rounded">
                               {slot.role}
                             </span>
                             <PlayerCardGraphic
                               card={effCard}
                               compact
-                              selected={selectedSlotIdx === idx}
-                              onClick={() =>
-                                setSelectedSlotIdx(selectedSlotIdx === idx ? null : idx)
-                              }
+                              selected={inspectorSlotIdx === idx}
+                              onClick={() => {
+                                soundEngine.playMenuClick();
+                                setSelectedSlotIdx(idx);
+                              }}
                             />
                           </div>
                         );
@@ -595,20 +745,117 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                   ))}
                 </div>
               </div>
+
+              {/* Bottom Bench / SUB Strip (replicating FIFA 22 FUT Squad bottom dock) */}
+              <div className="bg-[#070d19]/90 border border-white/15 rounded-lg px-3 py-1.5 flex items-center gap-2.5 overflow-x-auto shrink-0">
+                <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 shrink-0 px-1">
+                  SUB / RES
+                </span>
+                {clubReserves.slice(0, 7).map((owned) => {
+                  const eff = effectiveMap.get(owned.instanceId) ?? owned.card;
+                  return (
+                    <button
+                      key={owned.instanceId}
+                      type="button"
+                      onClick={() => handleSwapPlayer(owned.instanceId)}
+                      title={`Swap ${eff.name} into slot ${slots[inspectorSlotIdx]?.role}`}
+                      className="shrink-0 flex items-center gap-2 px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-white/15 hover:border-amber-400 text-left transition-transform hover:-translate-y-0.5 cursor-pointer"
+                    >
+                      <span className="font-display text-lg font-black text-amber-300 tabular-nums">
+                        {eff.ovr}
+                      </span>
+                      <div className="leading-tight">
+                        <div className="text-[11px] font-bold text-white whitespace-nowrap">
+                          {eff.shortName}
+                        </div>
+                        <div className="text-[9px] text-slate-400 font-mono-tabular">
+                          {eff.position} · Swap In
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+                {clubReserves.length === 0 && (
+                  <span className="text-[11px] text-slate-400">
+                    Open Store Packs or visit Market to add bench players
+                  </span>
+                )}
+              </div>
             </div>
 
-            {/* Right Sidebar: Club Reserves / Swap Drawer */}
-            <div className="lg:col-span-4 border-l border-slate-800 bg-slate-950/50 flex flex-col overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-800">
-                <div className="text-sm font-bold text-white">
-                  {selectedSlotIdx !== null
-                    ? `Swap Slot #${selectedSlotIdx + 1} (${slots[selectedSlotIdx]?.role})`
-                    : `Club Inventory (${ut.clubPlayers.length} Players)`}
+            {/* Right Sidebar: Selected Player Inspector + Reserve Swap Drawer */}
+            <div className="lg:col-span-4 border-l border-white/10 bg-[#080f1e] flex flex-col overflow-hidden">
+              {/* FIFA 22 Right Player Quick-Inspector */}
+              {inspectorOwned && inspectorCard && (
+                <div className="p-4 border-b border-white/10 bg-gradient-to-b from-[#0d1830] to-[#080f1e] space-y-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-16 h-16 rounded-full bg-slate-900 border-2 border-amber-400/70 flex items-center justify-center shrink-0 overflow-hidden">
+                      <PlayerPortrait card={inspectorCard} jerseyFill="#eab308" compact />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">
+                          {slots[inspectorSlotIdx]?.role} · {inspectorCard.clubShort}
+                        </span>
+                        <span className="text-[10px] font-mono-tabular text-emerald-300 font-bold">
+                          LV {inspectorOwned.level ?? 0}/{MAX_PLAYER_LEVEL}
+                        </span>
+                      </div>
+                      <div className="font-display text-2xl font-black uppercase text-white truncate">
+                        {inspectorCard.name}
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span
+                          className={`font-display text-2xl font-black tabular-nums ${
+                            inspectorCard.ovr >= 100 ? 'text-lime-300' : 'text-amber-300'
+                          }`}
+                        >
+                          {inspectorCard.ovr} OVR
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playMenuClick();
+                            setSelectedTrainId(inspectorOwned.instanceId);
+                            setTab('train');
+                          }}
+                          className="text-[11px] font-bold text-emerald-300 hover:text-emerald-200 underline underline-offset-2 cursor-pointer"
+                        >
+                          Train in Lab →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 6 Stat Mini Bars matching FIFA 22 right column */}
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px] font-mono-tabular">
+                    {(['pac', 'sho', 'pas', 'dri', 'def', 'phy'] as const).map((k) => {
+                      const val = inspectorCard.stats[k];
+                      return (
+                        <div
+                          key={k}
+                          className="flex items-center justify-between bg-slate-950/70 border border-white/10 rounded px-2 py-1"
+                        >
+                          <span className="text-slate-400 uppercase">{k}</span>
+                          <span className={`font-bold ${val >= 100 ? 'text-lime-300' : 'text-white'}`}>
+                            {val}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="text-xs text-slate-400">
-                  {selectedSlotIdx !== null
-                    ? 'Click any reserve player below to move them into your Starting XI'
-                    : 'Click any player on the pitch to swap with a reserve'}
+              )}
+
+              {/* Reserves List */}
+              <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-white">
+                    Club Reserves ({clubReserves.length})
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Click Swap In to replace {inspectorCard?.shortName ?? 'slot'}
+                  </div>
                 </div>
               </div>
 
@@ -627,7 +874,11 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono-tabular text-sm font-extrabold text-amber-400">
+                            <span
+                              className={`font-mono-tabular text-sm font-extrabold ${
+                                eff.ovr >= 100 ? 'text-lime-300' : 'text-amber-400'
+                              }`}
+                            >
                               {eff.ovr}
                             </span>
                             <span className="text-xs font-bold text-slate-300">
@@ -650,15 +901,13 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                           </div>
                         </div>
 
-                        {selectedSlotIdx !== null && (
-                          <button
-                            type="button"
-                            onClick={() => handleSwapPlayer(owned.instanceId)}
-                            className="ml-2 px-3 py-1.5 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0 cursor-pointer"
-                          >
-                            Swap In
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleSwapPlayer(owned.instanceId)}
+                          className="ml-2 px-3 py-1.5 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0 cursor-pointer"
+                        >
+                          Swap In
+                        </button>
                       </div>
                     );
                   })
@@ -668,16 +917,15 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
           </div>
         )}
 
-        {/* TAB 2: TRAINING LAB & PLAYSTYLE FOUNDRY */}
+        {/* TAB 2: TRAINING LAB & 11 PLAYSTYLES (++ UPGRADES + 100+ UNCAPPED RATINGS) */}
         {tab === 'train' && (
-          <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+          <div className="anim-tab flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
             {/* Roster List */}
-            <div className="lg:col-span-4 border-r border-slate-800 bg-slate-950/50 flex flex-col overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-800">
+            <div className="lg:col-span-4 border-r border-white/10 bg-slate-950/50 flex flex-col overflow-hidden">
+              <div className="px-4 py-3 border-b border-white/10">
                 <div className="text-sm font-bold text-white">Select Club Player to Train</div>
                 <div className="text-xs text-slate-400">
-                  Max Level {MAX_PLAYER_LEVEL} · +1 OVR every 5 Levels · PlayStyles unlock at Lv{' '}
-                  {PLAYSTYLE_UNLOCK_LEVEL}
+                  Uncapped Over-100 OVR · +1 OVR / 5 Lv · 11 PlayStyles (Silver / Gold+ / ++)
                 </div>
               </div>
               <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
@@ -691,16 +939,23 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                     <button
                       key={owned.instanceId}
                       type="button"
-                      onClick={() => setSelectedTrainId(owned.instanceId)}
+                      onClick={() => {
+                        soundEngine.playMenuClick();
+                        setSelectedTrainId(owned.instanceId);
+                      }}
                       className={`w-full text-left flex items-center justify-between px-3 py-2 rounded-lg border cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-emerald-950/70 border-emerald-400 text-white'
+                          ? 'bg-emerald-950/75 border-emerald-400 text-white'
                           : 'bg-slate-900/80 border-slate-800 text-slate-200 hover:border-slate-600'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono-tabular text-sm font-extrabold text-amber-400">
+                          <span
+                            className={`font-mono-tabular text-sm font-extrabold ${
+                              eff.ovr >= 100 ? 'text-lime-300' : 'text-amber-400'
+                            }`}
+                          >
                             {eff.ovr}
                           </span>
                           <span className="text-[11px] font-bold text-slate-300">
@@ -717,7 +972,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                           {psCount > 0 && (
                             <>
                               <span>·</span>
-                              <span className="text-purple-300 font-semibold">
+                              <span className="text-fuchsia-300 font-semibold">
                                 {psCount} PlayStyle{psCount > 1 ? 's' : ''}
                               </span>
                             </>
@@ -730,9 +985,9 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
               </div>
             </div>
 
-            {/* Training Controls & PlayStyle Foundry */}
+            {/* Training Controls & PlayStyle++ Foundry */}
             {selectedTrainPlayer && selectedEffectiveCard && (
-              <div className="lg:col-span-8 overflow-y-auto p-5 space-y-5 bg-slate-900/60">
+              <div className="lg:col-span-8 overflow-y-auto p-5 space-y-5 bg-slate-900/50">
                 {(() => {
                   const lvl = selectedTrainPlayer.level ?? 0;
                   const up = selectedTrainPlayer.statUpgrades ?? {
@@ -760,18 +1015,22 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                         </div>
 
                         <div className="md:col-span-8 space-y-4">
-                          {/* Level Progress Bar */}
-                          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2.5">
+                          <div className="bg-slate-950/85 border border-white/10 rounded-xl p-4 space-y-2.5">
                             <div className="flex items-center justify-between flex-wrap gap-2">
                               <div>
                                 <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                                  Player Progression · Training Points Available: {trainingPoints} TP
+                                  Uncapped Progression (100+ Enabled) · {trainingPoints} TP Available
                                 </div>
                                 <div className="font-display text-2xl font-extrabold text-white">
                                   Level {lvl} / {MAX_PLAYER_LEVEL}{' '}
                                   <span className="text-sm font-sans font-bold text-amber-300 ml-1">
-                                    (+{ovrGained} OVR Gained)
+                                    (+{ovrGained} OVR)
                                   </span>
+                                  {selectedEffectiveCard.ovr >= 100 && (
+                                    <span className="ml-2 px-2 py-0.5 rounded bg-lime-400 text-slate-950 text-[10px] font-black uppercase">
+                                      100+ OVERDRIVE
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                               {lvl < MAX_PLAYER_LEVEL && (
@@ -783,12 +1042,11 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
                             <div className="h-2.5 w-full bg-slate-800 rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all"
+                                className="h-full bg-gradient-to-r from-emerald-500 via-amber-400 to-lime-300 transition-all duration-300"
                                 style={{ width: `${(lvl / MAX_PLAYER_LEVEL) * 100}%` }}
                               />
                             </div>
 
-                            {/* Live Stat Breakdown */}
                             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
                               {(['pac', 'sho', 'pas', 'dri', 'def', 'phy'] as const).map((k) => {
                                 const val = selectedEffectiveCard.stats[k];
@@ -796,12 +1054,20 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                                 return (
                                   <div
                                     key={k}
-                                    className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-2 text-center"
+                                    className={`rounded-lg px-2.5 py-2 text-center border ${
+                                      val >= 100
+                                        ? 'bg-lime-950/50 border-lime-400/60'
+                                        : 'bg-slate-900 border-slate-800'
+                                    }`}
                                   >
                                     <div className="text-[10px] font-bold uppercase text-slate-400">
                                       {k}
                                     </div>
-                                    <div className="font-mono-tabular text-lg font-extrabold text-white">
+                                    <div
+                                      className={`font-mono-tabular text-lg font-extrabold ${
+                                        val >= 100 ? 'text-lime-300' : 'text-white'
+                                      }`}
+                                    >
                                       {val}
                                     </div>
                                     <div className="text-[10px] font-mono-tabular font-bold text-emerald-400 h-3.5">
@@ -812,17 +1078,19 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                               })}
                             </div>
 
-                            {/* Focus Selector */}
                             <div>
                               <div className="text-[11px] font-bold uppercase text-slate-400 mb-1.5">
-                                Stat Training Focus (Applies to In-Match Performance)
+                                Stat Training Focus (Applies to Live Gameplay)
                               </div>
                               <div className="flex flex-wrap gap-1.5">
                                 {STAT_FOCUS_OPTIONS.map((opt) => (
                                   <button
                                     key={opt.id}
                                     type="button"
-                                    onClick={() => setStatFocus(opt.id)}
+                                    onClick={() => {
+                                      soundEngine.playMenuClick();
+                                      setStatFocus(opt.id);
+                                    }}
                                     className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer border ${
                                       statFocus === opt.id
                                         ? 'bg-emerald-400 text-slate-950 border-emerald-300'
@@ -835,8 +1103,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                               </div>
                             </div>
 
-                            {/* Level-Up Buttons */}
-                            <div className="flex items-center gap-3 pt-1 flex-wrap">
+                            <div className="flex items-center gap-2.5 pt-1 flex-wrap">
                               <button
                                 type="button"
                                 disabled={lvl >= MAX_PLAYER_LEVEL || trainingPoints < 1}
@@ -861,21 +1128,28 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                               >
                                 Train +{fiveStepCount} Levels ({fiveStepCount} TP)
                               </button>
-                              <span className="text-[11px] text-slate-400">
-                                Win or draw matches to earn more Training Points.
-                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  soundEngine.playMenuClick();
+                                  setTab('store');
+                                }}
+                                className="px-3 py-2 rounded-lg bg-cyan-950/70 hover:bg-cyan-900 border border-cyan-500/50 text-cyan-200 text-xs font-bold uppercase cursor-pointer"
+                              >
+                                Buy TP Packs in Store
+                              </button>
                             </div>
                           </div>
                         </div>
                       </div>
 
-                      {/* PlayStyle Foundry (Lv 15+) */}
-                      <div className="bg-slate-950/85 border border-slate-800 rounded-xl p-4 space-y-3">
+                      {/* 11 PlayStyles + PlayStyle++ Foundry (Lv 15+) */}
+                      <div className="bg-slate-950/85 border border-white/10 rounded-xl p-4 space-y-3">
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <div className="flex items-center gap-2">
                             <Sparkles className="w-4 h-4 text-amber-400" />
                             <h3 className="font-display text-2xl font-extrabold uppercase text-white">
-                              PlayStyle Foundry (Silver & Gold+)
+                              PlayStyle++ Foundry ({PLAYSTYLE_LIST.length} Styles · Silver → Gold+ → ++)
                             </h3>
                           </div>
                           <div
@@ -888,7 +1162,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                             {!unlockedFoundry && <Lock className="w-3.5 h-3.5" />}
                             <span>
                               {unlockedFoundry
-                                ? `Unlocked at Lv ${lvl} · Equip Any PlayStyle`
+                                ? `Unlocked at Lv ${lvl} · Equip & Upgrade Any PlayStyle`
                                 : `Reach Lv ${PLAYSTYLE_UNLOCK_LEVEL} to Unlock (${PLAYSTYLE_UNLOCK_LEVEL - lvl} Lv left)`}
                             </span>
                           </div>
@@ -897,22 +1171,29 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                           {PLAYSTYLE_LIST.map((ps) => {
                             const tier = getPlayStyleTier(selectedEffectiveCard.playstyles, ps.id);
+                            const isPlusPlus = tier === 'gold_plus';
                             const isGold = tier === 'gold';
                             const isSilver = tier === 'silver';
-                            const tpCost = isSilver ? PLAYSTYLE_GOLD_TP_COST : PLAYSTYLE_SILVER_TP_COST;
+                            const tpCost = isGold
+                              ? PLAYSTYLE_PLUS_PLUS_TP_COST
+                              : isSilver
+                                ? PLAYSTYLE_GOLD_TP_COST
+                                : PLAYSTYLE_SILVER_TP_COST;
                             const canUpgrade =
-                              unlockedFoundry && !isGold && trainingPoints >= tpCost;
+                              unlockedFoundry && !isPlusPlus && trainingPoints >= tpCost;
 
                             return (
                               <div
                                 key={ps.id}
-                                className="rounded-lg border p-3 flex flex-col justify-between gap-2.5 bg-slate-900/90"
+                                className="rounded-lg border p-3 flex flex-col justify-between gap-2.5 bg-slate-900/90 transition-transform duration-150 hover:-translate-y-0.5"
                                 style={{
-                                  borderColor: isGold
-                                    ? '#f59e0b'
-                                    : isSilver
-                                      ? '#cbd5e1'
-                                      : '#1e293b',
+                                  borderColor: isPlusPlus
+                                    ? '#e879f9'
+                                    : isGold
+                                      ? '#f59e0b'
+                                      : isSilver
+                                        ? '#cbd5e1'
+                                        : '#1e293b',
                                 }}
                               >
                                 <div>
@@ -923,7 +1204,12 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                                     >
                                       {ps.name}
                                     </span>
-                                    {isGold ? (
+                                    {isPlusPlus ? (
+                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-300 via-fuchsia-400 to-amber-300 text-slate-950 text-[10px] font-black uppercase">
+                                        <Zap className="w-3 h-3" />
+                                        PlayStyle++
+                                      </span>
+                                    ) : isGold ? (
                                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black uppercase">
                                         <Award className="w-3 h-3" />
                                         Gold+
@@ -950,6 +1236,10 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                                       <strong className="text-amber-300">Gold+:</strong>{' '}
                                       {ps.goldEffect}
                                     </div>
+                                    <div>
+                                      <strong className="text-fuchsia-300">++:</strong>{' '}
+                                      {ps.goldPlusEffect}
+                                    </div>
                                   </div>
                                 </div>
 
@@ -958,22 +1248,26 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                                   disabled={!canUpgrade}
                                   onClick={() => handleTrainPlayStyle(ps.id)}
                                   className={`w-full py-1.5 rounded text-[11px] font-extrabold uppercase tracking-wider cursor-pointer ${
-                                    isGold
-                                      ? 'bg-amber-950/60 text-amber-300 border border-amber-500/40 cursor-default'
+                                    isPlusPlus
+                                      ? 'bg-fuchsia-950/70 text-fuchsia-300 border border-fuchsia-500/50 cursor-default'
                                       : canUpgrade
-                                        ? isSilver
-                                          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                                          : 'bg-slate-200 hover:bg-white text-slate-950'
+                                        ? isGold
+                                          ? 'bg-gradient-to-r from-amber-300 via-fuchsia-400 to-amber-300 text-slate-950 hover:brightness-110'
+                                          : isSilver
+                                            ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                                            : 'bg-slate-200 hover:bg-white text-slate-950'
                                         : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                                   }`}
                                 >
-                                  {isGold
-                                    ? 'Gold+ Active'
+                                  {isPlusPlus
+                                    ? 'PlayStyle++ Maxed'
                                     : !unlockedFoundry
                                       ? `Unlock Lv ${PLAYSTYLE_UNLOCK_LEVEL}`
-                                      : isSilver
-                                        ? `Upgrade Gold+ (${PLAYSTYLE_GOLD_TP_COST} TP)`
-                                        : `Unlock Silver (${PLAYSTYLE_SILVER_TP_COST} TP)`}
+                                      : isGold
+                                        ? `Upgrade ++ (${PLAYSTYLE_PLUS_PLUS_TP_COST} TP)`
+                                        : isSilver
+                                          ? `Upgrade Gold+ (${PLAYSTYLE_GOLD_TP_COST} TP)`
+                                          : `Unlock Silver (${PLAYSTYLE_SILVER_TP_COST} TP)`}
                                 </button>
                               </div>
                             );
@@ -988,9 +1282,9 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
           </div>
         )}
 
-        {/* TAB 3: STORE & PACK OPENING */}
+        {/* TAB 3: STORE (TP PACKS + EVENT PACKS + WALKOUT PACKS) */}
         {tab === 'store' && (
-          <div className="flex-1 overflow-y-auto p-6 space-y-7">
+          <div className="anim-tab flex-1 overflow-y-auto p-6 space-y-7">
             {ut.unopenedPacks.length > 0 && (
               <div>
                 <h3 className="font-display text-2xl font-bold text-white uppercase mb-3">
@@ -1026,12 +1320,74 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
               </div>
             )}
 
+            {/* Buyable Training Point (TP) Packs */}
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <Dumbbell className="w-5 h-5 text-emerald-400" />
+                <h3 className="font-display text-2xl font-extrabold text-white uppercase">
+                  Training Point (TP) Packs (Power Leveling &amp; PlayStyle++)
+                </h3>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {TP_PACK_CATALOG.map((tpPack) => {
+                  const canAfford = ut.coins >= tpPack.cost;
+                  return (
+                    <div
+                      key={tpPack.id}
+                      className="rounded-xl p-4 flex flex-col justify-between gap-4 border-2 bg-gradient-to-br from-slate-950 via-[#091b24] to-slate-950 shadow-xl transition-transform duration-150 hover:-translate-y-1"
+                      style={{ borderColor: tpPack.accentColor }}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span
+                            className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider text-slate-950"
+                            style={{ backgroundColor: tpPack.accentColor }}
+                          >
+                            {tpPack.badgeText}
+                          </span>
+                          <span className="font-mono-tabular text-xs font-black text-emerald-300">
+                            +{tpPack.minTp}–{tpPack.maxTp} TP
+                          </span>
+                        </div>
+                        <div className="font-display text-2xl font-extrabold text-white uppercase">
+                          {tpPack.name}
+                        </div>
+                        <p className="text-xs text-slate-300 mt-1">{tpPack.subtitle}</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-xs font-mono-tabular">
+                          <span className="text-emerald-300">Instant Training Points</span>
+                          <span className="font-bold text-amber-300">
+                            {tpPack.cost.toLocaleString()} Coins
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canAfford}
+                          onClick={() => handleBuyTpPack(tpPack.id)}
+                          className={`w-full py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider cursor-pointer ${
+                            canAfford
+                              ? 'text-slate-950 hover:brightness-110'
+                              : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          }`}
+                          style={canAfford ? { backgroundColor: tpPack.accentColor } : undefined}
+                        >
+                          {canAfford ? 'Buy & Claim TP Pack' : 'Need More Coins'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Bespoke Event Packs */}
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <Sparkles className="w-5 h-5 text-cyan-400" />
                 <h3 className="font-display text-2xl font-extrabold text-white uppercase">
-                  Limited Event Packs (90–97 OVR + Innate PlayStyles)
+                  Limited Event Packs (90–97 OVR + Innate PlayStyles / ++)
                 </h3>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1040,7 +1396,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                   return (
                     <div
                       key={pack.id}
-                      className="rounded-xl p-4 flex flex-col justify-between gap-4 border-2 bg-gradient-to-br from-slate-950 via-[#0d162c] to-slate-950 shadow-xl"
+                      className="rounded-xl p-4 flex flex-col justify-between gap-4 border-2 bg-gradient-to-br from-slate-950 via-[#0d162c] to-slate-950 shadow-xl transition-transform duration-150 hover:-translate-y-1"
                       style={{ borderColor: pack.accentColor }}
                     >
                       <div>
@@ -1101,7 +1457,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                   return (
                     <div
                       key={pack.id}
-                      className="bg-slate-950/75 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-4"
+                      className="bg-slate-950/75 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-4 transition-transform duration-150 hover:-translate-y-1"
                     >
                       <div>
                         <div
@@ -1146,12 +1502,15 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
         {/* TAB 4: TRANSFER MARKET */}
         {tab === 'market' && (
-          <div className="flex-1 flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-slate-800 bg-slate-950/40 flex items-center justify-between gap-3 flex-wrap">
+          <div className="anim-tab flex-1 flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-white/10 bg-slate-950/40 flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setMarketMode('buy')}
+                  onClick={() => {
+                    soundEngine.playMenuClick();
+                    setMarketMode('buy');
+                  }}
                   className={`px-3.5 py-1.5 rounded text-xs font-bold uppercase cursor-pointer ${
                     marketMode === 'buy'
                       ? 'bg-sky-500 text-slate-950'
@@ -1162,7 +1521,10 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMarketMode('sell')}
+                  onClick={() => {
+                    soundEngine.playMenuClick();
+                    setMarketMode('sell');
+                  }}
                   className={`px-3.5 py-1.5 rounded text-xs font-bold uppercase cursor-pointer ${
                     marketMode === 'sell'
                       ? 'bg-sky-500 text-slate-950'
@@ -1215,9 +1577,10 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
                   <button
                     type="button"
-                    onClick={() =>
-                      onUpdateUt({ ...ut, transferMarket: generateInitialMarket() })
-                    }
+                    onClick={() => {
+                      soundEngine.playMenuClick();
+                      onUpdateUt({ ...ut, transferMarket: generateInitialMarket() });
+                    }}
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
                   >
                     Refresh Market
@@ -1297,46 +1660,55 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
         )}
       </div>
 
-      {/* DRAMATIC PACK OPENING WALKOUT MODAL */}
+      {/* 3-STAGE FIFA 22 PACK WALKOUT THEATER */}
       {openedPackCards && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#050811]/95 p-6">
-          <div className="w-full max-w-5xl bg-slate-900 border-2 border-amber-400 rounded-2xl p-6 space-y-6 shadow-2xl">
-            <div className="text-center">
-              <div className="text-xs font-bold uppercase tracking-widest text-amber-400">
-                {openedPackName} Walkout Reveal
+        <PackWalkoutModal
+          packName={openedPackName}
+          cards={openedPackCards}
+          onQuickSellCard={handleQuickSellCardFromPack}
+          onClose={() => setOpenedPackCards(null)}
+        />
+      )}
+
+      {/* ANIMATED TP VAULT REWARD MODAL */}
+      {tpRewardModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040710]/90 p-6">
+          <div className="anim-tp-burst w-full max-w-md bg-gradient-to-b from-[#0f2933] via-[#091524] to-[#050811] border-2 border-emerald-400 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <div className="mx-auto w-14 h-14 rounded-full bg-emerald-400/20 border border-emerald-400 flex items-center justify-center">
+              <Dumbbell className="w-7 h-7 text-emerald-300" />
+            </div>
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-emerald-300">
+                {tpRewardModal.packName} Opened
               </div>
-              <h3 className="font-display text-4xl font-extrabold text-white uppercase mt-1">
-                {openedPackCards[0]?.ovr >= 85
-                  ? `ELITE WALKOUT: ${openedPackCards[0].name} (${openedPackCards[0].ovr})`
-                  : `${openedPackCards[0]?.name} (${openedPackCards[0]?.ovr})`}
-              </h3>
+              <div className="font-display text-5xl font-black text-white mt-1 tabular-nums">
+                +{tpRewardModal.awardedTp} TP
+              </div>
+              <p className="text-xs text-slate-300 mt-1">
+                Added to your club balance ({trainingPoints} TP ready for Training Lab &amp; PlayStyle++).
+              </p>
             </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
-              {openedPackCards.map((card, idx) => (
-                <PlayerCardGraphic
-                  key={`${card.id}_${idx}`}
-                  card={card}
-                  footerAction={
-                    <button
-                      type="button"
-                      onClick={() => handleQuickSellCardFromPack(card, idx)}
-                      className="w-full py-1 rounded bg-slate-950/80 hover:bg-rose-900 text-white text-[11px] font-bold cursor-pointer"
-                    >
-                      Quick Sell (+{calculateQuickSellValue(card).toLocaleString()})
-                    </button>
-                  }
-                />
-              ))}
-            </div>
-
-            <div className="flex justify-center">
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => setOpenedPackCards(null)}
-                className="px-8 py-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-xl font-extrabold uppercase tracking-wider cursor-pointer"
+                onClick={() => {
+                  soundEngine.playMenuClick();
+                  setTpRewardModal(null);
+                  setTab('train');
+                }}
+                className="py-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display text-lg font-extrabold uppercase cursor-pointer"
               >
-                Send All To Club
+                Go To Training Lab
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playMenuClick();
+                  setTpRewardModal(null);
+                }}
+                className="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-display text-lg font-extrabold uppercase cursor-pointer"
+              >
+                Keep Shopping
               </button>
             </div>
           </div>
@@ -1345,4 +1717,3 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
     </div>
   );
 };
-

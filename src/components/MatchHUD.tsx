@@ -123,7 +123,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
       {(hud.bannerText || hud.activeSkillLabel || hud.activePlayStyleFlash) && (
         <div className="self-center flex flex-col items-center gap-1.5 my-auto">
           {hud.bannerText && (
-            <div className="bg-[#090d16]/92 border-2 border-amber-400 px-8 py-3 rounded-md text-center shadow-2xl">
+            <div className="anim-banner-pop bg-[#090d16]/92 border-2 border-amber-400 px-8 py-3 rounded-md text-center shadow-2xl">
               <div className="font-display text-4xl font-extrabold tracking-wider text-amber-400 uppercase">
                 {hud.bannerText}
               </div>
@@ -136,18 +136,25 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
           )}
           {hud.activePlayStyleFlash && !hud.bannerText && (
             <div
-              className={`px-4 py-1 rounded border text-xs font-extrabold uppercase tracking-wider shadow-lg ${
-                hud.activePlayStyleFlash.tier === 'gold'
-                  ? 'bg-amber-400 text-slate-950 border-amber-200'
-                  : 'bg-slate-200 text-slate-950 border-white'
+              className={`anim-banner-pop px-4 py-1 rounded border text-xs font-extrabold uppercase tracking-wider shadow-lg ${
+                hud.activePlayStyleFlash.tier === 'gold_plus'
+                  ? 'bg-gradient-to-r from-amber-300 via-fuchsia-400 to-amber-300 text-slate-950 border-white'
+                  : hud.activePlayStyleFlash.tier === 'gold'
+                    ? 'bg-amber-400 text-slate-950 border-amber-200'
+                    : 'bg-slate-200 text-slate-950 border-white'
               }`}
             >
               {hud.activePlayStyleFlash.label}
-              {hud.activePlayStyleFlash.tier === 'gold' ? '+' : ''} ACTIVATED
+              {hud.activePlayStyleFlash.tier === 'gold_plus'
+                ? '++'
+                : hud.activePlayStyleFlash.tier === 'gold'
+                  ? '+'
+                  : ''}{' '}
+              ACTIVATED
             </div>
           )}
           {hud.activeSkillLabel && !hud.bannerText && (
-            <div className="bg-[#090d16]/85 border border-sky-400/60 px-3.5 py-1 rounded text-xs font-bold uppercase tracking-wider text-sky-300">
+            <div className="anim-banner-pop bg-[#090d16]/85 border border-sky-400/60 px-3.5 py-1 rounded text-xs font-bold uppercase tracking-wider text-sky-300">
               {hud.activeSkillLabel}
             </div>
           )}
@@ -174,23 +181,26 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
               </span>
             </div>
 
-            {/* Active Player PlayStyles (Silver & Gold) */}
+            {/* Active Player PlayStyles (Silver, Gold+, & ++) */}
             {hud.activePlayStyles.length > 0 && (
               <div className="mt-1.5 flex items-center gap-1 flex-wrap">
                 {hud.activePlayStyles.map((ps) => {
                   const meta = PLAYSTYLE_CATALOG[ps.id];
+                  const isPlusPlus = ps.tier === 'gold_plus';
                   const isGold = ps.tier === 'gold';
                   return (
                     <span
                       key={ps.id}
                       className={`px-1.5 py-0.5 rounded text-[9px] font-mono-tabular font-extrabold uppercase border ${
-                        isGold
-                          ? 'bg-amber-400 text-slate-950 border-amber-200'
-                          : 'bg-slate-200 text-slate-900 border-white/70'
+                        isPlusPlus
+                          ? 'bg-gradient-to-r from-amber-300 via-fuchsia-400 to-amber-300 text-slate-950 border-white'
+                          : isGold
+                            ? 'bg-amber-400 text-slate-950 border-amber-200'
+                            : 'bg-slate-200 text-slate-900 border-white/70'
                       }`}
                     >
                       {meta.shortLabel}
-                      {isGold ? '+' : ''}
+                      {isPlusPlus ? '++' : isGold ? '+' : ''}
                     </span>
                   );
                 })}

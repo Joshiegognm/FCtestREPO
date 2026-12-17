@@ -84,6 +84,210 @@ button:focus-visible,
   outline: none;
 }
 
+/* ================= GPU-COMPOSITED FIFA 22 MENU & WALKOUT ANIMATIONS ================= */
+
+@keyframes menuTileIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0.88;
+    transform: translate3d(0, 8px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tabFadeSlide {
+  from {
+    opacity: 0;
+    transform: translate3d(10px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes bannerPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.9);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes spotlightSweep {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: rotate(-16deg) scaleY(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: rotate(-11deg) scaleY(1.06);
+  }
+}
+
+@keyframes fannedPackFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes walkoutTunnelZoom {
+  0% {
+    opacity: 0.15;
+    transform: scale(0.84) translate3d(0, 22px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes boardDropSlam {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -56px, 0) scale(0.92);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 4px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes walkoutStrideIn {
+  0% {
+    opacity: 0.65;
+    transform: translate3d(-24px, 8px, 0) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(3px, -2px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pyroPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scaleY(0.94) scaleX(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.12) scaleX(1.04);
+  }
+}
+
+@keyframes cardFlipReveal {
+  0% {
+    opacity: 0.55;
+    transform: perspective(700px) rotateY(42deg) translate3d(0, 10px, 0) scale(0.95);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(700px) rotateY(-4deg) translate3d(0, 0, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(700px) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tpBurstPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.76) translate3d(0, 14px, 0);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.05) translate3d(0, -2px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.anim-tile {
+  animation: menuTileIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-modal {
+  animation: modalPopIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-tab {
+  animation: tabFadeSlide 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-banner-pop {
+  animation: bannerPop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-spotlight {
+  animation: spotlightSweep 4.8s ease-in-out infinite;
+}
+
+.anim-pack-float {
+  animation: fannedPackFloat 3.4s ease-in-out infinite;
+}
+
+.anim-walkout-tunnel {
+  animation: walkoutTunnelZoom 750ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-board-drop {
+  animation: boardDropSlam 480ms cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+
+.anim-walkout-stride {
+  animation: walkoutStrideIn 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-pyro {
+  transform-origin: bottom center;
+  animation: pyroPulse 0.45s ease-in-out infinite alternate;
+}
+
+.anim-flip {
+  animation: cardFlipReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-tp-burst {
+  animation: tpBurstPop 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

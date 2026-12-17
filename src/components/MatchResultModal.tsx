@@ -34,7 +34,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#090d16]/88 p-4">
-      <div className="w-full max-w-xl bg-slate-900 border border-slate-700 rounded-xl p-6 space-y-5 shadow-2xl">
+      <div className="anim-modal w-full max-w-xl bg-slate-900 border border-slate-700 rounded-xl p-6 space-y-5 shadow-2xl">
         <div className="text-center">
           <div className="text-xs font-bold uppercase tracking-widest text-amber-400">
             Full Time · {config.mode === 'ultimate_team' ? 'Ultimate Team' : config.mode === 'tournament' ? 'Tournament Knockout' : 'Retro Kick Off'}

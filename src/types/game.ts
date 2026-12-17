@@ -47,9 +47,14 @@ export type PlayStyleId =
   | 'rapid'
   | 'tikitaka'
   | 'technical'
-  | 'bruiser';
+  | 'bruiser'
+  | 'trivela'
+  | 'deadball'
+  | 'intercept'
+  | 'quickstep'
+  | 'relentless';
 
-export type PlayStyleTier = 'silver' | 'gold';
+export type PlayStyleTier = 'silver' | 'gold' | 'gold_plus';
 
 export interface PlayerPlayStyle {
   id: PlayStyleId;
@@ -158,6 +163,19 @@ export interface PackDefinition {
   accentColor: string;
   isEvent?: boolean;
   badgeText?: string;
+}
+
+export type TpPackType = 'tp_academy' | 'tp_mastery' | 'tp_champions';
+
+export interface TpPackDefinition {
+  id: TpPackType;
+  name: string;
+  subtitle: string;
+  cost: number;
+  minTp: number;
+  maxTp: number;
+  accentColor: string;
+  badgeText: string;
 }
 
 export interface KeyBindings {

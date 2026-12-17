@@ -20,7 +20,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 }) => {
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#090d16]/85 p-4">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-xl p-6 space-y-5 shadow-2xl">
+      <div className="anim-modal w-full max-w-md bg-slate-900 border border-slate-700 rounded-xl p-6 space-y-5 shadow-2xl">
         <div>
           <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
             Match Paused

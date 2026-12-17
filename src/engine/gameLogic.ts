@@ -17,6 +17,8 @@ import {
   SpecificPosition,
   TournamentMatch,
   TournamentState,
+  TpPackDefinition,
+  TpPackType,
   UltimateTeamState,
 } from '../types/game';
 
@@ -195,12 +197,73 @@ export const PACK_CATALOG: PackDefinition[] = [
   },
 ];
 
+export const TP_PACK_CATALOG: TpPackDefinition[] = [
+  {
+    id: 'tp_academy',
+    name: 'Academy Drill TP Pack',
+    subtitle: 'Instant club drill boost · Grants 5–8 Training Points immediately',
+    cost: 2000,
+    minTp: 5,
+    maxTp: 8,
+    accentColor: '#10b981',
+    badgeText: '+5–8 TP',
+  },
+  {
+    id: 'tp_mastery',
+    name: 'Tactical Mastery TP Vault',
+    subtitle: 'Elite coaching session · Grants 15–20 Training Points for PlayStyles & Levels',
+    cost: 5200,
+    minTp: 15,
+    maxTp: 20,
+    accentColor: '#0ea5e9',
+    badgeText: '+15–20 TP',
+  },
+  {
+    id: 'tp_champions',
+    name: 'Champions TP Super Crate',
+    subtitle: 'Maximum overdrive vault · Grants 34–44 Training Points to push 100+ OVR & ++',
+    cost: 11000,
+    minTp: 34,
+    maxTp: 44,
+    accentColor: '#a855f7',
+    badgeText: '+34–44 TP',
+  },
+];
+
+export function openTpPack(
+  packId: TpPackType,
+  rng: () => number = Math.random,
+): { pack: TpPackDefinition; awardedTp: number } {
+  const pack = TP_PACK_CATALOG.find((p) => p.id === packId) ?? TP_PACK_CATALOG[0];
+  const span = pack.maxTp - pack.minTp + 1;
+  const awardedTp = pack.minTp + Math.min(span - 1, Math.floor(rng() * span));
+  return { pack, awardedTp };
+}
+
+export type PackRevealTier = 'standard' | 'board' | 'walkout';
+
+export function getPackRevealTier(card: PlayerCard): PackRevealTier {
+  const isSpecial =
+    card.rarity === 'icon' ||
+    card.rarity === 'totw' ||
+    card.rarity === 'tots' ||
+    card.rarity === 'ucl_hero' ||
+    card.rarity === 'record_breaker' ||
+    card.rarity === 'fut_birthday';
+  if (card.ovr >= 86 || isSpecial) return 'walkout';
+  if (card.ovr >= 83) return 'board';
+  return 'standard';
+}
+
 // ================= PLAYER LEVELING & PLAYSTYLES =================
 
 export const MAX_PLAYER_LEVEL = 40;
+export const MAX_STAT_RATING = 135;
+export const MAX_OVR_RATING = 125;
 export const PLAYSTYLE_UNLOCK_LEVEL = 15;
 export const PLAYSTYLE_SILVER_TP_COST = 2;
 export const PLAYSTYLE_GOLD_TP_COST = 3;
+export const PLAYSTYLE_PLUS_PLUS_TP_COST = 5;
 
 export interface PlayStyleMeta {
   id: PlayStyleId;
@@ -209,6 +272,7 @@ export interface PlayStyleMeta {
   description: string;
   silverEffect: string;
   goldEffect: string;
+  goldPlusEffect: string;
   accentColor: string;
 }
 
@@ -220,6 +284,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     description: 'Whipped curving shots around the keeper into the top corner',
     silverEffect: '+48% bend curl & curve targeting',
     goldEffect: '+92% extreme swerve curl & corner whip speed',
+    goldPlusEffect: '++140% unstoppable top-bin bend & pinpoint far-post placement',
     accentColor: '#a855f7',
   },
   powershot: {
@@ -229,6 +294,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     description: 'Thunderous rockets that punch through keeper reflexes',
     silverEffect: '+12% shot velocity & keeper pierce',
     goldEffect: '+22% blistering shot speed & fierce knockback',
+    goldPlusEffect: '++34% supersonic cannonball velocity & massive GK pierce',
     accentColor: '#f97316',
   },
   rapid: {
@@ -238,6 +304,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     description: 'Explosive sprint pace with silky knock-on speed dribbling',
     silverEffect: '+7% sprint speed & 28% less stamina drain',
     goldEffect: '+14% blistering sprint & 45% stamina save',
+    goldPlusEffect: '++22% supersonic top speed & 62% sprint stamina preservation',
     accentColor: '#06b6d4',
   },
   tikitaka: {
@@ -247,6 +314,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     description: 'Laser-crisp first-time passing & magnetic first touch',
     silverEffect: '+15% pass crispness & soft first touch',
     goldEffect: '+28% surgical one-touch pass & instant control',
+    goldPlusEffect: '++42% warp-speed pinpoint passes & dead-stop velcro control',
     accentColor: '#10b981',
   },
   technical: {
@@ -256,6 +324,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     description: 'Razor-sharp close control dribble & amplified skill moves',
     silverEffect: '+8 DRI control stiffness & +15% skill burst',
     goldEffect: '+16 DRI velvet touch & +30% skill burst',
+    goldPlusEffect: '++26 DRI glue-to-boots weave & +48% explosive skill breakaway',
     accentColor: '#ec4899',
   },
   bruiser: {
@@ -265,11 +334,68 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     description: 'Dominant shoulder-barge strength & ball-winning tackles',
     silverEffect: '+8 tackle/shield power & heavy barge impulse',
     goldEffect: '+16 ironclad challenge win & shielding strength',
+    goldPlusEffect: '++26 unstoppable physical dominance & clean dispossession knock',
     accentColor: '#ef4444',
+  },
+  trivela: {
+    id: 'trivela',
+    name: 'Trivela',
+    shortLabel: 'TRIVELA',
+    description: 'Signature outside-of-boot whip bend on driven shots and switches',
+    silverEffect: 'Outer-boot lateral curl on standard & finesse shots',
+    goldEffect: 'Pronounced outside-boot swerve & +10% whip pace',
+    goldPlusEffect: '++Extreme reverse-banana trivela bend & +18% shot velocity',
+    accentColor: '#38bdf8',
+  },
+  deadball: {
+    id: 'deadball',
+    name: 'Dead Ball',
+    shortLabel: 'DEAD BALL',
+    description: 'Whipped curling lofted passes, switches & driven box deliveries',
+    silverEffect: '+16% loft/cross accuracy curve & swift kick release',
+    goldEffect: '+28% curving guided crosses & pinpoint lob speed',
+    goldPlusEffect: '++40% curling whip lofted passes with automatic box-runner curve',
+    accentColor: '#eab308',
+  },
+  intercept: {
+    id: 'intercept',
+    name: 'Intercept',
+    shortLabel: 'INTERCEPT',
+    description: 'Magnetized passing-lane reads & extended loose-ball capture reach',
+    silverEffect: '+0.45m loose ball & pass-lane capture radius',
+    goldEffect: '+0.85m sweeping interception reach & instant ball trap',
+    goldPlusEffect: '++1.35m hawk-like lane interception magnet & auto-step steal',
+    accentColor: '#14b8a6',
+  },
+  quickstep: {
+    id: 'quickstep',
+    name: 'Quick Step',
+    shortLabel: 'QUICK STEP',
+    description: 'Turbo-charged first 3 strides of acceleration & razor cut-ins',
+    silverEffect: '+22% sprint burst acceleration & crisp direction snap',
+    goldEffect: '+40% lightning first-step takeoff & turn agility',
+    goldPlusEffect: '++62% instant zero-to-max takeoff burst & electric agility',
+    accentColor: '#84cc16',
+  },
+  relentless: {
+    id: 'relentless',
+    name: 'Relentless',
+    shortLabel: 'RELENTLESS',
+    description: 'Tireless box-to-box engine with rapid stamina regeneration',
+    silverEffect: '-32% stamina drain & +45% stamina recovery rate',
+    goldEffect: '-54% stamina drain & +90% fast breath recovery',
+    goldPlusEffect: '++Near-infinite lungs (-75% drain & +160% turbo regeneration)',
+    accentColor: '#f43f5e',
   },
 };
 
 export const PLAYSTYLE_LIST: PlayStyleMeta[] = Object.values(PLAYSTYLE_CATALOG);
+
+const PLAYSTYLE_TIER_RANK: Record<PlayStyleTier, number> = {
+  silver: 1,
+  gold: 2,
+  gold_plus: 3,
+};
 
 export function mergePlayStyles(
   innate?: PlayerPlayStyle[],
@@ -281,7 +407,7 @@ export function mergePlayStyles(
   }
   for (const ps of trained ?? []) {
     const existing = byId.get(ps.id);
-    if (!existing || ps.tier === 'gold') {
+    if (!existing || PLAYSTYLE_TIER_RANK[ps.tier] > PLAYSTYLE_TIER_RANK[existing]) {
       byId.set(ps.id, ps.tier);
     }
   }
@@ -324,20 +450,20 @@ const BALANCED_CYCLE: Array<keyof PlayerStats> = ['pac', 'sho', 'pas', 'dri', 'd
 
 export function getEffectiveCard(owned: OwnedPlayer): PlayerCard {
   const lvl = Math.min(MAX_PLAYER_LEVEL, Math.max(0, owned.level ?? 0));
-  const ovrBoost = Math.floor(lvl / 5); // Every 5 levels increases OVR by +1 (max +8 at Lv 40)
+  const ovrBoost = Math.floor(lvl / 5); // Every 5 levels increases OVR by +1 (max +8 at Lv 40, uncapped past 100!)
   const up = owned.statUpgrades ?? { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 };
 
   return {
     ...owned.card,
-    ovr: Math.min(99, owned.card.ovr + ovrBoost),
+    ovr: Math.min(MAX_OVR_RATING, owned.card.ovr + ovrBoost),
     level: lvl,
     stats: {
-      pac: Math.min(99, owned.card.stats.pac + (up.pac ?? 0)),
-      sho: Math.min(99, owned.card.stats.sho + (up.sho ?? 0)),
-      pas: Math.min(99, owned.card.stats.pas + (up.pas ?? 0)),
-      dri: Math.min(99, owned.card.stats.dri + (up.dri ?? 0)),
-      def: Math.min(99, owned.card.stats.def + (up.def ?? 0)),
-      phy: Math.min(99, owned.card.stats.phy + (up.phy ?? 0)),
+      pac: Math.min(MAX_STAT_RATING, owned.card.stats.pac + (up.pac ?? 0)),
+      sho: Math.min(MAX_STAT_RATING, owned.card.stats.sho + (up.sho ?? 0)),
+      pas: Math.min(MAX_STAT_RATING, owned.card.stats.pas + (up.pas ?? 0)),
+      dri: Math.min(MAX_STAT_RATING, owned.card.stats.dri + (up.dri ?? 0)),
+      def: Math.min(MAX_STAT_RATING, owned.card.stats.def + (up.def ?? 0)),
+      phy: Math.min(MAX_STAT_RATING, owned.card.stats.phy + (up.phy ?? 0)),
     },
     playstyles: mergePlayStyles(owned.card.playstyles, owned.playstyles),
   };
@@ -364,12 +490,12 @@ export function trainOwnedPlayerLevel(
     const start = currentLevel % BALANCED_CYCLE.length;
     for (let i = 0; i < 3; i++) {
       const key = BALANCED_CYCLE[(start + i * 2) % BALANCED_CYCLE.length];
-      if (owned.card.stats[key] + up[key] < 99) up[key] += 1;
+      if (owned.card.stats[key] + up[key] < MAX_STAT_RATING) up[key] += 1;
     }
   } else {
     const pair = PAIRED_STAT[focusStat];
-    up[focusStat] = Math.min(99 - owned.card.stats[focusStat], up[focusStat] + 2);
-    up[pair] = Math.min(99 - owned.card.stats[pair], up[pair] + 1);
+    up[focusStat] = Math.min(MAX_STAT_RATING - owned.card.stats[focusStat], up[focusStat] + 2);
+    up[pair] = Math.min(MAX_STAT_RATING - owned.card.stats[pair], up[pair] + 1);
   }
 
   return {
@@ -393,10 +519,16 @@ export function trainOwnedPlayerPlayStyle(
   const merged = mergePlayStyles(owned.card.playstyles, owned.playstyles);
   const currentTier = getPlayStyleTier(merged, playStyleId);
 
-  if (currentTier === 'gold') return null;
+  if (currentTier === 'gold_plus') return null;
 
-  const targetTier: PlayStyleTier = currentTier === 'silver' ? 'gold' : 'silver';
-  const cost = targetTier === 'silver' ? PLAYSTYLE_SILVER_TP_COST : PLAYSTYLE_GOLD_TP_COST;
+  const targetTier: PlayStyleTier =
+    currentTier === 'gold' ? 'gold_plus' : currentTier === 'silver' ? 'gold' : 'silver';
+  const cost =
+    targetTier === 'silver'
+      ? PLAYSTYLE_SILVER_TP_COST
+      : targetTier === 'gold'
+        ? PLAYSTYLE_GOLD_TP_COST
+        : PLAYSTYLE_PLUS_PLUS_TP_COST;
   if (availableTp < cost) return null;
 
   const nextTrained = [...(owned.playstyles ?? [])].filter((p) => p.id !== playStyleId);
@@ -409,6 +541,47 @@ export function trainOwnedPlayerPlayStyle(
     },
     remainingTp: availableTp - cost,
     grantedTier: targetTier,
+  };
+}
+
+/** Boost any bot club over 100 OVR & 100+ stats (for Overdrive World-Class AI challenges) */
+export function applyBotOverdriveClub(club: RetroClub, targetFloorOvr = 104): RetroClub {
+  const boostDelta = Math.max(12, targetFloorOvr - club.ovr);
+  const boostedPlayers: PlayerCard[] = club.players.map((p, idx) => {
+    const newOvr = Math.min(MAX_OVR_RATING, Math.max(101, p.ovr + boostDelta));
+    const statBoost = boostDelta + 2;
+    const rolePlayStyles: PlayerPlayStyle[] =
+      idx === 0
+        ? [{ id: 'intercept', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold' }]
+        : idx <= 4
+          ? [{ id: 'bruiser', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold_plus' }]
+          : idx <= 7
+            ? [{ id: 'tikitaka', tier: 'gold_plus' }, { id: 'relentless', tier: 'gold_plus' }]
+            : [{ id: 'finesse', tier: 'gold_plus' }, { id: 'quickstep', tier: 'gold_plus' }, { id: 'trivela', tier: 'gold' }];
+
+    return {
+      ...p,
+      ovr: newOvr,
+      stats: {
+        pac: Math.min(MAX_STAT_RATING, p.stats.pac + statBoost),
+        sho: Math.min(MAX_STAT_RATING, p.stats.sho + statBoost),
+        pas: Math.min(MAX_STAT_RATING, p.stats.pas + statBoost),
+        dri: Math.min(MAX_STAT_RATING, p.stats.dri + statBoost),
+        def: Math.min(MAX_STAT_RATING, p.stats.def + statBoost),
+        phy: Math.min(MAX_STAT_RATING, p.stats.phy + statBoost),
+      },
+      playstyles: mergePlayStyles(p.playstyles, rolePlayStyles),
+    };
+  });
+  const ovr = calculateTeamRating(boostedPlayers);
+  return {
+    ...club,
+    name: `${club.name} [100+ OVERDRIVE]`,
+    ovr,
+    att: calculateTeamRating(boostedPlayers.filter((p) => p.posGroup === 'FWD')),
+    mid: calculateTeamRating(boostedPlayers.filter((p) => p.posGroup === 'MID')),
+    def: calculateTeamRating(boostedPlayers.filter((p) => p.posGroup === 'DEF')),
+    players: boostedPlayers,
   };
 }
 
@@ -1124,15 +1297,27 @@ export function resolveGkSaveContest(
   // Reflex dive contest: fast Power Shots, curving Finesse Shots & upper/side corners beat the GK!
   const diffEdge =
     input.difficulty === 'world-class' ? 0.1 : input.difficulty === 'professional' ? -0.06 : -0.22;
-  const gkSkill = (input.gkOvr - 75) * 0.008;
+  const gkSkill = Math.min(0.24, (input.gkOvr - 75) * 0.0075);
   const distPenalty = ((distXZ - 0.4) / (maxReach - 0.4)) * 0.42;
   const speedPenalty = Math.max(0, (shotSpeed - 20) / 26) * 0.48;
-  const spinPenalty = Math.min(0.28, Math.abs(input.ballSpinY) * 0.014);
+  const spinPenalty = Math.min(0.32, Math.abs(input.ballSpinY) * 0.014);
   const heightPenalty = input.ballY > 1.35 ? (input.ballY - 1.35) * 0.28 : 0;
   const powerStyleEdge =
-    input.shotPowerStyleTier === 'gold' ? 0.18 : input.shotPowerStyleTier === 'silver' ? 0.09 : 0;
+    input.shotPowerStyleTier === 'gold_plus'
+      ? 0.27
+      : input.shotPowerStyleTier === 'gold'
+        ? 0.18
+        : input.shotPowerStyleTier === 'silver'
+          ? 0.09
+          : 0;
   const finesseStyleEdge =
-    input.shotFinesseStyleTier === 'gold' ? 0.16 : input.shotFinesseStyleTier === 'silver' ? 0.08 : 0;
+    input.shotFinesseStyleTier === 'gold_plus'
+      ? 0.25
+      : input.shotFinesseStyleTier === 'gold'
+        ? 0.16
+        : input.shotFinesseStyleTier === 'silver'
+          ? 0.08
+          : 0;
 
   const saveProb = Math.max(
     0.04,
@@ -1188,14 +1373,28 @@ export function computeDribbleTouch(input: DribbleTouchInput): { vx: number; vz:
   const pX = -fZ;
   const pZ = fX;
 
-  // Close control keeps ball tighter to boots; Technical/Rapid PlayStyles sharpen touch
-  const techBonus = input.technicalTier === 'gold' ? 16 : input.technicalTier === 'silver' ? 8 : 0;
-  const effectiveDri = Math.min(99, input.driStat + techBonus);
-  const driNorm = Math.max(0.4, Math.min(1, effectiveDri / 100));
+  // Close control keeps ball tighter to boots; 100+ DRI & Technical++/Rapid++ push agility even higher
+  const techBonus =
+    input.technicalTier === 'gold_plus'
+      ? 26
+      : input.technicalTier === 'gold'
+        ? 16
+        : input.technicalTier === 'silver'
+          ? 8
+          : 0;
+  const effectiveDri = Math.min(160, input.driStat + techBonus);
+  const driNorm = Math.max(0.4, effectiveDri / 100);
   const playerSpeed = Math.hypot(input.playerVx, input.playerVz);
-  const rapidTighten = input.rapidTier === 'gold' ? 0.14 : input.rapidTier === 'silver' ? 0.08 : 0;
+  const rapidTighten =
+    input.rapidTier === 'gold_plus'
+      ? 0.19
+      : input.rapidTier === 'gold'
+        ? 0.14
+        : input.rapidTier === 'silver'
+          ? 0.08
+          : 0;
   const leadDist = input.isSprinting
-    ? 0.92 + (1 - driNorm) * 0.22 - rapidTighten
+    ? Math.max(0.68, 0.92 + (1 - Math.min(1.15, driNorm)) * 0.22 - rapidTighten)
     : Math.min(0.68, 0.48 + playerSpeed * 0.025);
 
   const targetX = input.playerX + fX * leadDist + pX * input.lateralOffset;
@@ -1205,7 +1404,7 @@ export function computeDribbleTouch(input: DribbleTouchInput): { vx: number; vz:
   const errZ = targetZ - input.ballZ;
 
   // Responsive touch spring (velocity-driven so ball rolls naturally across turf instead of teleporting)
-  const stiffness = 10 + driNorm * 9 + (techBonus > 0 ? 3.5 : 0);
+  const stiffness = 10 + driNorm * 9.5 + (techBonus > 0 ? 4 : 0);
   const desiredVx = input.playerVx * 1.03 + errX * stiffness;
   const desiredVz = input.playerVz * 1.03 + errZ * stiffness;
 
@@ -1289,9 +1488,21 @@ export function resolveTackleContest(
   const carrierBallDist = Math.hypot(ballX - carrier.x, ballZ - carrier.z);
   const closerBonus = tacklerBallDist < carrierBallDist ? 16 : 0;
   const carrierBruiserBonus =
-    carrier.bruiserTier === 'gold' ? 14 : carrier.bruiserTier === 'silver' ? 7 : 0;
+    carrier.bruiserTier === 'gold_plus'
+      ? 24
+      : carrier.bruiserTier === 'gold'
+        ? 14
+        : carrier.bruiserTier === 'silver'
+          ? 7
+          : 0;
   const tacklerBruiserBonus =
-    tackler.bruiserTier === 'gold' ? 16 : tackler.bruiserTier === 'silver' ? 8 : 0;
+    tackler.bruiserTier === 'gold_plus'
+      ? 26
+      : tackler.bruiserTier === 'gold'
+        ? 16
+        : tackler.bruiserTier === 'silver'
+          ? 8
+          : 0;
 
   const holdScore =
     carrier.dri * 0.52 +
@@ -1355,16 +1566,23 @@ export function computeShotVelocity(
 
   const finesseTier = getPlayStyleTier(playstyles, 'finesse');
   const powerTier = getPlayStyleTier(playstyles, 'powershot');
+  const trivelaTier = getPlayStyleTier(playstyles, 'trivela');
 
   const clampedPower = Math.max(0.15, Math.min(1, power01));
-  const statFactor = 0.86 + (shootingStat / 100) * 0.28; // 80 SHO -> 1.084, 94 SHO -> 1.123
+  const statFactor = 0.86 + (shootingStat / 100) * 0.28; // Scales naturally above 100 SHO too!
   let modeSpeedMult = mode === 'power' ? 1.35 : mode === 'finesse' ? 1.02 : 1.04;
   if (mode === 'power' || mode === 'normal') {
-    if (powerTier === 'gold') modeSpeedMult *= 1.22;
+    if (powerTier === 'gold_plus') modeSpeedMult *= 1.34;
+    else if (powerTier === 'gold') modeSpeedMult *= 1.22;
     else if (powerTier === 'silver') modeSpeedMult *= 1.12;
   } else if (mode === 'finesse') {
-    if (finesseTier === 'gold') modeSpeedMult *= 1.08;
+    if (finesseTier === 'gold_plus') modeSpeedMult *= 1.14;
+    else if (finesseTier === 'gold') modeSpeedMult *= 1.08;
     else if (finesseTier === 'silver') modeSpeedMult *= 1.04;
+  }
+  if (trivelaTier && mode !== 'power') {
+    modeSpeedMult *=
+      trivelaTier === 'gold_plus' ? 1.16 : trivelaTier === 'gold' ? 1.09 : 1.04;
   }
   const baseSpeed = (18.5 + clampedPower * 22) * statFactor * modeSpeedMult;
 
@@ -1372,14 +1590,34 @@ export function computeShotVelocity(
   const ax = aimDirX / aimLen;
   const az = aimDirZ / aimLen;
 
-  // Finesse curves inward toward far post; Finesse PlayStyle (Silver/Gold) dramatically whips bend & swerve!
-  const finesseSpinMult = finesseTier === 'gold' ? 1.92 : finesseTier === 'silver' ? 1.48 : 1.0;
+  // Finesse & Trivela curve shots visibly around GK; PlayStyle++ dramatically boosts Magnus bend!
+  const finesseSpinMult =
+    finesseTier === 'gold_plus'
+      ? 2.42
+      : finesseTier === 'gold'
+        ? 1.92
+        : finesseTier === 'silver'
+          ? 1.48
+          : 1.0;
+  const trivelaSpinMult =
+    trivelaTier === 'gold_plus'
+      ? 2.15
+      : trivelaTier === 'gold'
+        ? 1.65
+        : trivelaTier === 'silver'
+          ? 1.25
+          : 0;
+  const goalDirSign = targetGoalX > 0 ? 1 : -1;
+  const curveSign = shooterZ > 0 ? -1 : 1;
+
   const spinY =
     mode === 'finesse'
-      ? (shooterZ > 0 ? -1 : 1) * (targetGoalX > 0 ? 1 : -1) * (13 + clampedPower * 7) * finesseSpinMult
+      ? curveSign * goalDirSign * (13 + clampedPower * 7) * Math.max(finesseSpinMult, trivelaSpinMult * 0.92)
       : mode === 'power'
         ? (rng() - 0.5) * 1.4
-        : (rng() - 0.5) * 3.5;
+        : trivelaTier
+          ? -curveSign * goalDirSign * (10.5 + clampedPower * 5.5) * trivelaSpinMult
+          : (rng() - 0.5) * 3.5;
 
   // Project player's aim ray onto the goal line so aiming at corners genuinely beats the GK
   const toGoalX = targetGoalX - shooterX;
@@ -1388,11 +1626,18 @@ export function computeShotVelocity(
     ? shooterZ + (az / ax) * toGoalX
     : aimDirZ * 5.2;
 
-  // Bias finesse wider in the pre-curl direction so whip visibly bends outside-to-inside past the GK
-  const finesseCompMult = finesseTier === 'gold' ? 2.05 : finesseTier === 'silver' ? 1.55 : 1.0;
+  // Bias pre-curl line outside-to-inside so whip visibly bends past GK into corner
+  const finesseCompMult =
+    finesseTier === 'gold_plus'
+      ? 2.5
+      : finesseTier === 'gold'
+        ? 2.05
+        : finesseTier === 'silver'
+          ? 1.55
+          : 1.0;
   const curveComp =
-    mode === 'finesse'
-      ? -(targetGoalX > 0 ? 1 : -1) * Math.sign(spinY) * 1.12 * finesseCompMult
+    mode === 'finesse' || (trivelaTier && mode === 'normal')
+      ? -goalDirSign * Math.sign(spinY || 1) * 1.12 * (mode === 'finesse' ? finesseCompMult : trivelaSpinMult * 0.85)
       : 0;
 
   const assistedGoalZ =
@@ -1410,14 +1655,17 @@ export function computeShotVelocity(
   let dirX = forwardDot > 0.2 ? gx * 0.84 + ax * 0.16 : ax;
   let dirZ = forwardDot > 0.2 ? gz * 0.84 + az * 0.16 : az;
 
-  // Slight human variance reduced by shooting stat & finesse PlayStyle precision
+  // Slight human variance reduced by shooting stat (safe for 100+ shooting) & Finesse/Trivela tier
   const precisionMult =
-    mode === 'finesse' && finesseTier === 'gold'
-      ? 0.4
-      : mode === 'finesse' && finesseTier === 'silver'
-        ? 0.68
-        : 1.0;
-  const spread = ((100 - shootingStat) / 100) * 0.07 * precisionMult * (rng() - 0.5);
+    mode === 'finesse' && finesseTier === 'gold_plus'
+      ? 0.22
+      : mode === 'finesse' && finesseTier === 'gold'
+        ? 0.4
+        : mode === 'finesse' && finesseTier === 'silver'
+          ? 0.68
+          : 1.0;
+  const clampedStatSpread = Math.max(4, 100 - Math.min(96, shootingStat));
+  const spread = (clampedStatSpread / 100) * 0.07 * precisionMult * (rng() - 0.5);
   dirZ += spread;
   const norm = Math.hypot(dirX, dirZ) || 1;
   dirX /= norm;

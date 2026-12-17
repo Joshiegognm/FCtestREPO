@@ -476,6 +476,8 @@ export class StadiumMatchEngine {
   private ballTrailColor = 0xfacc15;
   private ballTrailAccum = 0;
   private rapidTrailAccum = 0;
+  private quickstepBurstTimer = 0;
+  private wasSprintingLastFrame = false;
   private lastShotPowerTier: PlayStyleTier | null = null;
   private lastShotFinesseTier: PlayStyleTier | null = null;
   private switchCandidatesScratch: SwitchCandidate[] = [];
@@ -2220,6 +2222,7 @@ export class StadiumMatchEngine {
 
     const finesseTier = getPlayStyleTier(user.card.playstyles, 'finesse');
     const powerTier = getPlayStyleTier(user.card.playstyles, 'powershot');
+    const trivelaTier = getPlayStyleTier(user.card.playstyles, 'trivela');
 
     const vel = computeShotVelocity(
       user.x,
@@ -2248,21 +2251,29 @@ export class StadiumMatchEngine {
     if (Math.abs(user.z) < 22) this.stats.homeShotsOnTarget += 1;
 
     this.lastShotPowerTier = shotMode !== 'finesse' ? powerTier : null;
-    this.lastShotFinesseTier = shotMode === 'finesse' ? finesseTier : null;
+    this.lastShotFinesseTier = shotMode === 'finesse' ? (finesseTier ?? trivelaTier) : shotMode === 'normal' ? trivelaTier : null;
 
     if (shotMode === 'finesse') {
-      this.ballTrailTimer = finesseTier ? 1.15 : 0.72;
-      this.ballTrailColor = finesseTier ? 0xc084fc : 0xfacc15;
+      const fTier = finesseTier ?? trivelaTier;
+      this.ballTrailTimer = fTier === 'gold_plus' ? 1.45 : fTier ? 1.15 : 0.72;
+      this.ballTrailColor = finesseTier ? 0xc084fc : trivelaTier ? 0x38bdf8 : 0xfacc15;
       if (finesseTier) this.triggerPlayStyleFlash('FINESSE SHOT', finesseTier, '#c084fc');
+      else if (trivelaTier) this.triggerPlayStyleFlash('TRIVELA', trivelaTier, '#38bdf8');
       soundEngine.playKick(Math.min(1, 0.58 + power * 0.42));
-      this.spawnParticles(this.ball.x, 0.14, this.ball.z, finesseTier ? 14 : 8, this.ballTrailColor, 5.2);
+      this.spawnParticles(this.ball.x, 0.14, this.ball.z, fTier === 'gold_plus' ? 18 : fTier ? 14 : 8, this.ballTrailColor, 5.4);
     } else if (shotMode === 'power' || powerTier) {
-      this.ballTrailTimer = powerTier ? 0.95 : 0.55;
+      this.ballTrailTimer = powerTier === 'gold_plus' ? 1.25 : powerTier ? 0.95 : 0.55;
       this.ballTrailColor = 0xf97316;
       if (powerTier) this.triggerPlayStyleFlash('POWER SHOT', powerTier, '#f97316');
-      this.shakeTrauma = Math.min(1, this.shakeTrauma + (powerTier === 'gold' ? 0.48 : 0.32));
+      this.shakeTrauma = Math.min(1, this.shakeTrauma + (powerTier === 'gold_plus' ? 0.62 : powerTier === 'gold' ? 0.48 : 0.32));
       soundEngine.playKick(1.0);
-      this.spawnParticles(this.ball.x, 0.14, this.ball.z, 14, 0xf59e0b, 6.8);
+      this.spawnParticles(this.ball.x, 0.14, this.ball.z, powerTier === 'gold_plus' ? 18 : 14, 0xf59e0b, 7.0);
+    } else if (trivelaTier) {
+      this.ballTrailTimer = trivelaTier === 'gold_plus' ? 1.15 : 0.88;
+      this.ballTrailColor = 0x38bdf8;
+      this.triggerPlayStyleFlash('TRIVELA', trivelaTier, '#38bdf8');
+      soundEngine.playKick(Math.min(1, 0.62 + power * 0.38));
+      this.spawnParticles(this.ball.x, 0.14, this.ball.z, trivelaTier === 'gold_plus' ? 16 : 11, 0x38bdf8, 5.6);
     } else {
       soundEngine.playKick(Math.min(1, 0.55 + power * 0.45));
       this.spawnParticles(this.ball.x, 0.1, this.ball.z, 8, 0x86efac, 4.5);
@@ -2279,8 +2290,10 @@ export class StadiumMatchEngine {
       .map((p) => ({ index: p.index, x: p.x, z: p.z, vx: p.vx, vz: p.vz }));
 
     const target = computePassTarget(user.x, user.z, aim.dx, aim.dz, mates, user.index);
+    const deadballTier = getPlayStyleTier(user.card.playstyles, 'deadball');
+    const dbMult = deadballTier === 'gold_plus' ? 1.24 : deadballTier === 'gold' ? 1.15 : deadballTier === 'silver' ? 1.07 : 1.0;
     const pasBonus = 0.9 + (user.card.stats.pas / 100) * 0.22;
-    const spd = (15 + power * 13) * pasBonus;
+    const spd = (15 + power * 13) * pasBonus * dbMult;
     if (target) {
       const dx = target.targetX - this.ball.x;
       const dz = target.targetZ - this.ball.z;
@@ -2293,8 +2306,11 @@ export class StadiumMatchEngine {
       this.ball.vx = aim.dx * spd;
       this.ball.vz = aim.dz * spd;
     }
-    this.ball.vy = 6.2 + power * 5.2;
-    this.ball.spinY = 0;
+    this.ball.vy = (6.2 + power * 5.2) * (deadballTier ? 1.06 : 1.0);
+    // Dead Ball PlayStyle adds whipped lateral curl onto crosses & lofted passes
+    this.ball.spinY = deadballTier
+      ? (user.z >= 0 ? -1 : 1) * (deadballTier === 'gold_plus' ? 18 : deadballTier === 'gold' ? 13 : 8.5)
+      : 0;
     this.ball.lastTouchTeam = 'home';
     this.ball.lastTouchPlayerName = user.card.shortName;
     this.lastControlPlayer = null;
@@ -2304,6 +2320,12 @@ export class StadiumMatchEngine {
     user.kickTimer = 0.28;
     user.touchCooldown = 0.26;
     soundEngine.playKick(0.7);
+    if (deadballTier) {
+      this.ballTrailTimer = deadballTier === 'gold_plus' ? 1.05 : 0.78;
+      this.ballTrailColor = 0xf59e0b;
+      this.triggerPlayStyleFlash('DEAD BALL', deadballTier, '#f59e0b');
+      this.spawnParticles(this.ball.x, 0.25, this.ball.z, deadballTier === 'gold_plus' ? 14 : 9, 0xf59e0b, 5.2);
+    }
   }
 
   private handleUserActions(dt: number) {
@@ -2425,7 +2447,8 @@ export class StadiumMatchEngine {
       const target = computePassTarget(ctrlUser.x, ctrlUser.z, aim.dx, aim.dz, mates, ctrlUser.index);
       const pasFactor = 0.88 + (ctrlUser.card.stats.pas / 100) * 0.26;
       const tikiTier = getPlayStyleTier(ctrlUser.card.playstyles, 'tikitaka');
-      const tikiSpeedMult = tikiTier === 'gold' ? 1.24 : tikiTier === 'silver' ? 1.12 : 1.0;
+      const tikiSpeedMult =
+        tikiTier === 'gold_plus' ? 1.38 : tikiTier === 'gold' ? 1.24 : tikiTier === 'silver' ? 1.12 : 1.0;
 
       const baseSpd = (throughActive ? 23 : 19.5) * pasFactor * tikiSpeedMult;
       if (target) {
@@ -2434,7 +2457,7 @@ export class StadiumMatchEngine {
         const dx = leadX - this.ball.x;
         const dz = leadZ - this.ball.z;
         const dist = Math.hypot(dx, dz) || 1;
-        const passSpd = Math.min(32, Math.max(14, dist * 1.15 * pasFactor * tikiSpeedMult + (throughActive ? 4 : 0)));
+        const passSpd = Math.min(34, Math.max(14, dist * 1.15 * pasFactor * tikiSpeedMult + (throughActive ? 4 : 0)));
         this.ball.vx = (dx / dist) * passSpd;
         this.ball.vz = (dz / dist) * passSpd;
         this.userControlledIdx = target.targetIndex;
@@ -2455,10 +2478,10 @@ export class StadiumMatchEngine {
       ctrlUser.touchCooldown = 0.22;
       soundEngine.playKick(0.45);
       if (tikiTier) {
-        this.ballTrailTimer = 0.55;
+        this.ballTrailTimer = tikiTier === 'gold_plus' ? 0.8 : 0.55;
         this.ballTrailColor = 0x10b981;
         this.triggerPlayStyleFlash('TIKI-TAKA', tikiTier, '#10b981');
-        this.spawnParticles(this.ball.x, 0.22, this.ball.z, 8, 0x10b981, 4.4);
+        this.spawnParticles(this.ball.x, 0.22, this.ball.z, tikiTier === 'gold_plus' ? 12 : 8, 0x10b981, 4.6);
       }
     } else if (
       (tacklePressed ||
@@ -2475,9 +2498,18 @@ export class StadiumMatchEngine {
         const defScale = 1 + (ctrlUser.card.stats.def / 100) * 0.2;
         ctrlUser.vx += aim.dx * 7.4 * defScale;
         ctrlUser.vz += aim.dz * 7.4 * defScale;
+        const userInterceptTier = getPlayStyleTier(ctrlUser.card.playstyles, 'intercept');
+        const tackleReach =
+          userInterceptTier === 'gold_plus'
+            ? 2.5
+            : userInterceptTier === 'gold'
+              ? 2.28
+              : userInterceptTier === 'silver'
+                ? 2.1
+                : 1.95;
         if (this.lastControlPlayer && this.lastControlPlayer.team !== 'home') {
           this.resolveDualContest(this.lastControlPlayer, ctrlUser, false);
-        } else if (this.isBallNearPlayer(ctrlUser, 1.95)) {
+        } else if (this.isBallNearPlayer(ctrlUser, tackleReach)) {
           this.stats.homeTackles += 1;
           this.lastControlPlayer = null;
           this.ball.vx = aim.dx * 9.2;
@@ -2487,7 +2519,12 @@ export class StadiumMatchEngine {
           this.ball.lastTouchPlayerName = ctrlUser.card.shortName;
           ctrlUser.touchCooldown = 0.16;
           soundEngine.playKick(0.4);
-          this.spawnParticles(this.ball.x, 0.1, this.ball.z, 6, 0x86efac, 3);
+          if (userInterceptTier) {
+            this.triggerPlayStyleFlash('INTERCEPT', userInterceptTier, '#14b8a6');
+            this.spawnParticles(this.ball.x, 0.12, this.ball.z, 10, 0x14b8a6, 4.2);
+          } else {
+            this.spawnParticles(this.ball.x, 0.1, this.ball.z, 6, 0x86efac, 3);
+          }
         }
       }
     }
@@ -2501,38 +2538,72 @@ export class StadiumMatchEngine {
       ctrlUser.stamina > 8 &&
       inputLen > 0.1 &&
       throttle > 0.65;
+
     const rapidTier = getPlayStyleTier(ctrlUser.card.playstyles, 'rapid');
-    const rapidMult = rapidTier === 'gold' ? 1.14 : rapidTier === 'silver' ? 1.07 : 1.0;
+    const quickstepTier = getPlayStyleTier(ctrlUser.card.playstyles, 'quickstep');
+    const relentlessTier = getPlayStyleTier(ctrlUser.card.playstyles, 'relentless');
+    const interceptTier = getPlayStyleTier(ctrlUser.card.playstyles, 'intercept');
+
+    if (this.quickstepBurstTimer > 0) {
+      this.quickstepBurstTimer = Math.max(0, this.quickstepBurstTimer - dt);
+    }
+    if (sprinting && !this.wasSprintingLastFrame && quickstepTier) {
+      this.quickstepBurstTimer = 0.65;
+      this.triggerPlayStyleFlash('QUICK STEP', quickstepTier, '#84cc16');
+      this.spawnParticles(ctrlUser.x, 0.18, ctrlUser.z, quickstepTier === 'gold_plus' ? 12 : 8, 0x84cc16, 4.6);
+    }
+    this.wasSprintingLastFrame = sprinting;
+
+    const rapidMult =
+      rapidTier === 'gold_plus' ? 1.22 : rapidTier === 'gold' ? 1.14 : rapidTier === 'silver' ? 1.07 : 1.0;
+    const quickstepBurstMult =
+      sprinting && this.quickstepBurstTimer > 0 && quickstepTier
+        ? quickstepTier === 'gold_plus'
+          ? 1.18
+          : quickstepTier === 'gold'
+            ? 1.12
+            : 1.07
+        : 1.0;
+
     const baseSpeed = 6.2 + (ctrlUser.card.stats.pac / 100) * 3.3;
     let maxSpeed =
       baseSpeed *
-      (sprinting ? 1.32 * rapidMult : isShielding ? 0.68 : 1.0) *
+      (sprinting ? 1.32 * rapidMult * quickstepBurstMult : isShielding ? 0.68 : 1.0) *
       (throttle || 1);
     if (ctrlUser.stumbleTimer > 0) maxSpeed *= 0.35;
 
     if (ctrlUser.skillTimer > 0 && ctrlUser.skillType) {
       const prof = getSkillMoveProfile(ctrlUser.skillType);
       const ctrlTechTier = getPlayStyleTier(ctrlUser.card.playstyles, 'technical');
-      const techBoost = ctrlTechTier === 'gold' ? 1.14 : ctrlTechTier === 'silver' ? 1.07 : 1.0;
+      const techBoost =
+        ctrlTechTier === 'gold_plus' ? 1.22 : ctrlTechTier === 'gold' ? 1.14 : ctrlTechTier === 'silver' ? 1.07 : 1.0;
       maxSpeed *= prof.speedBoost * techBoost;
     }
 
     const targetVx = ix * maxSpeed;
     const targetVz = iz * maxSpeed;
-    const turnResponsiveness = 11.5 + (ctrlUser.card.stats.dri / 100) * 3.5;
+    const quickstepTurnBonus =
+      quickstepTier === 'gold_plus' ? 10 : quickstepTier === 'gold' ? 6.5 : quickstepTier === 'silver' ? 3.5 : 0;
+    const turnResponsiveness = 11.5 + (ctrlUser.card.stats.dri / 100) * 3.5 + quickstepTurnBonus;
     const accel = 1 - Math.exp(-turnResponsiveness * dt);
     ctrlUser.vx = THREE.MathUtils.lerp(ctrlUser.vx, targetVx, accel);
     ctrlUser.vz = THREE.MathUtils.lerp(ctrlUser.vz, targetVz, accel);
 
-    const phyRecovery = 8.5 + (ctrlUser.card.stats.phy / 100) * 3.5;
-    const rapidDrainFactor = rapidTier === 'gold' ? 0.55 : rapidTier === 'silver' ? 0.72 : 1.0;
+    const relentlessRecMult =
+      relentlessTier === 'gold_plus' ? 2.5 : relentlessTier === 'gold' ? 1.85 : relentlessTier === 'silver' ? 1.4 : 1.0;
+    const relentlessDrainMult =
+      relentlessTier === 'gold_plus' ? 0.25 : relentlessTier === 'gold' ? 0.45 : relentlessTier === 'silver' ? 0.68 : 1.0;
+    const phyRecovery = (8.5 + (ctrlUser.card.stats.phy / 100) * 3.5) * relentlessRecMult;
+    const rapidDrainFactor =
+      (rapidTier === 'gold_plus' ? 0.38 : rapidTier === 'gold' ? 0.55 : rapidTier === 'silver' ? 0.72 : 1.0) *
+      relentlessDrainMult;
     if (sprinting) {
       ctrlUser.stamina = Math.max(0, ctrlUser.stamina - dt * 15 * rapidDrainFactor);
       if (rapidTier) {
         this.rapidTrailAccum += dt;
         if (this.rapidTrailAccum >= 0.09) {
           this.rapidTrailAccum = 0;
-          this.spawnParticles(ctrlUser.x, 0.15, ctrlUser.z, 2, 0x06b6d4, 2.5);
+          this.spawnParticles(ctrlUser.x, 0.15, ctrlUser.z, rapidTier === 'gold_plus' ? 3 : 2, 0x06b6d4, 2.5);
         }
       }
     } else {
@@ -2544,28 +2615,40 @@ export class StadiumMatchEngine {
     }
 
     // Loose ball claim or active physical dribble touch for user (velocity-driven, no ball teleport)
+    const interceptReach =
+      interceptTier === 'gold_plus' ? 2.35 : interceptTier === 'gold' ? 1.95 : interceptTier === 'silver' ? 1.65 : 1.35;
     if (
       this.lastControlPlayer === null &&
-      this.isBallNearPlayer(ctrlUser, 1.35) &&
+      this.isBallNearPlayer(ctrlUser, interceptReach) &&
       this.ball.y < 1.45 &&
       ctrlUser.kickTimer <= 0 &&
       ctrlUser.touchCooldown <= 0 &&
       ctrlUser.stumbleTimer <= 0
     ) {
+      const wasAwayBall = this.ball.lastTouchTeam === 'away';
       this.lastControlPlayer = ctrlUser;
       const tikiFirstTouch = getPlayStyleTier(ctrlUser.card.playstyles, 'tikitaka');
-      const retain = tikiFirstTouch === 'gold' ? 0.1 : tikiFirstTouch === 'silver' ? 0.16 : 0.25;
+      const retain =
+        tikiFirstTouch === 'gold_plus' ? 0.04 : tikiFirstTouch === 'gold' ? 0.1 : tikiFirstTouch === 'silver' ? 0.16 : 0.25;
       // First-touch cushion toward player's velocity
       this.ball.vx = this.ball.vx * retain + ctrlUser.vx * 0.85;
       this.ball.vz = this.ball.vz * retain + ctrlUser.vz * 0.85;
       this.ball.lastTouchTeam = 'home';
       this.ball.lastTouchPlayerName = ctrlUser.card.shortName;
+      if (wasAwayBall && interceptTier) {
+        this.triggerPlayStyleFlash('INTERCEPT', interceptTier, '#14b8a6');
+        this.spawnParticles(this.ball.x, 0.2, this.ball.z, interceptTier === 'gold_plus' ? 12 : 8, 0x14b8a6, 4.4);
+      }
     } else if (
       this.lastControlPlayer &&
       this.lastControlPlayer.team !== 'home' &&
       ctrlUser.touchCooldown <= 0 &&
       ctrlUser.stumbleTimer <= 0 &&
-      this.isBallNearPlayer(ctrlUser, ctrlUser.tackleTimer > 0 ? 1.55 : 1.05)
+      this.isBallNearPlayer(
+        ctrlUser,
+        (ctrlUser.tackleTimer > 0 ? 1.55 : 1.05) +
+          (interceptTier === 'gold_plus' ? 0.52 : interceptTier === 'gold' ? 0.34 : interceptTier === 'silver' ? 0.18 : 0),
+      )
     ) {
       this.resolveDualContest(this.lastControlPlayer, ctrlUser, false);
     }
@@ -2580,7 +2663,8 @@ export class StadiumMatchEngine {
       const ctrlTechTier = getPlayStyleTier(ctrlUser.card.playstyles, 'technical');
       if (ctrlUser.skillTimer > 0 && ctrlUser.skillType) {
         const prof = getSkillMoveProfile(ctrlUser.skillType);
-        const techLat = ctrlTechTier === 'gold' ? 1.3 : ctrlTechTier === 'silver' ? 1.15 : 1.0;
+        const techLat =
+          ctrlTechTier === 'gold_plus' ? 1.45 : ctrlTechTier === 'gold' ? 1.3 : ctrlTechTier === 'silver' ? 1.15 : 1.0;
         lateral =
           Math.sin((ctrlUser.skillTimer / prof.duration) * Math.PI) *
           prof.lateralShift *
@@ -2678,7 +2762,12 @@ export class StadiumMatchEngine {
           (p.team === 'home' && p.index === nearestHomeIdx) ||
           (p.team === 'away' && p.index === nearestAwayIdx);
 
-        // Claim loose ball or contest carrier using physical tackle/shielding rules
+        // Claim loose ball or contest carrier using physical tackle/shielding + Intercept PlayStyle rules
+        const aiInterceptTier = getPlayStyleTier(p.card.playstyles, 'intercept');
+        const aiClaimReach =
+          p.tackleTimer > 0
+            ? 1.55 + (aiInterceptTier === 'gold_plus' ? 0.55 : aiInterceptTier ? 0.28 : 0)
+            : 1.18 + (aiInterceptTier === 'gold_plus' ? 0.72 : aiInterceptTier === 'gold' ? 0.45 : aiInterceptTier === 'silver' ? 0.22 : 0);
         let justHandedToUser = false;
         if (
           !isGk &&
@@ -2686,7 +2775,7 @@ export class StadiumMatchEngine {
           p.touchCooldown <= 0 &&
           p.stumbleTimer <= 0 &&
           this.ball.y < 1.35 &&
-          this.isBallNearPlayer(p, p.tackleTimer > 0 ? 1.55 : 1.18)
+          this.isBallNearPlayer(p, aiClaimReach)
         ) {
           if (this.lastControlPlayer === null) {
             this.lastControlPlayer = p;
@@ -2866,6 +2955,9 @@ export class StadiumMatchEngine {
             } else if (decision.action === 'shoot') {
               const aimDx = goalX - p.x;
               const aimDz = decision.aimCornerZ - p.z;
+              const aiFinesse = getPlayStyleTier(p.card.playstyles, 'finesse');
+              const aiPower = getPlayStyleTier(p.card.playstyles, 'powershot');
+              const aiShotMode: ShotMode = aiPower ? 'power' : aiFinesse || Math.random() > 0.5 ? 'finesse' : 'normal';
               const shot = computeShotVelocity(
                 p.x,
                 p.z,
@@ -2874,8 +2966,12 @@ export class StadiumMatchEngine {
                 aimDz,
                 0.72 + Math.random() * 0.24,
                 p.card.stats.sho,
-                Math.random() > 0.5 ? 'finesse' : 'normal',
+                aiShotMode,
+                Math.random,
+                p.card.playstyles,
               );
+              this.lastShotPowerTier = aiShotMode !== 'finesse' ? aiPower : null;
+              this.lastShotFinesseTier = aiShotMode === 'finesse' ? (aiFinesse ?? getPlayStyleTier(p.card.playstyles, 'trivela')) : null;
               this.lastControlPlayer = null;
               this.ball.vx = shot.vx;
               this.ball.vy = shot.vy;
@@ -2959,6 +3055,8 @@ export class StadiumMatchEngine {
               isSprinting: aiSprint,
               lateralOffset: 0,
               dt,
+              technicalTier: getPlayStyleTier(p.card.playstyles, 'technical'),
+              rapidTier: getPlayStyleTier(p.card.playstyles, 'rapid'),
             });
             this.ball.vx = touch.vx;
             this.ball.vz = touch.vz;
@@ -2970,9 +3068,13 @@ export class StadiumMatchEngine {
         const dx = targetX - p.x;
         const dz = targetZ - p.z;
         const dist = Math.hypot(dx, dz);
-        const sprintBoost = aiSprint ? 1.18 : 0.94;
+        const aiRapid = getPlayStyleTier(p.card.playstyles, 'rapid');
+        const aiQuickstep = getPlayStyleTier(p.card.playstyles, 'quickstep');
+        const aiRapidMult = aiRapid === 'gold_plus' ? 1.15 : aiRapid === 'gold' ? 1.09 : aiRapid === 'silver' ? 1.04 : 1.0;
+        const aiQsMult = aiQuickstep === 'gold_plus' ? 1.08 : aiQuickstep ? 1.04 : 1.0;
+        const sprintBoost = (aiSprint ? 1.18 : 0.94) * (aiSprint ? aiRapidMult * aiQsMult : 1.0);
         let aiSpeed = (5.6 + (p.card.stats.pac / 100) * 2.9) * aiPaceScale * sprintBoost;
-        if (isGk) aiSpeed = Math.min(aiSpeed * 0.72, 6.2);
+        if (isGk) aiSpeed = Math.min(aiSpeed * 0.72, 6.2 + Math.max(0, p.card.ovr - 95) * 0.08);
         if (p.stumbleTimer > 0) aiSpeed *= 0.35;
 
         if (dist > 0.35) {

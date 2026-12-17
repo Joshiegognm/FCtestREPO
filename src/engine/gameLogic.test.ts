@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   advanceTournamentRound,
+  applyBotOverdriveClub,
   calculateQuickSellValue,
   calculateTeamChemistry,
   calculateTeamRating,
@@ -18,9 +19,14 @@ import {
   generatePackCards,
   getEffectiveCard,
   getMatchTrainingPoints,
+  getPackRevealTier,
   HALF_GOAL_WIDTH,
   HALF_LENGTH,
+  MAX_OVR_RATING,
   MAX_PLAYER_LEVEL,
+  MAX_STAT_RATING,
+  openTpPack,
+  PLAYSTYLE_LIST,
   PLAYSTYLE_UNLOCK_LEVEL,
   resolveGkSaveContest,
   resolveTackleContest,
@@ -488,10 +494,10 @@ test('getMatchTrainingPoints awards TP on wins & draws and zero on losses', () =
   assert.ok(getMatchTrainingPoints(3, 1, 'ultimate_team') >= 10);
 });
 
-test('Player leveling trains stats up to Lv 40 and increases OVR by +1 every 5 levels', () => {
+test('Player leveling trains stats & OVR past 100 up to Lv 40 and increases OVR by +1 every 5 levels', () => {
   const baseCard = ALL_PLAYER_CARDS.find((c) => c.ovr === 78) ?? ALL_PLAYER_CARDS[0];
   let owned = createStarterOwnedPlayer(baseCard, 'test_train_1');
-  let tp = 60;
+  let tp = 120;
 
   // Train 5 levels focused on SHO -> stats increase and OVR goes up by +1
   for (let i = 0; i < 5; i++) {
@@ -502,7 +508,7 @@ test('Player leveling trains stats up to Lv 40 and increases OVR by +1 every 5 l
   }
   const lv5Card = getEffectiveCard(owned);
   assert.equal(owned.level, 5);
-  assert.equal(lv5Card.ovr, Math.min(99, baseCard.ovr + 1));
+  assert.equal(lv5Card.ovr, Math.min(MAX_OVR_RATING, baseCard.ovr + 1));
   assert.ok(lv5Card.stats.sho > baseCard.stats.sho);
 
   // Train all the way to MAX_PLAYER_LEVEL (40) -> +8 OVR and caps at Lv 40
@@ -514,17 +520,33 @@ test('Player leveling trains stats up to Lv 40 and increases OVR by +1 every 5 l
   }
   const lv40Card = getEffectiveCard(owned);
   assert.equal(owned.level, MAX_PLAYER_LEVEL);
-  assert.equal(lv40Card.ovr, Math.min(99, baseCard.ovr + 8));
+  assert.equal(lv40Card.ovr, Math.min(MAX_OVR_RATING, baseCard.ovr + 8));
   assert.equal(trainOwnedPlayerLevel(owned, 'balanced', tp), null, 'Cannot train past Lv 40');
+
+  // High-rated 95+ card surpasses 100 OVR & 100+ stats when trained!
+  const eliteCard = ALL_PLAYER_CARDS.find((c) => c.ovr >= 94) ?? RETRO_EVENT_CARDS[0];
+  let eliteOwned = createStarterOwnedPlayer(eliteCard, 'test_over100');
+  let eliteTp = 60;
+  for (let i = 0; i < MAX_PLAYER_LEVEL; i++) {
+    const res = trainOwnedPlayerLevel(eliteOwned, 'sho', eliteTp);
+    if (!res) break;
+    eliteOwned = res.updated;
+    eliteTp = res.remainingTp;
+  }
+  const maxedElite = getEffectiveCard(eliteOwned);
+  assert.ok(maxedElite.ovr >= 101 && maxedElite.ovr <= MAX_OVR_RATING, 'Trained star breaks 100 OVR');
+  assert.ok(maxedElite.stats.sho >= 100 && maxedElite.stats.sho <= MAX_STAT_RATING, 'Stats break 100');
 });
 
-test('PlayStyles unlock at Lv 15+ and upgrade from Silver to Gold tier', () => {
+test('11 PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
+  assert.equal(PLAYSTYLE_LIST.length, 11, 'Catalog includes original 6 plus 5 new PlayStyles');
+
   const plainCard = { ...ALL_PLAYER_CARDS[0], playstyles: [] };
   let owned = createStarterOwnedPlayer(plainCard, 'test_ps_1');
-  let tp = 40;
+  let tp = 60;
 
   // Below Lv 15 cannot unlock PlayStyle
-  assert.equal(trainOwnedPlayerPlayStyle(owned, 'finesse', tp), null);
+  assert.equal(trainOwnedPlayerPlayStyle(owned, 'trivela', tp), null);
 
   for (let i = 0; i < PLAYSTYLE_UNLOCK_LEVEL; i++) {
     const res = trainOwnedPlayerLevel(owned, 'balanced', tp)!;
@@ -532,31 +554,38 @@ test('PlayStyles unlock at Lv 15+ and upgrade from Silver to Gold tier', () => {
     tp = res.remainingTp;
   }
 
-  // Unlock Silver Finesse
-  const silverRes = trainOwnedPlayerPlayStyle(owned, 'finesse', tp);
+  // Unlock Silver Trivela
+  const silverRes = trainOwnedPlayerPlayStyle(owned, 'trivela', tp);
   assert.ok(silverRes !== null);
   assert.equal(silverRes.grantedTier, 'silver');
   owned = silverRes.updated;
   tp = silverRes.remainingTp;
 
-  // Unlock Silver Rapid too
-  const rapidRes = trainOwnedPlayerPlayStyle(owned, 'rapid', tp);
-  assert.ok(rapidRes !== null);
-  owned = rapidRes.updated;
-  tp = rapidRes.remainingTp;
+  // Unlock Silver Quickstep too
+  const qsRes = trainOwnedPlayerPlayStyle(owned, 'quickstep', tp);
+  assert.ok(qsRes !== null);
+  owned = qsRes.updated;
+  tp = qsRes.remainingTp;
 
-  // Upgrade Finesse Silver -> Gold
-  const goldRes = trainOwnedPlayerPlayStyle(owned, 'finesse', tp);
+  // Upgrade Trivela Silver -> Gold
+  const goldRes = trainOwnedPlayerPlayStyle(owned, 'trivela', tp);
   assert.ok(goldRes !== null);
   assert.equal(goldRes.grantedTier, 'gold');
   owned = goldRes.updated;
   tp = goldRes.remainingTp;
 
-  // Cannot upgrade beyond Gold
-  assert.equal(trainOwnedPlayerPlayStyle(owned, 'finesse', tp), null);
+  // Upgrade Trivela Gold -> PlayStyle++ (gold_plus)
+  const plusPlusRes = trainOwnedPlayerPlayStyle(owned, 'trivela', tp);
+  assert.ok(plusPlusRes !== null);
+  assert.equal(plusPlusRes.grantedTier, 'gold_plus');
+  owned = plusPlusRes.updated;
+  tp = plusPlusRes.remainingTp;
+
+  // Cannot upgrade beyond PlayStyle++
+  assert.equal(trainOwnedPlayerPlayStyle(owned, 'trivela', tp), null);
   const eff = getEffectiveCard(owned);
-  assert.equal(eff.playstyles?.find((p) => p.id === 'finesse')?.tier, 'gold');
-  assert.equal(eff.playstyles?.find((p) => p.id === 'rapid')?.tier, 'silver');
+  assert.equal(eff.playstyles?.find((p) => p.id === 'trivela')?.tier, 'gold_plus');
+  assert.equal(eff.playstyles?.find((p) => p.id === 'quickstep')?.tier, 'silver');
 });
 
 test('Event cards (90-97 OVR) come with innate PlayStyles at Lv 0 and Event packs pull them', () => {
@@ -573,21 +602,25 @@ test('Event cards (90-97 OVR) come with innate PlayStyles at Lv 0 and Event pack
   }
 });
 
-test('Finesse PlayStyle bends and swerves ball noticeably more in flight than baseline', () => {
+test('Finesse++, Trivela, and Over-100 shooting scale smoothly without inverted spread', () => {
   const baseline = computeShotVelocity(20, 6, HALF_LENGTH, 1, 0, 0.85, 88, 'finesse', () => 0.5, []);
-  const goldFinesse = computeShotVelocity(
+  const goldPlusFinesse = computeShotVelocity(
     20,
     6,
     HALF_LENGTH,
     1,
     0,
     0.85,
-    88,
+    112,
     'finesse',
     () => 0.5,
-    [{ id: 'finesse', tier: 'gold' }],
+    [{ id: 'finesse', tier: 'gold_plus' }],
   );
-  assert.ok(Math.abs(goldFinesse.spinY) > Math.abs(baseline.spinY) * 1.6);
+  assert.ok(Math.abs(goldPlusFinesse.spinY) > Math.abs(baseline.spinY) * 2.0);
+  assert.ok(
+    Math.hypot(goldPlusFinesse.vx, goldPlusFinesse.vz) > Math.hypot(baseline.vx, baseline.vz),
+    '112 SHO + Finesse++ drives faster than baseline',
+  );
 
   // Step both balls over 0.4s of airborne curve (still in flight before goal net) and compare lateral bend
   const b1: BallState = {
@@ -605,12 +638,12 @@ test('Finesse PlayStyle bends and swerves ball noticeably more in flight than ba
     x: 20,
     y: 1.0,
     z: 6,
-    vx: goldFinesse.vx,
-    vy: goldFinesse.vy,
-    vz: goldFinesse.vz,
-    spinY: goldFinesse.spinY,
+    vx: goldPlusFinesse.vx,
+    vy: goldPlusFinesse.vy,
+    vz: goldPlusFinesse.vz,
+    spinY: goldPlusFinesse.spinY,
     lastTouchTeam: 'home',
-    lastTouchPlayerName: 'GoldFinesse',
+    lastTouchPlayerName: 'FinessePlusPlus',
   };
   for (let i = 0; i < 10; i++) {
     const r1 = stepBallPhysics(b1, 0.04);
@@ -619,8 +652,32 @@ test('Finesse PlayStyle bends and swerves ball noticeably more in flight than ba
     assert.equal(r2.goalScored, null);
   }
   const lateralB1 = b1.vz - baseline.vz;
-  const lateralB2 = b2.vz - goldFinesse.vz;
-  assert.ok(Math.abs(lateralB2) > Math.abs(lateralB1) * 1.5, 'Gold Finesse creates much stronger in-flight bend');
+  const lateralB2 = b2.vz - goldPlusFinesse.vz;
+  assert.ok(Math.abs(lateralB2) > Math.abs(lateralB1) * 1.8, 'Finesse++ creates dramatic in-flight bend');
 });
+
+test('TP Packs calculate rewards cleanly, Bot Overdrive exceeds 100 OVR, and Walkout tiers map accurately', () => {
+  const bought = openTpPack('tp_champions', () => 0.5);
+  assert.ok(bought.awardedTp >= 34 && bought.awardedTp <= 44);
+  assert.ok(bought.pack.cost > 0);
+
+  // Bot Overdrive boosts any club over 100 OVR & 100+ stats + Overdrive preset clubs exist
+  const boosted = applyBotOverdriveClub(RETRO_CLUBS[0], 104);
+  assert.ok(boosted.ovr >= 102, 'Overdrive club OVR is above 100');
+  assert.ok(boosted.players.some((p) => p.stats.sho >= 102), 'Overdrive stats exceed 100');
+  const presetOver100 = RETRO_CLUBS.find((c) => c.ovr >= 100);
+  assert.ok(presetOver100 !== undefined, 'Preset Overdrive 100+ Bot club exists in RETRO_CLUBS');
+
+  // 3-Tier Pack Walkout staging
+  const rareLow = { ...ALL_PLAYER_CARDS[0], ovr: 79, rarity: 'gold' as const };
+  const boardCard = { ...ALL_PLAYER_CARDS[0], ovr: 84, rarity: 'gold' as const };
+  const walkoutCard = { ...ALL_PLAYER_CARDS[0], ovr: 89, rarity: 'gold' as const };
+  const eventWalkout = RETRO_EVENT_CARDS[0];
+  assert.equal(getPackRevealTier(rareLow), 'standard');
+  assert.equal(getPackRevealTier(boardCard), 'board');
+  assert.equal(getPackRevealTier(walkoutCard), 'walkout');
+  assert.equal(getPackRevealTier(eventWalkout), 'walkout');
+});
+
 
 
