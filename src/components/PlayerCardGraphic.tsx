@@ -168,6 +168,57 @@ const PlayStyleChip: React.FC<{ ps: PlayerPlayStyle; compact?: boolean }> = ({ p
   );
 };
 
+const PlayerPortrait: React.FC<{ card: PlayerCard; jerseyFill: string; compact?: boolean }> = ({
+  card,
+  jerseyFill,
+  compact = false,
+}) => {
+  const isAfro = card.appearance.hairStyle === 'afro';
+  const isLong = card.appearance.hairStyle === 'long';
+  const isSlick = card.appearance.hairStyle === 'slick';
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      className={compact ? 'relative z-10 w-12 h-12 drop-shadow-md' : 'relative z-10 w-24 h-24 drop-shadow-lg'}
+      aria-hidden="true"
+    >
+      <ellipse cx="50" cy="96" rx="39" ry="4" fill="rgba(2,6,23,0.28)" />
+      <path d="M13 96 Q15 74 31 68 L40 64 H60 L69 68 Q85 74 87 96 Z" fill={jerseyFill} stroke="currentColor" strokeWidth="1.6" />
+      <path d="M31 72 L43 79 L50 74 L57 79 L69 72" fill="none" stroke="currentColor" strokeOpacity="0.5" strokeWidth="1.6" />
+      <path d="M42 54 H58 V70 Q50 78 42 70 Z" fill={card.appearance.skinTone} />
+      <ellipse cx="28.5" cy="43" rx="5" ry="8" fill={card.appearance.skinTone} />
+      <ellipse cx="71.5" cy="43" rx="5" ry="8" fill={card.appearance.skinTone} />
+      <ellipse cx="50" cy="42" rx="20" ry="25" fill={card.appearance.skinTone} stroke="rgba(15,23,42,0.4)" strokeWidth="1" />
+      {isAfro ? (
+        <path d="M29 39 Q25 17 43 12 Q62 5 72 23 Q78 32 71 42 Q70 22 53 22 Q39 20 30 42 Z" fill={card.appearance.hairColor} />
+      ) : (
+        <path d={isSlick
+          ? 'M29 39 Q26 17 43 14 Q60 8 71 24 Q77 31 70 41 Q65 28 53 26 Q42 24 31 40 Z'
+          : isLong
+            ? 'M29 40 Q25 18 43 14 Q61 8 71 25 L75 75 Q69 72 66 55 L68 36 Q50 25 31 42 L33 75 Q26 69 25 54 Z'
+            : 'M30 40 Q26 19 43 14 Q60 9 70 25 L70 38 Q61 27 51 27 Q39 26 30 41 Z'}
+          fill={card.appearance.hairColor}
+        />
+      )}
+      {isSlick && <path d="M40 18 Q54 8 67 20 Q59 21 50 25 Q43 25 40 18 Z" fill={card.appearance.hairColor} />}
+      {isAfro && <g fill={card.appearance.hairColor}>
+        <circle cx="35" cy="20" r="6" /><circle cx="45" cy="13" r="6" /><circle cx="56" cy="14" r="6" /><circle cx="66" cy="22" r="6" />
+      </g>}
+      <ellipse cx="42" cy="44" rx="2.2" ry="1.7" fill="#f8fafc" />
+      <ellipse cx="58" cy="44" rx="2.2" ry="1.7" fill="#f8fafc" />
+      <circle cx="42" cy="44" r="1.15" fill="#172033" />
+      <circle cx="58" cy="44" r="1.15" fill="#172033" />
+      <path d="M48 47 L50 52 L52 47" fill="none" stroke="rgba(70,35,25,0.62)" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M44 58 Q50 61 56 58" fill="none" stroke="rgba(91,44,39,0.72)" strokeWidth="1.3" strokeLinecap="round" />
+      {!compact && (
+        <text x="50" y="89" textAnchor="middle" fontSize="9" fontWeight="900" fill="currentColor" stroke="rgba(15,23,42,0.45)" strokeWidth="0.5">
+          {card.jerseyNumber}
+        </text>
+      )}
+    </svg>
+  );
+};
+
 export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
   card,
   compact = false,
@@ -208,25 +259,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
           </div>
         </div>
 
-        {/* Silhouette Jersey Crest SVG */}
-        <svg viewBox="0 0 48 44" className="relative z-10 w-9 h-8 my-0.5 drop-shadow-sm" aria-hidden="true">
-          <path
-            d="M14 6 L20 4 L24 8 L28 4 L34 6 L43 14 L38 22 L34 19 L34 40 L14 40 L14 19 L10 22 L5 14 Z"
-            fill={st.jerseyFill}
-            stroke="currentColor"
-            strokeWidth="1.6"
-          />
-          <text
-            x="24"
-            y="28"
-            textAnchor="middle"
-            fontSize="13"
-            fontWeight="800"
-            fill="currentColor"
-          >
-            {card.jerseyNumber}
-          </text>
-        </svg>
+        <PlayerPortrait card={card} jerseyFill={st.jerseyFill} compact />
 
         {playstyles.length > 0 && (
           <div className="relative z-10 flex items-center justify-center gap-0.5 flex-wrap max-w-full">
@@ -273,24 +306,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
           <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-widest ${st.badgeBg}`}>
             {st.label} · {card.eraSeason}
           </span>
-          <svg viewBox="0 0 64 56" className="w-16 h-14 mt-1" aria-hidden="true">
-            <path
-              d="M18 8 L26 5 L32 11 L38 5 L46 8 L58 18 L51 28 L46 24 L46 50 L18 50 L18 24 L13 28 L6 18 Z"
-              fill={st.jerseyFill}
-              stroke="currentColor"
-              strokeWidth="2"
-            />
-            <text
-              x="32"
-              y="36"
-              textAnchor="middle"
-              fontSize="16"
-              fontWeight="800"
-              fill="currentColor"
-            >
-              {card.jerseyNumber}
-            </text>
-          </svg>
+          <PlayerPortrait card={card} jerseyFill={st.jerseyFill} />
         </div>
       </div>
 
