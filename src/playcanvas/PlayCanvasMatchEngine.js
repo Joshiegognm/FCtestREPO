@@ -1144,7 +1144,7 @@ export class PlayCanvasMatchEngine {
     const carrierDx = carrier.x - tackler.x;
     const carrierDz = carrier.z - tackler.z;
     const carrierDistance = Math.hypot(carrierDx, carrierDz);
-    if (lunging && carrierDistance > 1.62) {
+    if (lunging && carrierDistance > 1.48) {
       const targetDx = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
         ? this.mouseTarget.x - tackler.x : carrierDx;
       const targetDz = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
