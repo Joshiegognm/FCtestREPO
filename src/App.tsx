@@ -207,7 +207,7 @@ export default function App() {
     const engine = new PlayCanvasMatchEngine(
       container,
       {
-        onHudUpdate: (snap) => setHud(snap),
+        onHudUpdate: (snap: HudSnapshot) => setHud(snap),
         onMatchEnd: handleMatchEnd,
         onPauseToggle: handlePauseToggle,
       },
