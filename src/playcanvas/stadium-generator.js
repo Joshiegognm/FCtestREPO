@@ -143,17 +143,36 @@ function createAdvertising(root, mats) {
 function createStands(root, mats) {
     // Long-side stands: stepped tiers with alternating seat colours.
     for (const sign of [-1, 1]) {
-        box(root, `Long stand lower concourse ${sign}`, [0, 2.1, sign * 43.0], [116, 3.0, 9], mats.concourse);
+        // The positive-Z stand has a central, full-height players' tunnel opening.
+        // Split the concourse and seating rows around it instead of building seats through the tunnel.
+        const tunnelOpeningWidth = 26;
+        const standWidth = 116;
+        if (sign === 1) {
+            const halfConcourse = (standWidth - tunnelOpeningWidth) / 2;
+            const concourseCenter = tunnelOpeningWidth / 2 + halfConcourse / 2;
+            for (const side of [-1, 1]) {
+                box(root, `Long stand lower concourse ${sign} side ${side}`,
+                    [side * concourseCenter, 2.1, sign * 43.0],
+                    [halfConcourse, 3.0, 9], mats.concourse);
+            }
+        } else {
+            box(root, `Long stand lower concourse ${sign}`, [0, 2.1, sign * 43.0], [116, 3.0, 9], mats.concourse);
+        }
         for (let row = 0; row < 10; row += 1) {
             const z = sign * (40.5 + row * 2.25);
             const y = 4.2 + row * 1.28;
-            box(
-                root,
-                `Long stand tier ${sign}-${row}`,
-                [0, y, z],
-                [111 - row * 0.9, 1.0, 2.65],
-                row % 3 === 0 ? mats.seatBlue : row % 3 === 1 ? mats.seatRed : mats.seatDark
-            );
+            const rowWidth = 111 - row * 0.9;
+            const seatMaterial = row % 3 === 0 ? mats.seatBlue : row % 3 === 1 ? mats.seatRed : mats.seatDark;
+            if (sign === 1) {
+                const halfRow = (rowWidth - tunnelOpeningWidth) / 2;
+                const center = tunnelOpeningWidth / 2 + halfRow / 2;
+                for (const side of [-1, 1]) {
+                    box(root, `Long stand tier ${sign}-${row} side ${side}`,
+                        [side * center, y, z], [halfRow, 1.0, 2.65], seatMaterial);
+                }
+            } else {
+                box(root, `Long stand tier ${sign}-${row}`, [0, y, z], [rowWidth, 1.0, 2.65], seatMaterial);
+            }
         }
         box(root, `Long stand roof fascia ${sign}`, [0, 19.5, sign * 63.0], [119, 1.25, 12], mats.roof);
         box(root, `Long stand roof lip ${sign}`, [0, 20.25, sign * 57.5], [121, 0.35, 1.1], mats.roofEdge);
