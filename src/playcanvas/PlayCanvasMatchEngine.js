@@ -62,6 +62,9 @@ export class PlayCanvasMatchEngine {
     this.home = [];
     this.away = [];
     this.owner = null;
+    // Renderer entities are kept separately from simulation player states.
+    this.homeEntities = [];
+    this.awayEntities = [];
     this.activeIndex = 9;
     this.heldKeys = new Set();
     this.justPressed = new Set();
@@ -241,8 +244,8 @@ export class PlayCanvasMatchEngine {
     this.stadium = buildStadium(this.app);
     const initialBallScale = this.stadium.ball.getLocalScale();
     this.ballBaseScale = initialBallScale.x;
-    this.home = [...this.stadium.homePlayers, this.stadium.player];
-    this.away = [...this.stadium.opponents];
+    this.homeEntities = [...this.stadium.homePlayers, this.stadium.player];
+    this.awayEntities = [...this.stadium.opponents];
     this.app.on('update', this.onUpdateFrame);
     this.app.start();
     this.ready = true;
@@ -253,37 +256,11 @@ export class PlayCanvasMatchEngine {
   }
 
   createPlayerStates() {
-    const all = [];
-    const addTeam = (entities, team, club) => {
-      const formation = FORMATION_SLOTS[club.formation] || FORMATION_SLOTS['4-3-3'];
-      entities.forEach((entity, index) => {
-        const card = club.players[index] || club.players[club.players.length - 1];
-        const slot = formation[index] || formation[9];
-        const sign = team === 'home' ? 1 : -1;
-        const baseX = slot.xNorm * (HALF_LENGTH - 3) * sign;
-        const baseZ = slot.zNorm * (HALF_WIDTH - 3) * sign;
-        const state = {
-          index, team, card, entity,
-          x: 0, z: 0, vx: 0, vz: 0,
-          baseX, baseZ, facing: team === 'home' ? 0 : Math.PI,
-          visualYaw: team === 'home' ? Math.PI / 2 : -Math.PI / 2,
-          turnRate: 0,
-          stamina: 100, stride: Math.random() * Math.PI * 2,
-          decisionTimer: Math.random() * 0.25,
-          aiDecisionTimer: Math.random() * 0.18,
-          touchCooldown: 0,
-          actionCooldown: 0, kickTimer: 0, kickDuration: 0, kickStyle: 'pass',
-          kickFoot: 1, diveTimer: 0,
-          tackleTimer: 0, skillTimer: 0, skillKind: null, stumbleTimer: 0,
-          diveSide: 1, diveForward: 1, diveReach: 1, diveDuration: 0.92,
-        };
-        all.push(state);
-      });
-    };
     const fallback = this.matchConfig;
     if (!fallback?.homeClub || !fallback?.awayClub) {
       throw new TypeError('Match setup is missing a home or away club.');
     }
+
     const validateRoster = (club, label) => {
       if (!Array.isArray(club.players) || club.players.length !== 11) {
         throw new TypeError(label + ' club must contain exactly 11 player cards.');
@@ -298,11 +275,48 @@ export class PlayCanvasMatchEngine {
         }
       }
     };
+
+    const makeTeamStates = (entities, team, club) => {
+      if (!Array.isArray(entities) || entities.length !== 11) {
+        throw new TypeError(team + ' renderer must provide exactly 11 player entities.');
+      }
+      const formation = FORMATION_SLOTS[club.formation] || FORMATION_SLOTS['4-3-3'];
+      return entities.map((entity, index) => {
+        if (!entity || typeof entity.setPosition !== 'function') {
+          throw new TypeError(team + ' renderer entity ' + (index + 1) + ' is missing or invalid.');
+        }
+        const card = club.players[index];
+        const slot = formation[index] || formation[9];
+        const sign = team === 'home' ? 1 : -1;
+        const baseX = slot.xNorm * (HALF_LENGTH - 3) * sign;
+        const baseZ = slot.zNorm * (HALF_WIDTH - 3) * sign;
+        return {
+          index, team, card, entity,
+          x: 0, z: 0, vx: 0, vz: 0,
+          baseX, baseZ, facing: team === 'home' ? 0 : Math.PI,
+          visualYaw: team === 'home' ? Math.PI / 2 : -Math.PI / 2,
+          turnRate: 0,
+          stamina: 100, stride: Math.random() * Math.PI * 2,
+          decisionTimer: Math.random() * 0.25,
+          aiDecisionTimer: Math.random() * 0.18,
+          touchCooldown: 0,
+          actionCooldown: 0, kickTimer: 0, kickDuration: 0, kickStyle: 'pass',
+          kickFoot: 1, diveTimer: 0,
+          tackleTimer: 0, skillTimer: 0, skillKind: null, stumbleTimer: 0,
+          diveSide: 1, diveForward: 1, diveReach: 1, diveDuration: 0.92,
+        };
+      });
+    };
+
     validateRoster(fallback.homeClub, 'Home');
     validateRoster(fallback.awayClub, 'Away');
-    addTeam(this.home, 'home', fallback.homeClub);
-    addTeam(this.away, 'away', fallback.awayClub);
-    this.players = all;
+
+    // The formation/reset methods and game simulation operate on player-state objects.
+    // Keep the underlying PlayCanvas entities in separate arrays and wrap them on every reset.
+    this.home = makeTeamStates(this.homeEntities, 'Home', fallback.homeClub);
+    this.away = makeTeamStates(this.awayEntities, 'Away', fallback.awayClub);
+    this.players = [...this.home, ...this.away];
+
     for (const player of this.players) {
       const club = player.team === 'home' ? fallback.homeClub : fallback.awayClub;
       this.applyPlayerCardAppearance(player, club);
@@ -466,6 +480,12 @@ export class PlayCanvasMatchEngine {
     const club = team === 'home' ? this.matchConfig.homeClub : this.matchConfig.awayClub;
     const slots = FORMATION_SLOTS[club.formation] || FORMATION_SLOTS['4-3-3'];
     const slot = slots[index] || slots[9];
+    if (!player?.entity || typeof player.entity.setPosition !== 'function') {
+      throw new TypeError(
+        'Cannot place ' + team + ' player ' + (index + 1) +
+        ': expected a player state containing a valid PlayCanvas entity.'
+      );
+    }
     const homeSideSign = this.half === 1 ? 1 : -1;
     const teamSideSign = team === 'home' ? homeSideSign : -homeSideSign;
     const rawX = slot.xNorm * (HALF_LENGTH - 3) * teamSideSign;
