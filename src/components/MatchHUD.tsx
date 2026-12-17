@@ -274,6 +274,8 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
             <span>·</span>
             <span>[{keyText(keyBindings.finesseMod)}] Finesse</span>
             <span>·</span>
+            <span>[{keyText(keyBindings.pass)}] Hold Pass</span>
+            <span>·</span>
             <span>[{keyText(keyBindings.powerShotMod)}] Power</span>
             <span>·</span>
             <span className="text-sky-300 font-semibold">[{keyText(keyBindings.switchPlayer)}] Switch</span>
