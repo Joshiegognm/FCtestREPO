@@ -4,44 +4,51 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#071019" />
-    <meta name="description" content="FC Stadium Lab — a procedural football stadium prototype powered by PlayCanvas Engine." />
-    <title>FC Stadium Lab | PlayCanvas Prototype</title>
+    <meta name="description" content="FC Stadium Lab — a playable football prototype powered by PlayCanvas Engine." />
+    <title>FC Stadium Lab | PlayCanvas Football Prototype</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" />
   </head>
   <body>
     <main id="app-shell">
-      <canvas id="game-canvas" aria-label="Interactive 3D football stadium preview"></canvas>
+      <canvas id="game-canvas" aria-label="Playable 3D football match"></canvas>
 
       <header class="topbar">
         <a class="brand" href="#" aria-label="FC Stadium Lab home">
           <span class="brand-mark">FC</span>
-          <span class="brand-copy"><strong>STADIUM LAB</strong><small>PLAYCANVAS PROTOTYPE</small></span>
+          <span class="brand-copy"><strong>FC STADIUM LAB</strong><small>PLAYABLE PROTOTYPE 01</small></span>
         </a>
         <div class="topbar-center">
           <span class="live-dot"></span>
-          <span id="scene-ready">BUILDING STADIUM SCENE</span>
+          <span id="scene-ready">LOADING MATCH ENGINE</span>
         </div>
         <div class="topbar-right">
-          <span class="engine-chip">3D ENGINE <b>PLAYCANVAS</b></span>
+          <span class="engine-chip">ENGINE <b>PLAYCANVAS</b></span>
           <span class="engine-chip render-chip" id="render-status">STARTING GPU</span>
         </div>
       </header>
 
-      <section class="scene-heading">
-        <p class="eyebrow">MATCHDAY ENVIRONMENT / PROTOTYPE 01</p>
-        <h1>THE NEXT <em>ERA</em><br />OF FOOTBALL.</h1>
-        <p class="scene-subtitle">Procedural stadium environment · Live 3D preview</p>
+      <section class="match-scoreboard" aria-label="Match score">
+        <div class="team-name home-name">HOME FC</div>
+        <div class="score-numbers"><b id="home-score">0</b><span>:</span><b id="away-score">0</b></div>
+        <div class="team-name away-name">AWAY FC</div>
+        <div class="match-clock" id="match-clock">00:00</div>
       </section>
 
-      <section class="scene-controls" aria-label="Stadium controls">
+      <section class="scene-heading">
+        <p class="eyebrow">MATCHDAY / PLAYABLE PROTOTYPE</p>
+        <h1>TAKE THE<br /><em>PITCH.</em></h1>
+        <p class="scene-subtitle">Move into space. Keep possession. Find the net.</p>
+      </section>
+
+      <section class="scene-controls" aria-label="Game controls">
         <div class="control-group camera-group">
-          <span class="control-label">CAMERA</span>
-          <button class="control-button is-active" data-camera="broadcast">BROADCAST</button>
+          <span class="control-label">VIEW</span>
+          <button class="control-button is-active" data-camera="gameplay">GAMEPLAY</button>
+          <button class="control-button" data-camera="broadcast">BROADCAST</button>
           <button class="control-button" data-camera="aerial">AERIAL</button>
-          <button class="control-button" data-camera="touchline">TOUCHLINE</button>
-          <button class="icon-button" id="reset-camera" title="Reset camera">↺</button>
+          <button class="icon-button" id="reset-camera" title="Return to gameplay camera">↺</button>
         </div>
         <div class="control-group quality-group">
           <span class="control-label">GRAPHICS</span>
@@ -53,28 +60,38 @@
 
       <div class="bottom-hud">
         <div class="hud-card scene-card">
-          <span class="hud-label">ENVIRONMENT</span>
-          <strong>FC CHAMPIONS STADIUM</strong>
-          <span class="hud-muted">FULL PITCH · 4 STANDS · FLOODLIGHTS</span>
+          <span class="hud-label">MATCH STATUS</span>
+          <strong id="possession-label">POSSESSION: HOME</strong>
+          <span class="hud-muted">22 PLAYERS · 1 CONTROLLED · 2 GOALS</span>
         </div>
         <div class="hud-card stats-card">
           <div><span class="hud-label">FRAME RATE</span><strong><span id="fps-value">--</span><small> FPS</small></strong></div>
-          <div><span class="hud-label">PLAYERS</span><strong>22</strong></div>
-          <div><span class="hud-label">SCENE</span><strong>01 <small>/ 01</small></strong></div>
+          <div><span class="hud-label">MATCH</span><strong>90<small> MIN</small></strong></div>
         </div>
         <div class="hud-actions">
           <button class="hud-button" id="day-night">☀ DAY</button>
           <button class="hud-button" id="pause-scene">Ⅱ PAUSE</button>
+          <button class="hud-button" id="restart-match">↻ RESTART</button>
         </div>
       </div>
 
-      <div class="interaction-hint"><span>DRAG</span> ORBIT <i>·</i> <span>SCROLL</span> ZOOM</div>
+      <div class="desktop-help"><b>WASD</b> MOVE <i>·</i> <b>SHIFT</b> SPRINT <i>·</i> <b>SPACE</b> SHOOT <i>·</i> <b>F</b> PASS</div>
+
+      <div class="touch-controls" aria-label="Touch controls">
+        <div class="dpad">
+          <button data-move="KeyW" aria-label="Move up">▲</button>
+          <div><button data-move="KeyA" aria-label="Move left">◀</button><button data-move="KeyS" aria-label="Move down">▼</button><button data-move="KeyD" aria-label="Move right">▶</button></div>
+        </div>
+        <button id="shoot-button" class="shoot-button">SHOOT</button>
+      </div>
+
+      <div id="goal-banner" class="goal-banner"><span id="goal-text">GOAL!</span></div>
 
       <div id="loading" class="loading-overlay">
         <div class="loader-mark">FC</div>
-        <div class="loader-title">GENERATING STADIUM</div>
+        <div class="loader-title">PREPARING MATCHDAY</div>
         <div class="loader-track"><span></span></div>
-        <p>INITIALISING PLAYCANVAS ENGINE</p>
+        <p>INITIALISING PLAYCANVAS FOOTBALL</p>
       </div>
 
       <div id="error-panel">
