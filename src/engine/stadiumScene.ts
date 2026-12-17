@@ -95,6 +95,13 @@ interface SimPlayer {
   baseZ: number;
   stridePhase: number;
   kickTimer: number;
+  kickDuration: number;
+  kickFoot: -1 | 1;
+  kickStyle: 'shot' | 'pass' | 'lob' | 'clear';
+  keeperDiveTimer: number;
+  keeperDiveSide: -1 | 1;
+  keeperDiveForward: -1 | 1;
+  keeperDiveReach: number;
   tackleTimer: number;
   touchCooldown: number;
   stumbleTimer: number;
@@ -114,6 +121,7 @@ interface SimPlayer {
   rightForearm: THREE.Group;
   torso: THREE.Group;
   headRig: THREE.Group;
+  contactShadow: THREE.Mesh;
 }
 
 // Module-scope zero-GC scratch math objects
@@ -526,6 +534,8 @@ export class StadiumMatchEngine {
 
   private shadowTex: THREE.CanvasTexture;
   private fabricTex: THREE.CanvasTexture;
+  private ballImpactTimer = 0;
+  private ballImpactStrength = 0;
   private camFocusX = 0;
   private camFocusZ = 0;
   private camLookX = 0;
@@ -630,9 +640,19 @@ export class StadiumMatchEngine {
     this.scene.add(keyLight);
 
     // Cool opposite rim light to sculpt athletic jersey/shoulder silhouettes
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.78);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.92);
     rimLight.position.set(-42, 32, -38);
     this.scene.add(rimLight);
+
+    // Low, cool stadium-side fill separates dark kits from the stands without flattening shadows.
+    const sidelineFill = new THREE.DirectionalLight(0x8dbdff, 0.34);
+    sidelineFill.position.set(8, 18, -34);
+    this.scene.add(sidelineFill);
+
+    keyLight.shadow.radius = this.isSoftwareGl ? 2 : 3;
+    keyLight.shadow.bias = -0.00028;
+    keyLight.shadow.normalBias = 0.024;
+    keyLight.shadow.camera.updateProjectionMatrix();
   }
 
   private buildStadium() {
@@ -1068,6 +1088,7 @@ export class StadiumMatchEngine {
     );
     this.ballShadowMesh.rotation.x = -Math.PI / 2;
     this.ballShadowMesh.position.y = 0.015;
+    this.ballShadowMesh.renderOrder = 1;
     this.scene.add(this.ballShadowMesh);
 
     // Active Player Selection Ring
@@ -1191,6 +1212,7 @@ export class StadiumMatchEngine {
 
   private createPlayerMesh(card: PlayerCard, club: RetroClub, isGk: boolean): {
     group: THREE.Group;
+    contactShadow: THREE.Mesh;
     leftLeg: THREE.Group;
     rightLeg: THREE.Group;
     leftShin: THREE.Group;
@@ -1580,8 +1602,17 @@ export class StadiumMatchEngine {
     const { leg: rightLeg, shin: rightShin } = buildLeg(0.128);
     group.add(leftLeg, rightLeg);
 
+    // The major kit and body surfaces receive the stadium key/fill lighting.
+    // Keep the already-selected low-poly body parts as the main shadow casters.
+    group.traverse((object) => {
+      if (object instanceof THREE.Mesh && object !== contactShadow) {
+        object.receiveShadow = !this.isSoftwareGl;
+      }
+    });
+
     return {
       group,
+      contactShadow,
       leftLeg,
       rightLeg,
       leftShin,
@@ -1657,6 +1688,13 @@ export class StadiumMatchEngine {
           baseZ,
           stridePhase: Math.random() * Math.PI * 2,
           kickTimer: 0,
+          kickDuration: 0.28,
+          kickFoot: 1,
+          kickStyle: 'shot',
+          keeperDiveTimer: 0,
+          keeperDiveSide: 1,
+          keeperDiveForward: 1,
+          keeperDiveReach: 0.6,
           tackleTimer: 0,
           touchCooldown: 0,
           stumbleTimer: 0,
@@ -1751,6 +1789,9 @@ export class StadiumMatchEngine {
     this.ballTrailTimer = 0;
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
+    this.ballImpactTimer = 0;
+    this.ballImpactStrength = 0;
+    this.ballMesh.scale.setScalar(1);
 
     for (const p of this.players) {
       if (p.team === kickingTeam && p.index === 9) {
@@ -1767,6 +1808,11 @@ export class StadiumMatchEngine {
       p.vx = 0;
       p.vz = 0;
       p.kickTimer = 0;
+      p.kickDuration = 0.28;
+      p.keeperDiveTimer = 0;
+      p.keeperDiveSide = 1;
+      p.keeperDiveForward = 1;
+      p.keeperDiveReach = 0.6;
       p.tackleTimer = 0;
       p.touchCooldown = 0;
       p.stumbleTimer = 0;
@@ -1777,8 +1823,11 @@ export class StadiumMatchEngine {
       p.visualYaw = Math.atan2(Math.cos(p.facing), Math.sin(p.facing));
       p.turnRate = 0;
       p.group.position.set(p.x, 0, p.z);
-      p.group.rotation.y = p.visualYaw;
+      p.group.rotation.set(0, p.visualYaw, 0);
       p.torso.rotation.set(0, 0, 0);
+      p.headRig.rotation.set(0, 0, 0);
+      p.contactShadow.scale.setScalar(1);
+      (p.contactShadow.material as THREE.MeshBasicMaterial).opacity = 0.52;
       p.leftLeg.rotation.x = 0;
       p.rightLeg.rotation.x = 0;
       p.leftShin.rotation.x = 0;
@@ -2245,7 +2294,7 @@ export class StadiumMatchEngine {
     this.ball.lastTouchPlayerName = user.card.shortName;
     this.lastControlPlayer = null;
     this.passBufferTimer = 0;
-    user.kickTimer = 0.28;
+    this.triggerKickAnimation(user, 0.38, 'shot');
     user.touchCooldown = 0.26;
     this.stats.homeShots += 1;
     if (Math.abs(user.z) < 22) this.stats.homeShotsOnTarget += 1;
@@ -2317,7 +2366,7 @@ export class StadiumMatchEngine {
     this.passBufferTimer = 0;
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
-    user.kickTimer = 0.28;
+    this.triggerKickAnimation(user, 0.34, 'lob');
     user.touchCooldown = 0.26;
     soundEngine.playKick(0.7);
     if (deadballTier) {
@@ -2474,7 +2523,7 @@ export class StadiumMatchEngine {
       this.passBufferTimer = 0;
       this.lastShotPowerTier = null;
       this.lastShotFinesseTier = null;
-      ctrlUser.kickTimer = 0.28;
+      this.triggerKickAnimation(ctrlUser, throughActive ? 0.36 : 0.30, 'pass');
       ctrlUser.touchCooldown = 0.22;
       soundEngine.playKick(0.45);
       if (tikiTier) {
@@ -2699,6 +2748,58 @@ export class StadiumMatchEngine {
     this.justPressed.clear();
   }
 
+  private triggerBallImpact(strength: number) {
+    this.ballImpactTimer = 0.18;
+    this.ballImpactStrength = Math.max(
+      this.ballImpactStrength,
+      THREE.MathUtils.clamp(strength, 0, 1),
+    );
+  }
+
+  private updateBallImpactVisual(dt: number) {
+    if (this.ballImpactTimer > 0) {
+      this.ballImpactTimer = Math.max(0, this.ballImpactTimer - dt);
+    }
+    const progress = 1 - this.ballImpactTimer / 0.18;
+    const pulse = this.ballImpactTimer > 0
+      ? Math.sin(Math.PI * THREE.MathUtils.clamp(progress, 0, 1)) * this.ballImpactStrength
+      : 0;
+    this.ballMesh.scale.setScalar(1 + pulse * 0.075);
+    if (this.ballImpactTimer <= 0) this.ballImpactStrength = 0;
+  }
+
+  private triggerKickAnimation(
+    player: SimPlayer,
+    duration: number,
+    style: SimPlayer['kickStyle'],
+  ) {
+    player.kickTimer = duration;
+    player.kickDuration = duration;
+    player.kickStyle = style;
+    // Alternate the plant/kicking foot using the player's current running phase.
+    player.kickFoot = Math.sin(player.stridePhase) >= 0 ? 1 : -1;
+    const impactStrength = style === 'shot' ? 0.9 : style === 'clear' ? 0.82 : style === 'lob' ? 0.68 : 0.48;
+    this.triggerBallImpact(impactStrength);
+  }
+
+  private startGoalkeeperDive(player: SimPlayer) {
+    const rightZ = -Math.sin(player.visualYaw);
+    const forwardX = Math.sin(player.visualYaw);
+    const sideFallback = player.team === 'home' ? -1 : 1;
+    const forwardFallback = player.team === 'home' ? 1 : -1;
+    const sideSign = Math.sign((this.ball.z - player.z) * (Math.abs(rightZ) > 0.35 ? rightZ : sideFallback));
+    const forwardSign = Math.sign((this.ball.x - player.x) * (Math.abs(forwardX) > 0.35 ? forwardX : forwardFallback));
+
+    player.keeperDiveSide = (sideSign || sideFallback) as -1 | 1;
+    player.keeperDiveForward = (forwardSign || 1) as -1 | 1;
+    player.keeperDiveReach = THREE.MathUtils.clamp(
+      Math.hypot(this.ball.x - player.x, this.ball.z - player.z) / 2.1,
+      0.4,
+      1,
+    );
+    player.keeperDiveTimer = 0.92;
+  }
+
   private stepAiAndPlayers(dt: number, isTitleDemo: boolean) {
     const difficulty = this.matchConfig?.difficulty ?? 'professional';
     const aiPaceScale = difficulty === 'world-class' ? 1.06 : difficulty === 'professional' ? 0.96 : 0.84;
@@ -2744,7 +2845,8 @@ export class StadiumMatchEngine {
     }
 
     for (const p of this.players) {
-      if (p.kickTimer > 0) p.kickTimer -= dt;
+      if (p.kickTimer > 0) p.kickTimer = Math.max(0, p.kickTimer - dt);
+      if (p.keeperDiveTimer > 0) p.keeperDiveTimer = Math.max(0, p.keeperDiveTimer - dt);
       if (p.tackleTimer > 0) p.tackleTimer -= dt;
       if (p.touchCooldown > 0) p.touchCooldown -= dt;
       if (p.stumbleTimer > 0) p.stumbleTimer -= dt;
@@ -2837,6 +2939,7 @@ export class StadiumMatchEngine {
             });
 
             if (gkRes.outcome === 'parried') {
+              this.startGoalkeeperDive(p);
               this.lastControlPlayer = null;
               this.ball.vx = gkRes.parryVx;
               this.ball.vy = gkRes.parryVy;
@@ -2849,6 +2952,7 @@ export class StadiumMatchEngine {
               soundEngine.playKick(0.75);
               this.spawnParticles(this.ball.x, 0.9, this.ball.z, 8, 0xfacc15, 4);
             } else if (gkRes.outcome === 'caught') {
+              this.startGoalkeeperDive(p);
               const clearZ = p.z >= 0 ? 14 : -14;
               this.lastControlPlayer = null;
               this.ball.vx = attackSign * 22;
@@ -2861,6 +2965,7 @@ export class StadiumMatchEngine {
               soundEngine.playKick(0.65);
             } else {
               // GK beaten by pace, curl, or corner placement — dive but let shot pass into net!
+              this.startGoalkeeperDive(p);
               p.tackleTimer = 0.36;
               p.touchCooldown = 0.42;
             }
@@ -2949,7 +3054,7 @@ export class StadiumMatchEngine {
               this.ball.vz = (p.z >= 0 ? 1 : -1) * 8;
               this.ball.lastTouchTeam = p.team;
               this.ball.lastTouchPlayerName = p.card.shortName;
-              p.kickTimer = 0.5;
+              this.triggerKickAnimation(p, 0.48, 'clear');
               p.touchCooldown = 0.35;
               soundEngine.playKick(0.7);
             } else if (decision.action === 'shoot') {
@@ -2979,7 +3084,7 @@ export class StadiumMatchEngine {
               this.ball.spinY = shot.spinY;
               this.ball.lastTouchTeam = p.team;
               this.ball.lastTouchPlayerName = p.card.shortName;
-              p.kickTimer = 0.55;
+              this.triggerKickAnimation(p, 0.42, 'shot');
               p.touchCooldown = 0.35;
               if (p.team === 'away') {
                 this.stats.awayShots += 1;
@@ -3004,7 +3109,7 @@ export class StadiumMatchEngine {
                 this.ball.vy = 0.45;
                 this.ball.lastTouchTeam = p.team;
                 this.ball.lastTouchPlayerName = p.card.shortName;
-                p.kickTimer = 0.45;
+                this.triggerKickAnimation(p, 0.30, 'pass');
                 p.touchCooldown = 0.32;
                 soundEngine.playKick(0.5);
               } else {
@@ -3122,7 +3227,7 @@ export class StadiumMatchEngine {
       );
 
       p.group.position.set(p.x, strideLift, p.z);
-      p.group.rotation.y = p.visualYaw;
+      p.group.rotation.set(0, p.visualYaw, 0);
 
       if (p.skillTimer > 0 && p.skillType === 'roulette') {
         p.torso.rotation.y = (p.skillTimer / 0.52) * Math.PI * 2;
@@ -3131,16 +3236,55 @@ export class StadiumMatchEngine {
       }
       p.torso.rotation.z = -p.turnRate;
 
-      if (p.kickTimer > 0) {
-        p.rightLeg.rotation.x = -1.05;
-        p.rightShin.rotation.x = 0.25;
-        p.leftLeg.rotation.x = 0.38;
-        p.leftShin.rotation.x = 0.42;
-        p.leftArm.rotation.x = -0.65;
-        p.rightArm.rotation.x = 0.45;
-        p.leftForearm.rotation.x = -0.55;
-        p.rightForearm.rotation.x = -0.4;
-        p.torso.rotation.x = -0.08;
+      if (p.keeperDiveTimer > 0) {
+        // Goalkeeper full-extension dive. Root translation is visual-only; game coordinates stay authoritative.
+        const diveProgress = THREE.MathUtils.clamp(1 - p.keeperDiveTimer / 0.92, 0, 1);
+        const diveEnvelope = Math.sin(Math.PI * diveProgress);
+        const rightX = Math.cos(p.visualYaw);
+        const rightZ = -Math.sin(p.visualYaw);
+        const forwardX = Math.sin(p.visualYaw);
+        const forwardZ = Math.cos(p.visualYaw);
+        const lateralReach = p.keeperDiveSide * p.keeperDiveReach * 0.72 * diveEnvelope;
+        const forwardReach = p.keeperDiveForward * 0.16 * diveEnvelope;
+        p.group.position.set(
+          p.x + rightX * lateralReach + forwardX * forwardReach,
+          0.025 + diveEnvelope * 0.12,
+          p.z + rightZ * lateralReach + forwardZ * forwardReach,
+        );
+        p.torso.rotation.set(-0.16 * p.keeperDiveForward - diveEnvelope * 0.12, 0, -p.keeperDiveSide * (0.18 + 0.92 * diveEnvelope));
+        p.leftArm.rotation.set(-0.78, 0, -0.92 - diveEnvelope * 0.12);
+        p.rightArm.rotation.set(-0.78, 0, 0.92 + diveEnvelope * 0.12);
+        p.leftForearm.rotation.x = -0.76 - diveEnvelope * 0.2;
+        p.rightForearm.rotation.x = -0.76 - diveEnvelope * 0.2;
+        p.leftLeg.rotation.x = 0.32 + diveEnvelope * 0.48;
+        p.rightLeg.rotation.x = -0.26 - diveEnvelope * 0.35;
+        p.leftLeg.rotation.z = -p.keeperDiveSide * 0.18;
+        p.rightLeg.rotation.z = -p.keeperDiveSide * 0.18;
+        p.leftShin.rotation.x = 0.52 + diveEnvelope * 0.16;
+        p.rightShin.rotation.x = 0.34 + diveEnvelope * 0.22;
+      } else if (p.kickTimer > 0) {
+        // A three-stage wind-up, contact and follow-through using the selected striking foot.
+        const kickProgress = THREE.MathUtils.clamp(1 - p.kickTimer / Math.max(0.01, p.kickDuration), 0, 1);
+        const windUp = Math.sin(THREE.MathUtils.clamp(kickProgress / 0.52, 0, 1) * Math.PI * 0.5);
+        const followThrough = Math.sin(THREE.MathUtils.clamp((kickProgress - 0.22) / 0.78, 0, 1) * Math.PI * 0.5);
+        const powerScale = p.kickStyle === 'shot' ? 1 : p.kickStyle === 'clear' ? 1.08 : p.kickStyle === 'lob' ? 0.88 : 0.72;
+        const strikingLeg = p.kickFoot > 0 ? p.rightLeg : p.leftLeg;
+        const supportLeg = p.kickFoot > 0 ? p.leftLeg : p.rightLeg;
+        const strikingShin = p.kickFoot > 0 ? p.rightShin : p.leftShin;
+        const supportShin = p.kickFoot > 0 ? p.leftShin : p.rightShin;
+        const strikingArm = p.kickFoot > 0 ? p.leftArm : p.rightArm;
+        const counterArm = p.kickFoot > 0 ? p.rightArm : p.leftArm;
+        const strikingForearm = p.kickFoot > 0 ? p.leftForearm : p.rightForearm;
+        const counterForearm = p.kickFoot > 0 ? p.rightForearm : p.leftForearm;
+        strikingLeg.rotation.x = -0.12 - windUp * 0.72 * powerScale + followThrough * 1.36 * powerScale;
+        strikingShin.rotation.x = 0.12 + windUp * 0.18 + followThrough * 0.62;
+        supportLeg.rotation.x = 0.22 + windUp * 0.18 - followThrough * 0.12;
+        supportShin.rotation.x = 0.28 + windUp * 0.08;
+        strikingArm.rotation.x = -0.55 - followThrough * 0.35;
+        counterArm.rotation.x = 0.36 + followThrough * 0.28;
+        strikingForearm.rotation.x = -0.5;
+        counterForearm.rotation.x = -0.34;
+        p.torso.rotation.x = -0.08 - windUp * 0.09 + followThrough * 0.08;
       } else if (p.tackleTimer > 0) {
         p.rightLeg.rotation.x = -1.12;
         p.rightShin.rotation.x = 0.14;
@@ -3179,6 +3323,10 @@ export class StadiumMatchEngine {
       p.headRig.rotation.y = -p.torso.rotation.y * 0.82;
       p.headRig.rotation.z = p.turnRate * 0.42;
       p.torso.position.y = 0.94 + strideLift * 0.18;
+      const diveOpacity = p.keeperDiveTimer > 0 ? 0.12 : 0;
+      const shadowHeight = p.group.position.y;
+      p.contactShadow.scale.setScalar(1 + shadowHeight * 1.35);
+      (p.contactShadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(0.52 - shadowHeight * 1.25 - diveOpacity, 0.12, 0.52);
     }
 
     // Physical PHY-weighted player-player collision separation & shoulder-barge momentum transfer
@@ -3253,19 +3401,56 @@ export class StadiumMatchEngine {
         const spd = Math.hypot(p.vx, p.vz);
         p.stridePhase += spd * dt * 2.4;
         const swing = Math.min(0.75, spd * 0.09) * Math.sin(p.stridePhase);
-        const hop = Math.abs(Math.sin(this.celebrationElapsed * 9.5)) * 0.26;
+        const arrived = dist <= 0.95;
+        const celebrationBeat = this.celebrationElapsed * 8.8;
+        const hop = arrived ? Math.pow(Math.max(0, Math.sin(celebrationBeat)), 1.45) * 0.3 : 0;
+        const faceSeed = Array.from(p.card.id).reduce(
+          (seed, character) => (Math.imul(seed, 31) + character.charCodeAt(0)) >>> 0,
+          11,
+        );
+        const celebrationStyle = faceSeed % 3;
         p.group.position.set(p.x, hop, p.z);
-        if (spd > 0.3) p.group.rotation.y = Math.atan2(p.vx, p.vz);
-        p.leftLeg.rotation.x = swing;
-        p.rightLeg.rotation.x = -swing;
-        p.leftShin.rotation.x = Math.max(0.1, -swing * 1.1);
-        p.rightShin.rotation.x = Math.max(0.1, swing * 1.1);
-        // Both arms raised high in classic FIFA goal celebration!
-        p.leftArm.rotation.x = -2.65 + Math.sin(this.celebrationElapsed * 12) * 0.22;
-        p.rightArm.rotation.x = -2.65 - Math.sin(this.celebrationElapsed * 12) * 0.22;
-        p.leftForearm.rotation.x = -0.25;
-        p.rightForearm.rotation.x = -0.25;
-        p.torso.rotation.set(-0.1, 0, 0);
+        if (spd > 0.3) p.group.rotation.set(0, Math.atan2(p.vx, p.vz), 0);
+        p.leftLeg.rotation.x = arrived ? -hop * 1.5 : swing;
+        p.rightLeg.rotation.x = arrived ? hop * 1.2 : -swing;
+        p.leftShin.rotation.x = arrived ? 0.18 + hop * 0.8 : Math.max(0.1, -swing * 1.1);
+        p.rightShin.rotation.x = arrived ? 0.12 + hop * 0.65 : Math.max(0.1, swing * 1.1);
+
+        if (!arrived) {
+          // Natural running arm counter-swing while the scorer approaches the celebration point.
+          p.leftArm.rotation.set(-swing * 0.72, 0, -0.035);
+          p.rightArm.rotation.set(swing * 0.72, 0, 0.035);
+          p.leftForearm.rotation.x = -0.42;
+          p.rightForearm.rotation.x = -0.42;
+          p.torso.rotation.set(-0.08, 0, 0);
+        } else if (celebrationStyle === 0) {
+          // Two-arm skyward celebration with a small rhythmic fist pump.
+          const pump = Math.sin(celebrationBeat * 1.45) * 0.18;
+          p.leftArm.rotation.set(-2.55 + pump, 0, -0.12);
+          p.rightArm.rotation.set(-2.55 - pump, 0, 0.12);
+          p.leftForearm.rotation.x = -0.38;
+          p.rightForearm.rotation.x = -0.38;
+          p.torso.rotation.set(-0.14 - hop * 0.35, 0, 0);
+        } else if (celebrationStyle === 1) {
+          // Arms-wide airplane run with the chest lifted and a slight shoulder roll.
+          const wing = Math.sin(celebrationBeat) * 0.12;
+          p.leftArm.rotation.set(-1.62, 0, -0.86 - wing);
+          p.rightArm.rotation.set(-1.62, 0, 0.86 + wing);
+          p.leftForearm.rotation.x = -0.22;
+          p.rightForearm.rotation.x = -0.22;
+          p.torso.rotation.set(-0.08, Math.sin(celebrationBeat * 0.5) * 0.22, 0);
+        } else {
+          // One-arm punch and a bent opposite arm for a more individual goal reaction.
+          p.leftArm.rotation.set(-2.35, 0, -0.18);
+          p.rightArm.rotation.set(-0.92, 0, 0.42);
+          p.leftForearm.rotation.x = -0.28;
+          p.rightForearm.rotation.x = -1.12 + Math.sin(celebrationBeat) * 0.12;
+          p.torso.rotation.set(-0.12, Math.sin(celebrationBeat * 0.55) * 0.16, 0.05);
+        }
+        p.headRig.rotation.x = -p.torso.rotation.x * 0.24;
+        p.headRig.rotation.y = -p.torso.rotation.y * 0.5;
+        p.contactShadow.scale.setScalar(1 + hop * 1.5);
+        (p.contactShadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(0.52 - hop * 1.2, 0.16, 0.52);
       } else if (isCelebratingMate && scorer) {
         const dx = scorer.x - p.x;
         const dz = scorer.z - p.z;
@@ -3283,17 +3468,43 @@ export class StadiumMatchEngine {
         const spd = Math.hypot(p.vx, p.vz);
         p.stridePhase += spd * dt * 2.1;
         const swing = Math.min(0.7, spd * 0.085) * Math.sin(p.stridePhase);
-        p.group.position.set(p.x, 0, p.z);
-        if (spd > 0.3) p.group.rotation.y = Math.atan2(p.vx, p.vz);
-        p.leftLeg.rotation.x = swing;
-        p.rightLeg.rotation.x = -swing;
+        const teammateArrived = dist <= 2.2;
+        const teammateStyle = p.index % 3;
+        const teammateBounce = teammateArrived ? Math.pow(Math.max(0, Math.sin(this.celebrationElapsed * 8.1 + p.index)), 1.35) * 0.2 : 0;
+        p.group.position.set(p.x, teammateBounce, p.z);
+        if (spd > 0.3) p.group.rotation.set(0, Math.atan2(p.vx, p.vz), 0);
+        p.leftLeg.rotation.x = teammateArrived ? -teammateBounce : swing;
+        p.rightLeg.rotation.x = teammateArrived ? teammateBounce : -swing;
         p.leftShin.rotation.x = Math.max(0.08, -swing);
         p.rightShin.rotation.x = Math.max(0.08, swing);
-        p.leftArm.rotation.x = -2.2;
-        p.rightArm.rotation.x = -2.2;
-        p.leftForearm.rotation.x = -0.3;
-        p.rightForearm.rotation.x = -0.3;
-        p.torso.rotation.set(0, 0, 0);
+
+        if (!teammateArrived) {
+          p.leftArm.rotation.set(-swing * 0.72, 0, -0.04);
+          p.rightArm.rotation.set(swing * 0.72, 0, 0.04);
+          p.leftForearm.rotation.x = -0.4;
+          p.rightForearm.rotation.x = -0.4;
+        } else if (teammateStyle === 0) {
+          p.leftArm.rotation.x = -2.25;
+          p.rightArm.rotation.x = -2.25;
+          p.leftArm.rotation.z = -0.08;
+          p.rightArm.rotation.z = 0.08;
+          p.leftForearm.rotation.x = -0.3;
+          p.rightForearm.rotation.x = -0.3;
+        } else if (teammateStyle === 1) {
+          p.leftArm.rotation.set(-1.7, 0, -0.82);
+          p.rightArm.rotation.set(-0.85, 0, 0.28);
+          p.leftForearm.rotation.x = -0.25;
+          p.rightForearm.rotation.x = -0.9;
+        } else {
+          p.leftArm.rotation.set(-0.85, 0, -0.25);
+          p.rightArm.rotation.set(-2.1, 0, 0.2);
+          p.leftForearm.rotation.x = -0.78;
+          p.rightForearm.rotation.x = -0.32;
+        }
+        p.torso.rotation.set(-teammateBounce * 0.3, 0, 0);
+        p.headRig.rotation.x = -p.torso.rotation.x * 0.25;
+        p.contactShadow.scale.setScalar(1 + teammateBounce * 1.2);
+        (p.contactShadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(0.52 - teammateBounce, 0.18, 0.52);
       } else {
         // Conceding players walk back toward center with disappointed slump
         const dx = -p.x * 0.3;
@@ -3322,6 +3533,9 @@ export class StadiumMatchEngine {
         p.leftForearm.rotation.x = -0.2;
         p.rightForearm.rotation.x = -0.2;
         p.torso.rotation.set(0.22, 0, 0);
+        p.headRig.rotation.set(0.22, 0, 0);
+        p.contactShadow.scale.setScalar(1);
+        (p.contactShadow.material as THREE.MeshBasicMaterial).opacity = 0.52;
       }
     }
   }
@@ -3339,7 +3553,11 @@ export class StadiumMatchEngine {
       this.ball.vy = Math.abs(this.ball.vy) > 1.2 ? -this.ball.vy * 0.35 : 0;
     }
     this.ballMesh.position.set(this.ball.x, this.ball.y, this.ball.z);
+    this.updateBallImpactVisual(dt);
     this.ballShadowMesh.position.set(this.ball.x, 0.015, this.ball.z);
+    const shadowScale = Math.max(0.42, 1 - (this.ball.y - BALL_RADIUS) * 0.12);
+    this.ballShadowMesh.scale.setScalar(shadowScale);
+    (this.ballShadowMesh.material as THREE.MeshBasicMaterial).opacity = 0.55 * shadowScale;
   }
 
   private updateBallAndRules(dt: number, isTitleDemo: boolean) {
@@ -3352,6 +3570,7 @@ export class StadiumMatchEngine {
     const res = stepBallPhysics(this.ball, dt);
 
     if (res.hitPost) {
+      this.triggerBallImpact(0.95);
       soundEngine.playPostClang();
       this.shakeTrauma = Math.min(1, this.shakeTrauma + 0.55);
       this.hitstopTimer = 0.045;
@@ -3442,6 +3661,7 @@ export class StadiumMatchEngine {
     }
 
     this.ballMesh.position.set(this.ball.x, this.ball.y, this.ball.z);
+    this.updateBallImpactVisual(dt);
     const spinRate = 1 / BALL_RADIUS;
     this.ballMesh.rotation.z -= this.ball.vx * dt * spinRate;
     this.ballMesh.rotation.x += this.ball.vz * dt * spinRate;
@@ -3450,6 +3670,7 @@ export class StadiumMatchEngine {
     this.ballShadowMesh.position.set(this.ball.x, 0.015, this.ball.z);
     const shadowScale = Math.max(0.42, 1 - (this.ball.y - BALL_RADIUS) * 0.12);
     this.ballShadowMesh.scale.setScalar(shadowScale);
+    (this.ballShadowMesh.material as THREE.MeshBasicMaterial).opacity = 0.55 * shadowScale;
   }
 
   private updateCamera(dt: number) {
