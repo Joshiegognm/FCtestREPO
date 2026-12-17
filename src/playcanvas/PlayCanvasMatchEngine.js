@@ -850,7 +850,6 @@ export class PlayCanvasMatchEngine {
 
     if (event.button === 1) {
       this.middlePressing = true;
-      this.justPressed.add('__MOUSE_PRESS__');
       return;
     }
     if (!this.keyBindings.mouseClickPassShoot) return;
@@ -1912,7 +1911,7 @@ export class PlayCanvasMatchEngine {
 
     // Mouse-left/Space are one-off lunges; middle mouse keeps the selected defender pressing.
     const tacklePressed = this.justPressed.has(kb.tackle) ||
-      this.justPressed.has('__MOUSE_LUNGE__') || this.justPressed.has('__MOUSE_PRESS__');
+      this.justPressed.has('__MOUSE_LUNGE__');
     const pressureCarrier = this.middlePressing && this.owner?.team === 'away' ? this.owner : null;
     const pressureBall = this.middlePressing && !this.owner && this.ball.lastTouchTeam === 'away';
     if (pressureCarrier && Math.hypot(pressureCarrier.x - user.x, pressureCarrier.z - user.z) < 2.45 && user.actionCooldown <= 0) {
