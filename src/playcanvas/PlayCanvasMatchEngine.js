@@ -390,12 +390,12 @@ export class PlayCanvasMatchEngine {
     tintChild(' left sock', sockColour);
     tintChild(' right sock', sockColour);
     tintChild(' front shirt panel', isKeeper ? (player.team === 'home' ? '#92400e' : '#075985') : club.secondaryColor);
-    const patternName = String(club.name || '').toLowerCase();
+    const patternName = String(club.name || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
     const code = String(club.shortCode || club.id || '').toLowerCase();
     let pattern = 'sash';
     if (isKeeper) pattern = 'keeper';
     else if (/barcelona|atletico|inter|milan|juventus/.test(patternName)) pattern = 'stripes';
-    else if (/arsenal|liverpool|manchester united|bayern|chelsea/.test(patternName)) pattern = 'chest';
+    else if (/arsenal|liverpool|manchester (united|utd)|bayern|chelsea/.test(patternName)) pattern = 'chest';
     else if (/real madrid|paris|man city|tottenham/.test(patternName)) pattern = 'shoulder';
     else {
       const hash = Array.from(code).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);

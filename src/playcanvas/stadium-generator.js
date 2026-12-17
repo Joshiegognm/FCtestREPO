@@ -212,21 +212,24 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
 
     const torso = capsule(unit, name + ' torso / jersey', [0, 1.30, 0], [0.78, 1.30, 0.66], shirt);
     sphere(unit, name + ' neck', [0, 2.02, 0], [0.25, 0.30, 0.25], mats.skin);
-    sphere(unit, name + ' head', [0, 2.34, 0.02], [0.38, 0.43, 0.37], mats.skin);
-    sphere(unit, name + ' hair', [0, 2.57, -0.015], [0.39, 0.22, 0.38], mats.hair);
-    sphere(unit, name + ' left ear', [-0.37, 2.32, 0.02], [0.075, 0.12, 0.09], mats.skin);
-    sphere(unit, name + ' right ear', [0.37, 2.32, 0.02], [0.075, 0.12, 0.09], mats.skin);
-    sphere(unit, name + ' left eye', [-0.13, 2.38, 0.34], [0.055, 0.055, 0.035], mats.eye);
-    sphere(unit, name + ' right eye', [0.13, 2.38, 0.34], [0.055, 0.055, 0.035], mats.eye);
-    box(unit, name + ' left eyebrow', [-0.13, 2.47, 0.345], [0.15, 0.035, 0.045], mats.hair);
-    box(unit, name + ' right eyebrow', [0.13, 2.47, 0.345], [0.15, 0.035, 0.045], mats.hair);
-    sphere(unit, name + ' nose', [0, 2.29, 0.385], [0.075, 0.105, 0.09], mats.skin);
-    box(unit, name + ' mouth', [0, 2.19, 0.367], [0.13, 0.025, 0.025], mats.eye);
-    sphere(unit, name + ' hair fringe', [0, 2.49, 0.28], [0.24, 0.085, 0.13], mats.hair);
-    sphere(unit, name + ' hair volume', [0, 2.60, -0.01], [0.43, 0.28, 0.41], mats.hair);
-    capsule(unit, name + ' long hair back', [0, 2.24, -0.29], [0.30, 0.46, 0.22], mats.hair);
-    sphere(unit, name + ' left sideburn', [-0.33, 2.30, 0.06], [0.08, 0.20, 0.12], mats.hair);
-    sphere(unit, name + ' right sideburn', [0.33, 2.30, 0.06], [0.08, 0.20, 0.12], mats.hair);
+    const headPivot = new pc.Entity(name + ' head pivot');
+    headPivot.setLocalPosition(0, 2.34, 0.02);
+    unit.addChild(headPivot);
+    sphere(headPivot, name + ' head', [0, 0, 0], [0.38, 0.43, 0.37], mats.skin);
+    sphere(headPivot, name + ' hair', [0, 0.23, -0.035], [0.39, 0.22, 0.38], mats.hair);
+    sphere(headPivot, name + ' left ear', [-0.37, -0.02, 0], [0.075, 0.12, 0.09], mats.skin);
+    sphere(headPivot, name + ' right ear', [0.37, -0.02, 0], [0.075, 0.12, 0.09], mats.skin);
+    sphere(headPivot, name + ' left eye', [-0.13, 0.04, 0.32], [0.055, 0.055, 0.035], mats.eye);
+    sphere(headPivot, name + ' right eye', [0.13, 0.04, 0.32], [0.055, 0.055, 0.035], mats.eye);
+    box(headPivot, name + ' left eyebrow', [-0.13, 0.13, 0.325], [0.15, 0.035, 0.045], mats.hair);
+    box(headPivot, name + ' right eyebrow', [0.13, 0.13, 0.325], [0.15, 0.035, 0.045], mats.hair);
+    sphere(headPivot, name + ' nose', [0, -0.05, 0.365], [0.075, 0.105, 0.09], mats.skin);
+    box(headPivot, name + ' mouth', [0, -0.15, 0.345], [0.13, 0.025, 0.025], mats.eye);
+    sphere(headPivot, name + ' hair fringe', [0, 0.15, 0.26], [0.24, 0.085, 0.13], mats.hair);
+    sphere(headPivot, name + ' hair volume', [0, 0.26, -0.03], [0.43, 0.28, 0.41], mats.hair);
+    capsule(headPivot, name + ' long hair back', [0, -0.10, -0.30], [0.30, 0.46, 0.22], mats.hair);
+    sphere(headPivot, name + ' left sideburn', [-0.33, -0.04, 0.03], [0.08, 0.20, 0.12], mats.hair);
+    sphere(headPivot, name + ' right sideburn', [0.33, -0.04, 0.03], [0.08, 0.20, 0.12], mats.hair);
     box(unit, name + ' shorts', [0, 0.66, 0], [0.76, 0.42, 0.68], shorts);
     sphere(unit, name + ' left shoulder cap', [-0.42, 1.77, 0], [0.27, 0.22, 0.31], shirt);
     sphere(unit, name + ' right shoulder cap', [0.42, 1.77, 0], [0.27, 0.22, 0.31], shirt);
@@ -289,7 +292,7 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
 
     unit.rig = {
         torso,
-        head: unit.children.find((child) => child.name === name + ' head'),
+        head: headPivot,
         leftArm: leftArmRig.pivot,
         rightArm: rightArmRig.pivot,
         leftForearm: leftArmRig.forearm,
