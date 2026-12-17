@@ -22,10 +22,10 @@ import {
   UltimateTeamState,
 } from '../types/game';
 
-export const PITCH_LENGTH = 104; // X: -52 to +52
-export const PITCH_WIDTH = 68; // Z: -34 to +34
-export const HALF_LENGTH = PITCH_LENGTH / 2; // 52
-export const HALF_WIDTH = PITCH_WIDTH / 2; // 34
+export const PITCH_LENGTH = 120; // X: -60 to +60
+export const PITCH_WIDTH = 80; // Z: -40 to +40
+export const HALF_LENGTH = PITCH_LENGTH / 2; // 60
+export const HALF_WIDTH = PITCH_WIDTH / 2; // 40
 export const GOAL_WIDTH = 7.6; // slightly generous for crisp arcade-sim satisfaction
 export const HALF_GOAL_WIDTH = GOAL_WIDTH / 2;
 export const GOAL_HEIGHT = 2.6;
@@ -630,7 +630,7 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
 
   // Gravity & air drag
   ball.vy += gravity * dt;
-  const airDrag = Math.exp(-0.26 * dt);
+  const airDrag = Math.exp(-0.14 * dt);
   ball.vx *= airDrag;
   ball.vz *= airDrag;
 
@@ -649,7 +649,7 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
       ball.vy = 0;
     }
     const groundSpeed = Math.hypot(ball.vx, ball.vz);
-    const dragRate = groundSpeed > 15 ? 1.75 : 2.32;
+    const dragRate = groundSpeed > 15 ? 1.08 : 1.42;
     const turfFriction = Math.exp(-dragRate * dt);
     ball.vx *= turfFriction;
     ball.vz *= turfFriction;
@@ -793,6 +793,7 @@ export function computePassTarget(
   aimDirZ: number,
   teammates: PassCandidate[],
   passerIndex: number,
+  aimPoint?: { x: number; z: number },
 ): { targetIndex: number; targetX: number; targetZ: number } | null {
   const aimLen = Math.hypot(aimDirX, aimDirZ);
   const ax = aimLen > 0.01 ? aimDirX / aimLen : 1;
@@ -806,16 +807,20 @@ export function computePassTarget(
     const dx = mate.x - passerX;
     const dz = mate.z - passerZ;
     const dist = Math.hypot(dx, dz);
-    if (dist < 1.5 || dist > 62) continue;
+    if (dist < 1.5 || dist > 72) continue;
 
     const dirX = dx / dist;
     const dirZ = dz / dist;
-    const alignment = dirX * ax + dirZ * az; // -1..1
-    if (alignment < -0.15) continue;
+    const alignment = dirX * ax + dirZ * az;
+    // A deliberate mouse target permits a safe backward pass as well as a forward one.
+    if (alignment < (aimPoint ? -0.55 : -0.15)) continue;
 
-    // Classic FIFA pass assist weights directional alignment heavily + moderate distance preference
-    const distPenalty = dist * 0.012;
-    const score = alignment * 2.4 - distPenalty;
+    // Directional assist chooses a lane, while cursor proximity resolves which runner
+    // the player actually intended to receive the ball.
+    const distPenalty = dist * 0.008;
+    const cursorDistance = aimPoint ? Math.hypot(mate.x - aimPoint.x, mate.z - aimPoint.z) : 0;
+    const cursorBias = aimPoint ? Math.max(-1.6, 1.8 - cursorDistance * 0.13) : 0;
+    const score = alignment * (aimPoint ? 2.0 : 2.4) - distPenalty + cursorBias;
     if (score > bestScore) {
       bestScore = score;
       best = mate;
