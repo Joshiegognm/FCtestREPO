@@ -134,7 +134,7 @@ function createPitchTexture(): THREE.CanvasTexture {
   const stripes = 20;
   const stripeW = canvas.width / stripes;
   for (let i = 0; i < stripes; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#1b6a33' : '#247d3f';
+    ctx.fillStyle = i % 2 === 0 ? '#245f3a' : '#2b7045';
     ctx.fillRect(i * stripeW, 0, stripeW + 1, canvas.height);
   }
   const crossBands = 10;
@@ -146,10 +146,21 @@ function createPitchTexture(): THREE.CanvasTexture {
     }
   }
 
-  // Organic micro-grass blade speckles
-  for (let i = 0; i < 9000; i++) {
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(18, 60, 26, 0.14)' : 'rgba(255, 255, 255, 0.028)';
-    ctx.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, 2, 2);
+  // Layered turf grain: fine flecks plus short directional grass fibers.
+  for (let i = 0; i < 22000; i++) {
+    ctx.fillStyle = i % 4 === 0 ? 'rgba(12, 43, 23, 0.16)' : 'rgba(226, 244, 220, 0.035)';
+    const size = 1 + Math.random() * 1.4;
+    ctx.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, size, size);
+  }
+  for (let i = 0; i < 9500; i++) {
+    const x = Math.random() * canvas.width;
+    const y = Math.random() * canvas.height;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(9, 48, 24, 0.16)' : 'rgba(225, 246, 220, 0.075)';
+    ctx.lineWidth = 0.55 + Math.random() * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 1.5 + Math.random() * 2.2, y - 1.5 - Math.random() * 2.5);
+    ctx.stroke();
   }
 
   // Pitch boundary margins inside texture (leave ~4% apron around pitch)
@@ -511,8 +522,8 @@ export class StadiumMatchEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.75));
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -522,8 +533,8 @@ export class StadiumMatchEngine {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0b1322);
-    this.scene.fog = new THREE.FogExp2(0x0b1322, 0.0042);
+    this.scene.background = new THREE.Color(0x101a27);
+    this.scene.fog = new THREE.FogExp2(0x101a27, 0.0037);
 
     this.camera = new THREE.PerspectiveCamera(44, width / height, 0.5, 420);
     this.camera.position.set(0, 34, 48);
@@ -551,11 +562,11 @@ export class StadiumMatchEngine {
 
   private buildLighting() {
     // Cool twilight sky / emerald turf bounce fill
-    const hemi = new THREE.HemisphereLight(0x8ec5ff, 0x163d22, 0.78);
+    const hemi = new THREE.HemisphereLight(0x9bc8f5, 0x173d27, 0.86);
     this.scene.add(hemi);
 
     // Warm primary stadium floodlight key light (2048px crisp shadow map on GPU)
-    const keyLight = new THREE.DirectionalLight(0xfff2db, 2.05);
+    const keyLight = new THREE.DirectionalLight(0xfff0dc, 1.9);
     keyLight.position.set(36, 54, 42);
     keyLight.castShadow = !this.isSoftwareGl;
     keyLight.shadow.mapSize.width = this.isSoftwareGl ? 1024 : 2048;
@@ -642,20 +653,34 @@ export class StadiumMatchEngine {
     // Tiered Stadium Grandstands (North, South, West, East)
     const standConcreteMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.82, metalness: 0.1 });
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.55 });
-    const seatGeo = new THREE.BoxGeometry(1.1, 0.5, 0.9);
-    const seatMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
+    const crowdBodyGeo = new THREE.CapsuleGeometry(0.22, 0.48, 3, 7);
+    const crowdHeadGeo = new THREE.SphereGeometry(0.115, 9, 7);
+    const crowdBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
+    const crowdHeadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 });
 
     const crowdColors = [
-      new THREE.Color(0xdc2626),
-      new THREE.Color(0x2563eb),
+      new THREE.Color(0xb91c1c),
+      new THREE.Color(0x1d4ed8),
       new THREE.Color(0xf8fafc),
-      new THREE.Color(0xfacc15),
-      new THREE.Color(0x475569),
+      new THREE.Color(0xeab308),
+      new THREE.Color(0x334155),
+      new THREE.Color(0x047857),
+      new THREE.Color(0x7c3aed),
+      new THREE.Color(0xf97316),
+    ];
+    const crowdSkinColors = [
+      new THREE.Color(0xf1c7a5),
+      new THREE.Color(0xd9a27d),
+      new THREE.Color(0xb97850),
+      new THREE.Color(0x875333),
+      new THREE.Color(0x603b2b),
     ];
 
-    // Build 4 stands + crowd instancing
-    const crowdMatrices: THREE.Matrix4[] = [];
+    // Build 4 stands with lightweight instanced human silhouettes.
+    const crowdBodyMatrices: THREE.Matrix4[] = [];
+    const crowdHeadMatrices: THREE.Matrix4[] = [];
     const crowdColorIndices: number[] = [];
+    const crowdSkinColorIndices: number[] = [];
 
     const addStand = (
       x: number,
@@ -683,15 +708,24 @@ export class StadiumMatchEngine {
             const lx = -length / 2 + 1.2 + c * 2.2;
             const ly = 3.4 + tier * 3.1 + r * 0.55;
             const lz = 1.6 - tier * 4.8 - r * 1.4;
-            _dummy.position.set(lx, ly, lz);
-            _dummy.rotation.set(0, 0, 0);
-            _dummy.scale.set(0.9 + Math.random() * 0.25, 0.9 + Math.random() * 0.35, 1);
+            const bodyLean = (Math.random() - 0.5) * 0.16;
+            _dummy.position.set(lx, ly + 0.46, lz);
+            _dummy.rotation.set(bodyLean, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.12);
+            _dummy.scale.set(0.82 + Math.random() * 0.12, 0.82 + Math.random() * 0.16, 0.72 + Math.random() * 0.12);
             _dummy.updateMatrix();
-            // Convert local to world
+            // Transform each individual spectator into stadium/world space.
             standGroup.updateMatrixWorld(true);
-            const worldMat = new THREE.Matrix4().multiplyMatrices(standGroup.matrixWorld, _dummy.matrix);
-            crowdMatrices.push(worldMat);
+            const bodyWorldMat = new THREE.Matrix4().multiplyMatrices(standGroup.matrixWorld, _dummy.matrix);
+            crowdBodyMatrices.push(bodyWorldMat);
+
+            _dummy.position.set(lx, ly + 1.02, lz + 0.015);
+            _dummy.rotation.set(0, (Math.random() - 0.5) * 0.5, 0);
+            _dummy.scale.set(0.92, 0.96, 0.92);
+            _dummy.updateMatrix();
+            const headWorldMat = new THREE.Matrix4().multiplyMatrices(standGroup.matrixWorld, _dummy.matrix);
+            crowdHeadMatrices.push(headWorldMat);
             crowdColorIndices.push(Math.floor(Math.random() * crowdColors.length));
+            crowdSkinColorIndices.push(Math.floor(Math.random() * crowdSkinColors.length));
           }
         }
       }
@@ -717,16 +751,22 @@ export class StadiumMatchEngine {
     addStand(-HALF_LENGTH - 13, 0, PITCH_WIDTH + 16, Math.PI / 2);
     addStand(HALF_LENGTH + 13, 0, PITCH_WIDTH + 16, -Math.PI / 2);
 
-    // Instanced Stadium Crowd (single draw call!)
-    const crowdMesh = new THREE.InstancedMesh(seatGeo, seatMat, crowdMatrices.length);
-    for (let i = 0; i < crowdMatrices.length; i++) {
-      crowdMesh.setMatrixAt(i, crowdMatrices[i]);
-      crowdMesh.setColorAt(i, crowdColors[crowdColorIndices[i]]);
+    // Instanced crowd bodies and heads: detailed enough to read as people at match distance.
+    const crowdBodies = new THREE.InstancedMesh(crowdBodyGeo, crowdBodyMat, crowdBodyMatrices.length);
+    const crowdHeads = new THREE.InstancedMesh(crowdHeadGeo, crowdHeadMat, crowdHeadMatrices.length);
+    for (let i = 0; i < crowdBodyMatrices.length; i++) {
+      crowdBodies.setMatrixAt(i, crowdBodyMatrices[i]);
+      crowdBodies.setColorAt(i, crowdColors[crowdColorIndices[i]]);
+      crowdHeads.setMatrixAt(i, crowdHeadMatrices[i]);
+      crowdHeads.setColorAt(i, crowdSkinColors[crowdSkinColorIndices[i]]);
     }
-    crowdMesh.instanceMatrix.needsUpdate = true;
-    if (crowdMesh.instanceColor) crowdMesh.instanceColor.needsUpdate = true;
-    crowdMesh.computeBoundingSphere();
-    this.scene.add(crowdMesh);
+    crowdBodies.instanceMatrix.needsUpdate = true;
+    crowdHeads.instanceMatrix.needsUpdate = true;
+    if (crowdBodies.instanceColor) crowdBodies.instanceColor.needsUpdate = true;
+    if (crowdHeads.instanceColor) crowdHeads.instanceColor.needsUpdate = true;
+    crowdBodies.computeBoundingSphere();
+    crowdHeads.computeBoundingSphere();
+    this.scene.add(crowdBodies, crowdHeads);
 
     // 4 Corner Floodlight Towers (multi-part composite pylons + glowing lamp heads)
     const pylonMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.7 });
@@ -1149,9 +1189,19 @@ export class StadiumMatchEngine {
     const torso = new THREE.Group();
     torso.position.y = 0.94;
 
-    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.175, 0.56, 12), jerseyMat);
-    chest.position.y = 0.30;
-    chest.scale.set(1.12, 1.0, 0.68);
+    const chestProfile = [
+      new THREE.Vector2(0.145, -0.025),
+      new THREE.Vector2(0.17, 0.015),
+      new THREE.Vector2(0.185, 0.12),
+      new THREE.Vector2(0.215, 0.28),
+      new THREE.Vector2(0.238, 0.43),
+      new THREE.Vector2(0.225, 0.53),
+      new THREE.Vector2(0.17, 0.58),
+      new THREE.Vector2(0, 0.58),
+    ];
+    const chest = new THREE.Mesh(new THREE.LatheGeometry(chestProfile, 20), jerseyMat);
+    chest.position.y = 0.02;
+    chest.scale.set(1.04, 1.0, 0.76);
     chest.castShadow = !this.isSoftwareGl;
     torso.add(chest);
 
@@ -1167,57 +1217,162 @@ export class StadiumMatchEngine {
     collar.position.set(0, 0.58, 0.01);
     torso.add(collar);
 
-    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.234, 0.18, 0.54, 10, 1, false, -0.35, 0.7), trimMat);
-    stripe.position.y = 0.30;
-    stripe.scale.set(1.13, 1.0, 0.70);
-    torso.add(stripe);
+    const shirtPanel = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.43, 0.012), trimMat);
+    shirtPanel.position.set(0.13, 0.30, 0.157);
+    shirtPanel.rotation.z = -0.05;
+    torso.add(shirtPanel);
 
-    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.195, 0.21, 12), shortsMat);
+    const clubBadge = new THREE.Mesh(
+      new THREE.CircleGeometry(0.043, 18),
+      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.62, metalness: 0.08 }),
+    );
+    clubBadge.position.set(-0.105, 0.39, 0.164);
+    torso.add(clubBadge);
+
+    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.195, 0.21, 18), shortsMat);
     hips.position.y = -0.04;
     hips.scale.set(1.1, 1.0, 0.72);
     torso.add(hips);
 
     // Sculpted Neck, Cranium, Jaw & Styled Hair
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.074, 0.11, 10), skinMat);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.074, 0.11, 14), skinMat);
     neck.position.y = 0.62;
     torso.add(neck);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 12), skinMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 24, 18), skinMat);
     head.position.y = 0.78;
     head.scale.set(0.92, 1.08, 0.98);
     head.castShadow = !this.isSoftwareGl;
     torso.add(head);
 
-    const style = card.appearance.hairStyle;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.172, 12, 10), hairMat);
-    if (style === 'afro') {
-      hair.position.set(0, 0.85, -0.02);
-      hair.scale.set(1.18, 1.24, 1.18);
-    } else if (style === 'long') {
-      hair.position.set(0, 0.81, -0.04);
-      hair.scale.set(1.04, 1.14, 1.08);
-      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 0.24, 8), hairMat);
-      tail.position.set(0, 0.67, -0.11);
-      tail.rotation.x = 0.25;
-      torso.add(tail);
-    } else if (style === 'buzz') {
-      hair.position.set(0, 0.85, 0.0);
-      hair.scale.set(0.92, 0.6, 0.94);
-    } else if (style === 'slick') {
-      hair.position.set(0, 0.85, -0.025);
-      hair.scale.set(0.94, 0.72, 1.05);
-    } else {
-      hair.position.set(0, 0.84, -0.015);
-      hair.scale.set(0.96, 0.76, 0.98);
+    // Face landmarks make each athlete read as a person rather than a featureless mannequin.
+    const earGeo = new THREE.SphereGeometry(0.037, 10, 8);
+    const leftEar = new THREE.Mesh(earGeo, skinMat);
+    leftEar.position.set(-0.151, 0.78, 0.008);
+    leftEar.scale.set(0.78, 1.18, 0.62);
+    const rightEar = leftEar.clone();
+    rightEar.position.x = 0.151;
+    torso.add(leftEar, rightEar);
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), skinMat);
+    nose.position.set(0, 0.765, 0.156);
+    nose.scale.set(0.58, 0.86, 0.82);
+    torso.add(nose);
+
+    const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.34 });
+    const irisMat = new THREE.MeshStandardMaterial({ color: 0x4b3022, roughness: 0.42 });
+    const pupilMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.32 });
+    const eyeGeo = new THREE.SphereGeometry(0.023, 10, 8);
+    const irisGeo = new THREE.SphereGeometry(0.011, 8, 7);
+    const pupilGeo = new THREE.SphereGeometry(0.0055, 7, 6);
+    const browGeo = new THREE.CapsuleGeometry(0.009, 0.045, 2, 5);
+    for (const eyeX of [-0.058, 0.058]) {
+      const eye = new THREE.Mesh(eyeGeo, eyeWhiteMat);
+      eye.position.set(eyeX, 0.815, 0.137);
+      eye.scale.set(1.0, 0.78, 0.5);
+      const iris = new THREE.Mesh(irisGeo, irisMat);
+      iris.position.set(eyeX, 0.815, 0.151);
+      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+      pupil.position.set(eyeX, 0.815, 0.16);
+      const brow = new THREE.Mesh(browGeo, hairMat);
+      brow.position.set(eyeX, 0.854, 0.133);
+      brow.rotation.z = eyeX < 0 ? 0.12 : -0.12;
+      torso.add(eye, iris, pupil, brow);
     }
-    torso.add(hair);
+
+    const mouth = new THREE.Mesh(
+      new THREE.BoxGeometry(0.048, 0.008, 0.008),
+      new THREE.MeshStandardMaterial({ color: 0x713f36, roughness: 0.82 }),
+    );
+    mouth.position.set(0, 0.695, 0.151);
+    torso.add(mouth);
+
+    const style = card.appearance.hairStyle;
+    const hairCapGeo = new THREE.SphereGeometry(0.176, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58);
+    const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
+    hairCap.position.set(0, 0.842, -0.012);
+    if (style === 'afro') {
+      hairCap.scale.set(1.15, 1.12, 1.12);
+      torso.add(hairCap);
+      // Curled silhouette on top of the base cap.
+      for (let i = 0; i < 18; i++) {
+        const angle = (i / 18) * Math.PI * 2;
+        const radius = i % 3 === 0 ? 0.105 : 0.078;
+        const curl = new THREE.Mesh(new THREE.SphereGeometry(0.039, 8, 7), hairMat);
+        curl.position.set(Math.cos(angle) * radius, 0.91 + (i % 4) * 0.012, -0.012 + Math.sin(angle) * radius * 0.82);
+        torso.add(curl);
+      }
+    } else {
+      if (style === 'buzz') {
+        hairCap.scale.set(0.97, 0.60, 0.98);
+      } else if (style === 'slick') {
+        hairCap.scale.set(1.02, 0.76, 1.12);
+      } else if (style === 'long') {
+        hairCap.scale.set(1.02, 0.94, 1.04);
+      } else {
+        hairCap.scale.set(0.99, 0.78, 1.02);
+      }
+      torso.add(hairCap);
+
+      if (style === 'slick') {
+        const sweptLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.13, 3, 7), hairMat);
+        sweptLock.position.set(0.015, 0.916, 0.048);
+        sweptLock.rotation.x = 0.28;
+        sweptLock.rotation.z = -0.22;
+        torso.add(sweptLock);
+      }
+      if (style === 'long') {
+        const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.31, 4, 8), hairMat);
+        backHair.position.set(0, 0.68, -0.115);
+        backHair.rotation.x = 0.16;
+        torso.add(backHair);
+        for (const side of [-1, 1]) {
+          const sideLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.19, 3, 7), hairMat);
+          sideLock.position.set(side * 0.135, 0.73, -0.015);
+          sideLock.rotation.z = side * -0.08;
+          torso.add(sideLock);
+        }
+      }
+    }
+
+    // Shirt numbers are textured rather than floating geometric lettering.
+    const numberCanvas = document.createElement('canvas');
+    numberCanvas.width = 128;
+    numberCanvas.height = 128;
+    const numberCtx = numberCanvas.getContext('2d');
+    if (numberCtx) {
+      numberCtx.clearRect(0, 0, 128, 128);
+      numberCtx.font = '900 82px Arial, sans-serif';
+      numberCtx.textAlign = 'center';
+      numberCtx.textBaseline = 'middle';
+      numberCtx.lineWidth = 10;
+      numberCtx.strokeStyle = 'rgba(5, 10, 18, 0.72)';
+      numberCtx.strokeText(String(card.jerseyNumber), 64, 66);
+      numberCtx.fillStyle = '#ffffff';
+      numberCtx.fillText(String(card.jerseyNumber), 64, 66);
+    }
+    const numberTexture = new THREE.CanvasTexture(numberCanvas);
+    numberTexture.colorSpace = THREE.SRGBColorSpace;
+    const numberMaterial = new THREE.MeshBasicMaterial({
+      map: numberTexture,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const frontNumber = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.14), numberMaterial);
+    frontNumber.position.set(0, 0.29, 0.181);
+    torso.add(frontNumber);
+    const backNumber = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.17), numberMaterial);
+    backNumber.position.set(0, 0.29, -0.181);
+    backNumber.rotation.y = Math.PI;
+    torso.add(backNumber);
 
     // 2-Segment Articulated Arms (Upper Sleeve + Forearm + Hand / GK Glove)
     const buildArm = (xOffset: number): { arm: THREE.Group; forearm: THREE.Group } => {
       const arm = new THREE.Group();
       arm.position.set(xOffset, 0.52, 0);
 
-      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.056, 0.21, 10), jerseyMat);
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.056, 0.21, 14), jerseyMat);
       upper.position.y = -0.10;
       upper.castShadow = !this.isSoftwareGl;
       arm.add(upper);
@@ -1229,7 +1384,7 @@ export class StadiumMatchEngine {
       const forearm = new THREE.Group();
       forearm.position.y = -0.22;
 
-      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.22, 10), skinMat);
+      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.22, 14), skinMat);
       lower.position.y = -0.11;
       lower.castShadow = !this.isSoftwareGl;
       forearm.add(lower);
@@ -1256,7 +1411,7 @@ export class StadiumMatchEngine {
       const leg = new THREE.Group();
       leg.position.set(xOffset, 0.86, 0);
 
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.076, 0.35, 10), shortsMat);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.076, 0.35, 14), shortsMat);
       thigh.position.y = -0.17;
       thigh.castShadow = !this.isSoftwareGl;
       leg.add(thigh);
@@ -1272,7 +1427,7 @@ export class StadiumMatchEngine {
       sockBand.position.y = -0.05;
       shin.add(sockBand);
 
-      const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.073, 0.05, 0.36, 10), socksMat);
+      const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.073, 0.05, 0.36, 14), socksMat);
       calf.position.y = -0.23;
       calf.castShadow = !this.isSoftwareGl;
       shin.add(calf);
@@ -1291,6 +1446,21 @@ export class StadiumMatchEngine {
       const soleplate = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.025, 0.25), soleMat);
       soleplate.position.set(0, -0.492, 0.045);
       shin.add(soleplate);
+
+      const laceMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 });
+      for (let lace = 0; lace < 3; lace++) {
+        const laceBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.006, 0.009), laceMat);
+        laceBar.position.set(0, -0.405 - lace * 0.014, 0.083 - lace * 0.012);
+        shin.add(laceBar);
+      }
+      const studMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.38, metalness: 0.42 });
+      for (const studX of [-0.038, 0, 0.038]) {
+        for (const studZ of [-0.045, 0.025, 0.09]) {
+          const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.008, 0.018, 7), studMat);
+          stud.position.set(studX, -0.516, studZ + 0.045);
+          shin.add(stud);
+        }
+      }
 
       leg.add(shin);
       return { leg, shin };
