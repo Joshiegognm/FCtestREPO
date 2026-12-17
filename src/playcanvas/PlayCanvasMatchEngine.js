@@ -71,6 +71,9 @@ export class PlayCanvasMatchEngine {
     this.matchElapsed = 0;
     this.half = 1;
     this.goalTimer = 0;
+    this.celebrationTimer = 0;
+    this.celebrationElapsed = 0;
+    this.celebrationPlayer = null;
     this.bannerTimer = 0;
     this.bannerText = null;
     this.bannerSubtext = null;
@@ -300,7 +303,7 @@ export class PlayCanvasMatchEngine {
     player.kickTimer = 0;
     player.diveTimer = 0;
     player.entity.setPosition(player.x, 0, player.z);
-    player.entity.setEulerAngles(0, team === 'home' ? 0 : 180, 0);
+    player.entity.setEulerAngles(0, team === 'home' ? 90 : -90, 0);
   }
 
   setMode(mode) {
@@ -358,13 +361,14 @@ export class PlayCanvasMatchEngine {
     this.pointerToPitch(event);
     if (event.button === 2) {
       event.preventDefault();
+      if (!this.keyBindings.mouseClickPassShoot) return;
       if (this.owner && this.owner.team === 'home') {
         this.chargingShot = true;
         this.shotCharge = 0.08;
       }
       return;
     }
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !this.keyBindings.mouseClickPassShoot) return;
     if (this.owner && this.owner.team === 'home') {
       this.executePass(this.currentUser(), 'pass');
     } else if (this.owner && this.owner.team === 'away') {
@@ -375,7 +379,7 @@ export class PlayCanvasMatchEngine {
   }
 
   handlePointerUp(event) {
-    if (event.button === 2 && this.chargingShot) {
+    if (event.button === 2 && this.chargingShot && this.keyBindings.mouseClickPassShoot) {
       this.chargingShot = false;
       const user = this.currentUser();
       if (this.owner === user) this.executeShot(user, this.shotCharge, this.shotMode());
@@ -471,9 +475,11 @@ export class PlayCanvasMatchEngine {
     const moving = Math.hypot(player.vx, player.vz);
     if (moving > 0.18) player.facing = Math.atan2(player.vz, player.vx);
     player.entity.setPosition(player.x, 0, player.z);
-    player.entity.setEulerAngles(0, Math.atan2(-Math.sin(player.facing), Math.cos(player.facing)) * 180 / Math.PI, 0);
+    // Player rigs face local +Z, so rotate that axis toward the world-space movement vector.
+    player.entity.setEulerAngles(0, Math.atan2(Math.cos(player.facing), Math.sin(player.facing)) * 180 / Math.PI, 0);
     player.stride += dt * (sprint ? 15 : 10) * (0.25 + moving / maxSpeed);
-    animatePlayerUnit(player.entity, player.stride, clamp(moving / maxSpeed, 0, 1));
+    const action = player.diveTimer > 0 ? 'dive' : player.kickTimer > 0 ? 'kick' : 'run';
+    animatePlayerUnit(player.entity, player.stride, clamp(moving / maxSpeed, 0, 1), action);
     if (sprint && moving > 4) player.stamina = Math.max(8, player.stamina - dt * 2.8);
     else player.stamina = Math.min(100, player.stamina + dt * 1.1);
     player.actionCooldown = Math.max(0, player.actionCooldown - dt);
@@ -850,6 +856,11 @@ export class PlayCanvasMatchEngine {
       minute: Math.min(90, Math.floor((this.matchElapsed / (this.matchConfig.halfDurationSec * 2)) * 90)),
     });
     this.goalTimer = 2.35;
+    this.celebrationTimer = 2.35;
+    this.celebrationElapsed = 0;
+    this.celebrationPlayer = this.players.find(
+      (player) => player.team === team && player.card.name === this.ball.lastTouchPlayerName
+    ) || null;
     this.bannerTimer = 2.35;
     this.owner = null;
     this.ball.vx *= 0.12;
@@ -879,6 +890,9 @@ export class PlayCanvasMatchEngine {
       this.ball.lastTouchPlayerName = striker.card.name;
     }
     this.goalTimer = 0;
+    this.celebrationTimer = 0;
+    this.celebrationElapsed = 0;
+    this.celebrationPlayer = null;
     this.bannerTimer = 0.8;
     this.bannerText = 'KICK OFF';
     this.bannerSubtext = this.stats.homeGoals + ' - ' + this.stats.awayGoals;
@@ -942,6 +956,16 @@ export class PlayCanvasMatchEngine {
     if (this.mode === 'playing') {
       if (this.goalTimer > 0) {
         this.goalTimer -= dt;
+        this.celebrationElapsed += dt;
+        this.celebrationTimer = Math.max(0, this.celebrationTimer - dt);
+        for (const player of this.players) {
+          if (player === this.celebrationPlayer) {
+            animatePlayerUnit(player.entity, this.celebrationElapsed * 7, 1, 'celebrate');
+          } else {
+            player.stride += dt * 3;
+            animatePlayerUnit(player.entity, player.stride, 0.18, 'run');
+          }
+        }
         if (this.goalTimer <= 0) this.resetKickoff(this.ball.lastTouchTeam === 'home' ? 'away' : 'home');
       } else {
         this.matchElapsed += dt;
@@ -968,7 +992,7 @@ export class PlayCanvasMatchEngine {
       }
     } else {
       for (const player of this.players) {
-        animatePlayerUnit(player.entity, this.elapsed * 1.8 + player.index * 0.3, 0.025);
+        animatePlayerUnit(player.entity, this.elapsed * 1.8 + player.index * 0.3, 0.025, 'run');
       }
     }
     this.updateCamera(dt);
