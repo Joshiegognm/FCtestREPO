@@ -622,8 +622,14 @@ export class PlayCanvasMatchEngine {
     this.walkoutState = { elapsed: 0, duration: 17.5 };
     this.mode = 'walkout';
     this.stadium.walkout.enabled = true;
-
+    if (this.stadium?.aimMarker) this.stadium.aimMarker.enabled = false;
     for (const player of this.players) {
+      const indicators = player.entity?.__fcIndicators;
+      if (indicators) {
+        indicators.selected.enabled = false;
+        indicators.possession.enabled = false;
+        indicators.next.enabled = false;
+      }
       const laneX = player.team === 'home' ? -3.7 : 3.7;
       const queueZ = 58 + player.index * 2.65;
       player.x = laneX;
@@ -876,6 +882,15 @@ export class PlayCanvasMatchEngine {
   }
 
   handlePointerUp(event) {
+    if (event.type === 'pointercancel') {
+      this.middlePressing = false;
+      if (this.chargeSource === 'mouse-left' || this.chargeSource === 'mouse-right') {
+        this.chargingAction = null;
+        this.chargeSource = null;
+        this.shotCharge = 0;
+      }
+      return;
+    }
     if (event.button === 1) this.middlePressing = false;
     if (event.button === 0 && this.keyBindings.mouseClickPassShoot) this.finishCharge('mouse-left');
     if (event.button === 2 && this.keyBindings.mouseClickPassShoot) this.finishCharge('mouse-right');
@@ -2322,8 +2337,8 @@ export class PlayCanvasMatchEngine {
     const current = this.cameraEntity.getPosition();
     this.cameraEntity.setPosition(
       damp(current.x, cameraState.desiredX, 4.5, dt),
-      damp(current.y, cameraState.desiredY, 4.5, dt),
-      damp(current.z, cameraState.desiredZ, 4.5, dt)
+      damp(current.y, cameraState.desiredY * 1.08, 4.5, dt),
+      damp(current.z, cameraState.desiredZ * 1.08, 4.5, dt)
     );
     this.cameraEntity.lookAt(new pc.Vec3(cameraState.lookX, 0.8, cameraState.lookZ));
   }
