@@ -62,10 +62,19 @@ export class PlayCanvasMatchEngine {
     this.owner = null;
     this.activeIndex = 9;
     this.heldKeys = new Set();
+    this.justPressed = new Set();
     this.mouseTarget = { x: 2, z: 0, valid: false };
     this.mouseMoved = false;
     this.shotCharge = 0;
-    this.chargingShot = false;
+    this.chargingAction = null;
+    this.chargeSource = null;
+    this.passBufferMode = null;
+    this.passBufferTimer = 0;
+    this.autoSwitchCooldown = 0;
+    this.lastShotPowerTier = null;
+    this.lastShotFinesseTier = null;
+    this.playStyleFlash = null;
+    this.playStyleFlashTimer = 0;
     this.shielding = false;
     this.elapsed = 0;
     this.matchElapsed = 0;
@@ -111,15 +120,23 @@ export class PlayCanvasMatchEngine {
     this.onContextMenu = (event) => event.preventDefault();
     this.onWindowBlur = () => {
       this.heldKeys.clear();
-      this.chargingShot = false;
+      this.justPressed.clear();
+      this.chargingAction = null;
+      this.chargeSource = null;
       this.shotCharge = 0;
+      this.passBufferTimer = 0;
+      this.passBufferMode = null;
       this.shielding = false;
+    };
+    this.onVisibilityChange = () => {
+      if (document.hidden) this.onWindowBlur();
     };
 
     window.addEventListener('resize', this.onResize);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onWindowBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.canvas.addEventListener('pointermove', this.onPointerMove);
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.canvas.addEventListener('pointerup', this.onPointerUp);
@@ -330,6 +347,15 @@ export class PlayCanvasMatchEngine {
     this.recolourKits();
     this.activeIndex = 9;
     this.owner = this.home[this.activeIndex] || this.home[10] || null;
+    this.justPressed.clear();
+    this.passBufferTimer = 0;
+    this.passBufferMode = null;
+    this.autoSwitchCooldown = 0.25;
+    this.chargingAction = null;
+    this.chargeSource = null;
+    this.shotCharge = 0;
+    this.lastShotPowerTier = null;
+    this.lastShotFinesseTier = null;
     this.ball = emptyBall();
     this.matchElapsed = 0;
     this.half = 1;
@@ -434,61 +460,130 @@ export class PlayCanvasMatchEngine {
   }
 
   handlePointerMove(event) {
+    if (this.mode !== 'playing') return;
     this.pointerToPitch(event);
+  }
+
+  requestPass(type = 'pass') {
+    this.passBufferMode = type;
+    this.passBufferTimer = 0.24;
+  }
+
+  beginCharge(mode, source) {
+    if (this.chargingAction) return;
+    this.chargingAction = mode;
+    this.chargeSource = source;
+    this.shotCharge = mode === 'power' ? 0.22 : mode === 'finesse' ? 0.18 : 0.16;
+  }
+
+  finishCharge(source) {
+    if (!this.chargingAction || this.chargeSource !== source) return;
+    const mode = this.chargingAction;
+    const power = this.shotCharge;
+    const user = this.currentUser();
+    if (mode === 'lob') {
+      if (user && (this.owner === user || this.canUserPlayBall(user))) {
+        this.executePass(user, 'lob', power);
+      }
+    } else if (user && (this.owner === user || this.canUserPlayBall(user))) {
+      this.executeShot(user, power, mode === 'shoot' ? 'normal' : mode);
+    }
+    this.chargingAction = null;
+    this.chargeSource = null;
+    this.shotCharge = 0;
+  }
+
+  canUserPlayBall(user) {
+    return Boolean(
+      user &&
+      this.owner !== this.owner?.team === 'away' &&
+      Math.hypot(this.ball.x - user.x, this.ball.z - user.z) < 2.85 &&
+      this.ball.y < 2.05
+    );
   }
 
   handlePointerDown(event) {
     if (this.mode !== 'playing') return;
+    if (event.button === 2) event.preventDefault();
     this.canvas.focus();
     this.pointerToPitch(event);
-    if (event.button === 2) {
-      event.preventDefault();
-      if (!this.keyBindings.mouseClickPassShoot) return;
-      if (this.owner && this.owner.team === 'home') {
-        this.chargingShot = true;
-        this.shotCharge = 0.08;
+    if (!this.keyBindings.mouseClickPassShoot) return;
+
+    if (event.button === 0) {
+      if (this.heldKeys.has(this.keyBindings.lobCross)) {
+        this.requestPass('lob');
+      } else if (this.heldKeys.has(this.keyBindings.throughBall)) {
+        this.requestPass('through');
+      } else {
+        this.requestPass('pass');
       }
       return;
     }
-    if (event.button !== 0 || !this.keyBindings.mouseClickPassShoot) return;
-    if (this.owner && this.owner.team === 'home') {
-      this.executePass(this.currentUser(), 'pass');
-    } else if (this.owner && this.owner.team === 'away') {
-      this.tryTackle(this.currentUser(), true);
-    } else {
-      this.tryCollectLooseBall(this.currentUser());
+
+    if (event.button === 2) {
+      const user = this.currentUser();
+      if (user && (this.owner === user || this.canUserPlayBall(user))) {
+        const mode = this.heldKeys.has(this.keyBindings.powerShotMod)
+          ? 'power'
+          : this.heldKeys.has(this.keyBindings.finesseMod)
+            ? 'finesse'
+            : 'shoot';
+        this.beginCharge(mode, 'mouse');
+      } else {
+        this.justPressed.add('__MOUSE_LUNGE__');
+      }
     }
   }
 
   handlePointerUp(event) {
-    if (event.button === 2 && this.chargingShot && this.keyBindings.mouseClickPassShoot) {
-      this.chargingShot = false;
-      const user = this.currentUser();
-      if (this.owner === user) this.executeShot(user, this.shotCharge, this.shotMode());
-      this.shotCharge = 0;
+    if (event.button === 2 && this.keyBindings.mouseClickPassShoot) {
+      this.finishCharge('mouse');
     }
   }
 
   handleKeyDown(event) {
-    if (event.repeat) return;
     const code = event.code;
-    if (this.mode === 'playing' && code === 'Escape') {
+    if (this.mode === 'playing' && (code === 'Escape' || code === 'KeyP')) {
       event.preventDefault();
       this.callbacks.onPauseToggle();
       return;
     }
     if (this.mode !== 'playing') return;
+
+    if (
+      code === 'Space' || code === 'Tab' ||
+      code === this.keyBindings.moveUp || code === this.keyBindings.moveDown ||
+      code === this.keyBindings.moveLeft || code === this.keyBindings.moveRight ||
+      code === this.keyBindings.switchPlayer
+    ) event.preventDefault();
+
+    if (!this.heldKeys.has(code)) this.justPressed.add(code);
     this.heldKeys.add(code);
+    if (event.repeat) return;
+
     const kb = this.keyBindings;
     const user = this.currentUser();
-    if (code === kb.switchPlayer) this.switchPlayer();
-    if (code === kb.pass && this.owner === user) this.executePass(user, 'pass');
-    if (code === kb.throughBall && this.owner === user) this.executePass(user, 'through');
-    if (code === kb.lobCross && this.owner === user) this.executePass(user, 'lob');
-    if (code === kb.shoot && this.owner === user) this.executeShot(user, 0.68, this.shotMode());
+
+    if (code === kb.switchPlayer || code === 'Tab') this.switchPlayer();
+    if (code === kb.pass) this.requestPass('pass');
+    if (code === kb.throughBall) this.requestPass('through');
+
+    if (code === kb.shoot) {
+      const mode = this.heldKeys.has(kb.powerShotMod)
+        ? 'power'
+        : this.heldKeys.has(kb.finesseMod) ? 'finesse' : 'shoot';
+      this.beginCharge(mode, 'key');
+    } else if (code === kb.finesseMod && user && (this.owner === user || this.canUserPlayBall(user))) {
+      this.beginCharge('finesse', 'key');
+    } else if (code === kb.powerShotMod && user && (this.owner === user || this.canUserPlayBall(user))) {
+      this.beginCharge('power', 'key');
+    } else if (code === kb.lobCross) {
+      this.beginCharge('lob', 'key');
+    }
+
     if (code === kb.tackle) {
       if (this.owner === user) this.shielding = true;
-      else this.tryTackle(user, true);
+      else this.justPressed.add(kb.tackle);
     }
     if (code === kb.skillBallRoll) this.performSkill('ballroll');
     if (code === kb.skillStepover) this.performSkill('stepover');
@@ -499,7 +594,26 @@ export class PlayCanvasMatchEngine {
   handleKeyUp(event) {
     const code = event.code;
     this.heldKeys.delete(code);
-    if (code === this.keyBindings.tackle) this.shielding = false;
+    if (code === this.keyBindings.tackle) {
+      this.shielding = false;
+      this.justPressed.add('__SHIELD_RELEASE__');
+    }
+    if (this.mode !== 'playing') return;
+    const source = this.chargeSource;
+    if (source === 'key' && (
+      code === this.keyBindings.shoot ||
+      code === this.keyBindings.finesseMod ||
+      code === this.keyBindings.powerShotMod ||
+      code === this.keyBindings.lobCross
+    )) {
+      const mode = this.chargingAction;
+      if (
+        (code === this.keyBindings.shoot && ['shoot', 'finesse', 'power'].includes(mode)) ||
+        (code === this.keyBindings.finesseMod && mode === 'finesse') ||
+        (code === this.keyBindings.powerShotMod && mode === 'power') ||
+        (code === this.keyBindings.lobCross && mode === 'lob')
+      ) this.finishCharge('key');
+    }
   }
 
   shotMode() {
