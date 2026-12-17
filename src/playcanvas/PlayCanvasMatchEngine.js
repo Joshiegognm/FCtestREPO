@@ -204,6 +204,8 @@ export class PlayCanvasMatchEngine {
           index, team, card, entity,
           x: 0, z: 0, vx: 0, vz: 0,
           baseX, baseZ, facing: team === 'home' ? 0 : Math.PI,
+          visualYaw: team === 'home' ? Math.PI / 2 : -Math.PI / 2,
+          turnRate: 0,
           stamina: 100, stride: Math.random() * Math.PI * 2,
           decisionTimer: Math.random() * 0.25,
           actionCooldown: 0, kickTimer: 0, diveTimer: 0,
@@ -370,6 +372,8 @@ export class PlayCanvasMatchEngine {
     player.vx = 0;
     player.vz = 0;
     player.facing = teamSideSign > 0 ? 0 : Math.PI;
+    player.visualYaw = teamSideSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+    player.turnRate = 0;
     player.stamina = 100;
     player.decisionTimer = 0.12 + Math.random() * 0.25;
     player.actionCooldown = 0;
@@ -563,8 +567,16 @@ export class PlayCanvasMatchEngine {
     player.z = clamp(player.z + player.vz * dt, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
     const moving = Math.hypot(player.vx, player.vz);
     if (moving > 0.18) player.facing = Math.atan2(player.vz, player.vx);
-    // Player rigs face local +Z, so rotate that axis toward the world-space movement vector.
-    player.entity.setEulerAngles(0, Math.atan2(Math.cos(player.facing), Math.sin(player.facing)) * 180 / Math.PI, 0);
+    // Smooth the rendered heading while leaving the simulation-facing vector responsive.
+    const targetYaw = Math.atan2(Math.cos(player.facing), Math.sin(player.facing));
+    let angleDiff = targetYaw - player.visualYaw;
+    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+    player.visualYaw += angleDiff * (1 - Math.exp(-13 * dt));
+    const desiredTurnRate = clamp(angleDiff * 0.42 * (moving / 7.5), -0.26, 0.26);
+    player.turnRate = damp(player.turnRate, desiredTurnRate, 10, dt);
+    player.entity.setEulerAngles(0, player.visualYaw * 180 / Math.PI, 0);
+    player.entity.__turnRate = player.turnRate;
     player.stride += moving * dt * (2.05 + (sprint && moving > 5.8 ? 0.62 : 0));
     const strideLift = moving > 1.2
       ? Math.pow(Math.max(0, Math.sin(player.stride * 2)), 1.65) * Math.min(0.078, moving * 0.0067)
@@ -650,8 +662,12 @@ export class PlayCanvasMatchEngine {
           b.vx += nx * impulse * shareB;
           b.vz += nz * impulse * shareB;
         }
-        a.entity.setPosition(a.x, 0, a.z);
-        b.entity.setPosition(b.x, 0, b.z);
+        const aSpeed = Math.hypot(a.vx, a.vz);
+        const bSpeed = Math.hypot(b.vx, b.vz);
+        const aLift = aSpeed > 1.2 ? Math.pow(Math.max(0, Math.sin(a.stride * 2)), 1.65) * Math.min(0.078, aSpeed * 0.0067) : 0;
+        const bLift = bSpeed > 1.2 ? Math.pow(Math.max(0, Math.sin(b.stride * 2)), 1.65) * Math.min(0.078, bSpeed * 0.0067) : 0;
+        a.entity.setPosition(a.x, aLift, a.z);
+        b.entity.setPosition(b.x, bLift, b.z);
       }
     }
   }
@@ -1037,6 +1053,8 @@ export class PlayCanvasMatchEngine {
       striker.z = 0;
       striker.entity.setPosition(striker.x, 0, striker.z);
       striker.facing = attackSign > 0 ? 0 : Math.PI;
+      striker.visualYaw = attackSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      striker.turnRate = 0;
       striker.entity.setEulerAngles(0, attackSign > 0 ? 90 : -90, 0);
       this.owner = striker;
       this.activeIndex = kickingTeam === 'home' ? striker.index : this.activeIndex;
