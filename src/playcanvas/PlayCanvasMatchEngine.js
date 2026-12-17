@@ -659,6 +659,8 @@ export class PlayCanvasMatchEngine {
     user.skillKind = kind;
     this.skillLabel = kind.toUpperCase();
     this.skillTimer = 0.8;
+    const technicalTier = getPlayStyleTier(user.card.playstyles || [], 'technical');
+    if (technicalTier) this.triggerPlayStyleFlash('TECHNICAL', technicalTier, '#ec4899');
   }
 
   movePlayer(player, targetX, targetZ, sprint, dt) {
@@ -1333,6 +1335,10 @@ export class PlayCanvasMatchEngine {
       if (this.bannerTimer === 0) { this.bannerText = null; this.bannerSubtext = null; }
     }
     if (this.skillTimer > 0) this.skillTimer = Math.max(0, this.skillTimer - dt);
+    if (this.playStyleFlashTimer > 0) {
+      this.playStyleFlashTimer = Math.max(0, this.playStyleFlashTimer - dt);
+      if (this.playStyleFlashTimer === 0) this.playStyleFlash = null;
+    }
 
     if (this.mode === 'playing') {
       if (this.goalTimer > 0) {
@@ -1395,6 +1401,11 @@ export class PlayCanvasMatchEngine {
     this.pushHud(false);
   }
 
+  triggerPlayStyleFlash(label, tier, color) {
+    this.playStyleFlash = { label, tier, color };
+    this.playStyleFlashTimer = 1.15;
+  }
+
   pushHud(force = false) {
     const now = performance.now();
     if (!force && now - this.lastHudPush < 100) return;
@@ -1413,11 +1424,13 @@ export class PlayCanvasMatchEngine {
       activePlayerOvr: user?.card.ovr || 85,
       activePlayerLevel: user?.card.level || 0,
       activePlayStyles: user?.card.playstyles || [],
-      activePlayStyleFlash: this.skillTimer > 0 ? { label: this.skillLabel || 'SKILL', tier: 'gold', color: '#facc15' } : null,
+      activePlayStyleFlash: this.playStyleFlashTimer > 0
+        ? this.playStyleFlash
+        : this.skillTimer > 0 ? { label: this.skillLabel || 'SKILL', tier: 'gold', color: '#facc15' } : null,
       activeStamina: Math.round(user?.stamina ?? 100),
       shotPower: this.shotCharge,
-      finesseActive: this.heldKeys.has(this.keyBindings.finesseMod),
-      powerShotActive: this.heldKeys.has(this.keyBindings.powerShotMod),
+      finesseActive: this.heldKeys.has(this.keyBindings.finesseMod) || this.chargingAction === 'finesse',
+      powerShotActive: this.heldKeys.has(this.keyBindings.powerShotMod) || this.chargingAction === 'power',
       activeSkillLabel: this.skillTimer > 0 ? this.skillLabel : null,
       bannerText: this.bannerText,
       bannerSubtext: this.bannerSubtext,
