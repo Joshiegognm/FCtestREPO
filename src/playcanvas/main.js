@@ -135,13 +135,13 @@ async function startGame() {
 
         function updateCamera() {
             if (followPlayer) {
-                player.getPosition(playerPosition);
+                playerPosition.copy(player.getPosition());
                 cameraPosition.set(
                     playerPosition.x - facing.x * 22 + facing.z * 7,
                     13.5,
                     playerPosition.z - facing.z * 22 - facing.x * 7
                 );
-                camera.setPosition(cameraPosition);
+                camera.setPosition(cameraPosition.x, cameraPosition.y, cameraPosition.z);
                 target.set(
                     playerPosition.x + facing.x * 7,
                     2.1,
@@ -332,18 +332,18 @@ async function startGame() {
                 const movement = new pc.Vec3(moveX, 0, moveZ);
 
                 player.getPosition(playerPosition);
-                if (movement.lengthSq() > 0) {
+                if (Math.hypot(moveX, moveZ) > 0) {
                     movement.normalize();
                     facing.copy(movement);
                     const sprinting = isPressed('ShiftLeft') || isPressed('ShiftRight');
                     const speed = sprinting ? 10.2 : 6.5;
                     playerPosition.x = clamp(playerPosition.x + movement.x * speed * dt, -50.8, 50.8);
                     playerPosition.z = clamp(playerPosition.z + movement.z * speed * dt, -32.5, 32.5);
-                    player.setPosition(playerPosition);
+                    player.setPosition(playerPosition.x, playerPosition.y, playerPosition.z);
                     player.setEulerAngles(0, Math.atan2(-facing.z, facing.x) * 180 / Math.PI, 0);
                 }
 
-                ball.getPosition(ballPosition);
+                ballPosition.copy(ball.getPosition());
                 const dx = ballPosition.x - playerPosition.x;
                 const dz = ballPosition.z - playerPosition.z;
                 const distanceToBall = Math.hypot(dx, dz);
@@ -415,9 +415,9 @@ async function startGame() {
                     }
                 }
 
-                if (ballPosition.x >= 52.8 && Math.abs(ballPosition.z) <= 3.65 && ballPosition.y <= 2.55) {
+                if (goalTimer <= 0 && ballPosition.x >= 52.8 && Math.abs(ballPosition.z) <= 3.65 && ballPosition.y <= 2.55) {
                     registerGoal('home');
-                } else if (ballPosition.x <= -52.8 && Math.abs(ballPosition.z) <= 3.65 && ballPosition.y <= 2.55) {
+                } else if (goalTimer <= 0 && ballPosition.x <= -52.8 && Math.abs(ballPosition.z) <= 3.65 && ballPosition.y <= 2.55) {
                     registerGoal('away');
                 }
 
