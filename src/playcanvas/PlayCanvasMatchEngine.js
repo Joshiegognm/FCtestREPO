@@ -206,6 +206,7 @@ export class PlayCanvasMatchEngine {
           stamina: 100, stride: Math.random() * Math.PI * 2,
           decisionTimer: Math.random() * 0.25,
           actionCooldown: 0, kickTimer: 0, diveTimer: 0,
+          tackleTimer: 0, skillTimer: 0, skillKind: null,
         };
         all.push(state);
       });
@@ -271,6 +272,7 @@ export class PlayCanvasMatchEngine {
       this.owner.z = 0;
       this.owner.entity.setPosition(this.owner.x, 0, this.owner.z);
       this.owner.facing = 0;
+      this.owner.entity.setEulerAngles(0, 90, 0);
     }
     this.ball.x = this.owner ? this.owner.x + 0.72 : 0;
     this.ball.z = this.owner ? this.owner.z : 0;
@@ -296,14 +298,17 @@ export class PlayCanvasMatchEngine {
     player.z = player.baseZ * 0.85;
     player.vx = 0;
     player.vz = 0;
-    player.facing = team === 'home' ? 0 : Math.PI;
+    player.facing = teamSideSign > 0 ? 0 : Math.PI;
     player.stamina = 100;
     player.decisionTimer = 0.12 + Math.random() * 0.25;
     player.actionCooldown = 0;
     player.kickTimer = 0;
     player.diveTimer = 0;
+    player.tackleTimer = 0;
+    player.skillTimer = 0;
+    player.skillKind = null;
     player.entity.setPosition(player.x, 0, player.z);
-    player.entity.setEulerAngles(0, team === 'home' ? 90 : -90, 0);
+    player.entity.setEulerAngles(0, teamSideSign > 0 ? 90 : -90, 0);
   }
 
   setMode(mode) {
@@ -454,6 +459,8 @@ export class PlayCanvasMatchEngine {
     user.z = clamp(user.z + direction.z * 0.32, -HALF_WIDTH + 1, HALF_WIDTH - 1);
     user.facing = Math.atan2(direction.z, direction.x);
     user.actionCooldown = 0.55;
+    user.skillTimer = 0.62;
+    user.skillKind = kind;
     this.skillLabel = kind.toUpperCase();
     this.skillTimer = 0.8;
   }
@@ -478,13 +485,23 @@ export class PlayCanvasMatchEngine {
     // Player rigs face local +Z, so rotate that axis toward the world-space movement vector.
     player.entity.setEulerAngles(0, Math.atan2(Math.cos(player.facing), Math.sin(player.facing)) * 180 / Math.PI, 0);
     player.stride += dt * (sprint ? 15 : 10) * (0.25 + moving / maxSpeed);
-    const action = player.diveTimer > 0 ? 'dive' : player.kickTimer > 0 ? 'kick' : 'run';
+    const action = player.diveTimer > 0
+      ? 'dive'
+      : player.tackleTimer > 0
+        ? 'tackle'
+        : player.kickTimer > 0
+          ? 'kick'
+          : player.skillTimer > 0
+            ? 'skill'
+            : 'run';
     animatePlayerUnit(player.entity, player.stride, clamp(moving / maxSpeed, 0, 1), action);
     if (sprint && moving > 4) player.stamina = Math.max(8, player.stamina - dt * 2.8);
     else player.stamina = Math.min(100, player.stamina + dt * 1.1);
     player.actionCooldown = Math.max(0, player.actionCooldown - dt);
     player.kickTimer = Math.max(0, player.kickTimer - dt);
     player.diveTimer = Math.max(0, player.diveTimer - dt);
+    player.tackleTimer = Math.max(0, player.tackleTimer - dt);
+    player.skillTimer = Math.max(0, player.skillTimer - dt);
   }
 
   nearestToBall(players, exclude = null) {
@@ -608,6 +625,7 @@ export class PlayCanvasMatchEngine {
       this.ball.x, this.ball.z
     );
     tackler.actionCooldown = lunging ? 0.85 : 0.55;
+    tackler.tackleTimer = lunging ? 0.42 : 0.28;
     if (result.outcome === 'won') {
       this.owner = null;
       this.ball.vx = result.knockVx;
@@ -761,10 +779,13 @@ export class PlayCanvasMatchEngine {
   updateKeeper(players, team) {
     const keeper = players[0];
     if (!keeper) return;
-    const ownGoal = -this.teamAttackSign(team) * HALF_LENGTH + this.teamAttackSign(team) * 2;
+    const attackSign = this.teamAttackSign(team);
+    const ownGoal = -attackSign * HALF_LENGTH + attackSign * 2;
     const targetX = this.ball.x * 0.035 + ownGoal;
     const targetZ = clamp(this.ball.z * 0.44, -2.5, 2.5);
-    this.movePlayer(keeper, clamp(targetX, team === 'home' ? -50 : 44, team === 'home' ? -44 : 50), targetZ, false, 0.016);
+    const nearPost = ownGoal < 0 ? -50 : 44;
+    const farPost = ownGoal < 0 ? -44 : 50;
+    this.movePlayer(keeper, clamp(targetX, nearPost, farPost), targetZ, false, 0.016);
   }
 
   updateBall(dt) {
@@ -883,6 +904,7 @@ export class PlayCanvasMatchEngine {
       striker.z = 0;
       striker.entity.setPosition(striker.x, 0, striker.z);
       striker.facing = attackSign > 0 ? 0 : Math.PI;
+      striker.entity.setEulerAngles(0, attackSign > 0 ? 90 : -90, 0);
       this.owner = striker;
       this.activeIndex = kickingTeam === 'home' ? striker.index : this.activeIndex;
       this.ball.x = striker.x + attackSign * 0.65;
