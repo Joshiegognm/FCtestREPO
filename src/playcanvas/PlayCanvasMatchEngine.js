@@ -275,7 +275,17 @@ export class PlayCanvasMatchEngine {
         slick: [1.04, 0.76, 1.12],
         long: [1.04, 0.96, 1.05],
       }[player.card.appearance?.hairStyle] || [1, 0.82, 1];
-      hair.setLocalScale(styleScale[0], styleScale[1], styleScale[2]);
+      // Preserve the authored head-scale proportions and apply hairstyle shape as a multiplier.
+      const baseScale = hair.__fcBaseScale || (() => {
+        const scale = hair.getLocalScale();
+        return [scale.x, scale.y, scale.z];
+      })();
+      hair.__fcBaseScale = baseScale;
+      hair.setLocalScale(
+        baseScale[0] * styleScale[0],
+        baseScale[1] * styleScale[1],
+        baseScale[2] * styleScale[2]
+      );
     }
   }
 
