@@ -26,13 +26,127 @@
         <div class="topbar-right">
           <span class="engine-chip">ENGINE <b>PLAYCANVAS</b></span>
           <span class="engine-chip render-chip" id="render-status">STARTING GPU</span>
+          <button class="hub-open-button" id="open-game-hub" type="button">GAME HUB</button>
         </div>
       </header>
 
+
+      <section class="game-hub" id="game-hub" aria-label="Football game hub">
+        <div class="hub-shell">
+          <div class="hub-brand-row">
+            <div>
+              <p class="hub-kicker">FC STADIUM LAB · THE ERA COLLECTION</p>
+              <h2>FOOTBALL THROUGH<br /><em>THE ERAS.</em></h2>
+              <p class="hub-lead">Build your club. Revisit classic seasons. Own the matchday.</p>
+            </div>
+            <div class="hub-version"><span class="live-dot"></span> PLAYABLE FOUNDATION <b>0.2</b></div>
+          </div>
+
+          <nav class="hub-tabs" aria-label="Game modes">
+            <button class="is-active" data-hub-view="home" type="button">PLAY</button>
+            <button data-hub-view="classic" type="button">CLASSIC MODES</button>
+            <button data-hub-view="ultimate-team" type="button">ULTIMATE TEAM</button>
+            <button data-hub-view="settings" type="button">CONTROLS</button>
+          </nav>
+
+          <div class="hub-view is-active" id="hub-home">
+            <div class="hub-section-heading">
+              <div><span class="hub-kicker">01 / MATCH SETUP</span><h3>Choose your era.</h3></div>
+              <span class="hub-side-note">16 SEASON ARCHIVE · 2008/09—2023/24</span>
+            </div>
+            <div class="setup-grid">
+              <label>SEASON
+                <select id="era-select"></select>
+              </label>
+              <label>LEAGUE
+                <select id="league-select"></select>
+              </label>
+              <label>HOME CLUB
+                <select id="home-club-select"></select>
+              </label>
+              <label>AWAY CLUB
+                <select id="away-club-select"></select>
+              </label>
+            </div>
+            <div class="hub-action-row">
+              <div><span class="hub-kicker">READY FOR KICK-OFF?</span><p>Start a local match with the selected clubs and season.</p></div>
+              <button class="hub-primary" id="quick-match" type="button">KICK OFF <span>→</span></button>
+            </div>
+            <p class="hub-footnote" id="hub-message">Select a season and two clubs to begin.</p>
+          </div>
+
+          <div class="hub-view" id="hub-classic">
+            <div class="hub-section-heading">
+              <div><span class="hub-kicker">02 / CLASSIC COMPETITIONS</span><h3>Make history again.</h3></div>
+              <span class="hub-side-note">TOURNAMENT FRAMEWORK</span>
+            </div>
+            <div class="setup-grid classic-grid">
+              <label>HISTORIC SEASON
+                <select id="classic-era-select" disabled><option>Use season from Play tab</option></select>
+              </label>
+              <label>COMPETITION
+                <select id="tournament-select"></select>
+              </label>
+            </div>
+            <p class="hub-description" id="tournament-description">Group stage followed by a knockout bracket.</p>
+            <div class="hub-action-row">
+              <div><span class="hub-kicker">CLASSIC FOOTBALL</span><p>Competition formats are being connected to the full fixture and bracket system.</p></div>
+              <button class="hub-primary" id="classic-kickoff" type="button">START MODE <span>→</span></button>
+            </div>
+          </div>
+
+          <div class="hub-view" id="hub-ultimate-team">
+            <div class="hub-section-heading">
+              <div><span class="hub-kicker">03 / BUILD YOUR CLUB</span><h3>Ultimate Team.</h3></div>
+              <div class="ut-wallet"><span>COINS</span><strong id="ut-coins">1,200</strong><small id="ut-record">0 W · 0 MATCHES</small></div>
+            </div>
+            <div class="ut-toolbar">
+              <div><span class="hub-kicker">PACK STORE</span><p>Open player packs and grow your collection.</p></div>
+              <div class="ut-pack-buttons">
+                <button id="claim-starter-pack" type="button">CLAIM STARTER PACK · FREE</button>
+                <button id="open-premium-pack" type="button">PREMIUM PACK · 750 COINS</button>
+              </div>
+            </div>
+            <p class="ut-message" id="ut-message">Your club starts with 1,200 coins. Full-time match rewards add more coins.</p>
+            <div class="ut-layout">
+              <section class="ut-subsection">
+                <div class="ut-subheading"><h4>MY CLUB</h4><span><b id="ut-collection-count">0</b> PLAYER CARDS</span></div>
+                <div id="ut-collection" class="ut-card-grid"></div>
+              </section>
+              <section class="ut-subsection">
+                <div class="ut-subheading"><h4>MATCHDAY SQUAD</h4><span>MAX 11 PLAYERS</span></div>
+                <div id="ut-squad" class="ut-squad-list"></div>
+                <div class="ut-subheading market-heading"><h4>TRANSFER MARKET</h4><span>DEMO LISTINGS</span></div>
+                <div id="ut-market" class="ut-market-list"></div>
+              </section>
+            </div>
+            <p class="hub-footnote">This first build saves your club locally in this browser. Cards and transfer listings are original demo data; online accounts, live auctions and licensed historical player databases are later milestones.</p>
+          </div>
+
+          <div class="hub-view" id="hub-settings">
+            <div class="hub-section-heading">
+              <div><span class="hub-kicker">04 / GAMEPLAY CONFIGURATION</span><h3>Keyboard & skills.</h3></div>
+              <span class="hub-side-note">CLICK A BINDING, THEN PRESS A KEY</span>
+            </div>
+            <div class="controls-layout">
+              <div class="binding-grid" id="control-bindings"></div>
+              <div class="controls-aside">
+                <h4>PLAYER CONTROL</h4>
+                <p>Change any action to a key that suits your setup. Skill moves are quick directional touches while you have possession.</p>
+                <button id="reset-bindings" type="button">RESTORE DEFAULTS</button>
+                <div class="skill-help"><b>Q</b> / <b>R</b><span>Skill move left / right</span></div>
+                <div class="skill-help"><b>E</b><span>Hold for finesse shot</span></div>
+                <div class="skill-help"><b>G</b> / <b>V</b><span>Through ball / lob pass</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="match-scoreboard" aria-label="Match score">
-        <div class="team-name home-name">HOME FC</div>
+        <div class="team-name home-name" id="home-team-name">MANCHESTER UNITED</div>
         <div class="score-numbers"><b id="home-score">0</b><span>:</span><b id="away-score">0</b></div>
-        <div class="team-name away-name">AWAY FC</div>
+        <div class="team-name away-name" id="away-team-name">LIVERPOOL</div>
         <div class="match-clock" id="match-clock">00:00</div>
       </section>
 
