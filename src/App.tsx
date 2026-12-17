@@ -58,6 +58,11 @@ const INITIAL_HUD: HudSnapshot = {
   ballNormX: 0,
   ballNormZ: 0,
   homePossessionPct: 50,
+  chargingPass: false,
+  ballCarrierName: null,
+  ballCarrierNumber: null,
+  nextPlayerName: null,
+  nextPlayerNumber: null,
 };
 
 const DEFAULT_MATCH_CONFIG: MatchConfig = {
