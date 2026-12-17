@@ -249,7 +249,7 @@ export class PlayCanvasMatchEngine {
           actionCooldown: 0, kickTimer: 0, kickDuration: 0, kickStyle: 'pass',
           kickFoot: 1, diveTimer: 0,
           tackleTimer: 0, skillTimer: 0, skillKind: null, stumbleTimer: 0,
-          diveSide: 1, diveDuration: 0.62,
+          diveSide: 1, diveForward: 1, diveReach: 1, diveDuration: 0.92,
         };
         all.push(state);
       });
@@ -439,7 +439,9 @@ export class PlayCanvasMatchEngine {
     player.skillKind = null;
     player.stumbleTimer = 0;
     player.diveSide = 1;
-    player.diveDuration = 0.62;
+    player.diveForward = 1;
+    player.diveReach = 1;
+    player.diveDuration = 0.92;
     player.entity.setPosition(player.x, 0, player.z);
     player.entity.setEulerAngles(0, teamSideSign > 0 ? 90 : -90, 0);
   }
@@ -764,8 +766,10 @@ export class PlayCanvasMatchEngine {
       const rightZ = -Math.sin(player.visualYaw);
       const forwardX = Math.sin(player.visualYaw);
       const forwardZ = Math.cos(player.visualYaw);
-      visualX += rightX * player.diveSide * 0.72 * envelope + forwardX * 0.16 * envelope;
-      visualZ += rightZ * player.diveSide * 0.72 * envelope + forwardZ * 0.16 * envelope;
+      const lateralReach = player.diveSide * player.diveReach * 0.72 * envelope;
+      const forwardReach = player.diveForward * 0.16 * envelope;
+      visualX += rightX * lateralReach + forwardX * forwardReach;
+      visualZ += rightZ * lateralReach + forwardZ * forwardReach;
       visualY = 0.025 + envelope * 0.12;
     }
     player.entity.setPosition(visualX, visualY, visualZ);
@@ -791,7 +795,13 @@ export class PlayCanvasMatchEngine {
       clamp(moving / Math.max(0.1, maxSpeed), 0, 1),
       action,
       player.diveSide,
-      { progress: actionPhase, foot: player.kickFoot, style: player.kickStyle }
+      {
+        progress: actionPhase,
+        foot: player.kickFoot,
+        style: player.kickStyle,
+        diveForward: player.diveForward,
+        diveReach: player.diveReach,
+      }
     );
 
     const relentlessRecovery =
@@ -1618,6 +1628,28 @@ export class PlayCanvasMatchEngine {
     this.syncBall();
   }
 
+  startGoalkeeperDive(player) {
+    const rightZ = -Math.sin(player.visualYaw);
+    const forwardX = Math.sin(player.visualYaw);
+    const sideFallback = player.team === 'home' ? -1 : 1;
+    const forwardFallback = player.team === 'home' ? 1 : -1;
+    const sideSign = Math.sign(
+      (this.ball.z - player.z) * (Math.abs(rightZ) > 0.35 ? rightZ : sideFallback)
+    );
+    const forwardSign = Math.sign(
+      (this.ball.x - player.x) * (Math.abs(forwardX) > 0.35 ? forwardX : forwardFallback)
+    );
+    player.diveSide = sideSign || sideFallback;
+    player.diveForward = forwardSign || 1;
+    player.diveReach = clamp(
+      Math.hypot(this.ball.x - player.x, this.ball.z - player.z) / 2.1,
+      0.4,
+      1
+    );
+    player.diveTimer = 0.92;
+    player.diveDuration = 0.92;
+  }
+
   checkKeeperContact() {
     if (this.ball.y > 2.95 || Math.abs(this.ball.x) < 43) return;
     const shootingTeam = this.ball.lastTouchTeam || (this.ball.x > 0 ? 'home' : 'away');
@@ -1637,26 +1669,18 @@ export class PlayCanvasMatchEngine {
     if (result.outcome === 'caught') {
       this.owner = keeper;
       this.ball.vx = this.ball.vy = this.ball.vz = 0;
-      keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
-      keeper.diveTimer = 0.45;
-      keeper.diveDuration = 0.45;
+      this.startGoalkeeperDive(keeper);
       this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 9, 0x93c5fd, 3.6);
       return true;
     } else if (result.outcome === 'parried') {
       this.ball.vx = result.parryVx;
       this.ball.vy = result.parryVy;
       this.ball.vz = result.parryVz;
-      keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
-      keeper.diveTimer = 0.62;
-      keeper.diveDuration = 0.62;
+      this.startGoalkeeperDive(keeper);
       this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 12, 0x93c5fd, 4.2);
       return true;
     }
-    if (result.outcome === 'beaten') {
-      keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
-      keeper.diveTimer = 0.54;
-      keeper.diveDuration = 0.54;
-    }
+    if (result.outcome === 'beaten') this.startGoalkeeperDive(keeper);
     return false;
   }
 
