@@ -510,10 +510,12 @@ export class PlayCanvasMatchEngine {
     if (!this.keyBindings.mouseClickPassShoot) return;
 
     if (event.button === 0) {
-      const user = this.currentUser();
       if (this.owner && this.owner.team === 'away') {
         this.justPressed.add('__MOUSE_LUNGE__');
       } else if (this.heldKeys.has(this.keyBindings.lobCross)) {
+        this.chargingAction = null;
+        this.chargeSource = null;
+        this.shotCharge = 0;
         this.requestPass('lob');
       } else if (this.heldKeys.has(this.keyBindings.throughBall)) {
         this.requestPass('through');
@@ -1006,25 +1008,89 @@ export class PlayCanvasMatchEngine {
   }
 
   updateUser(dt) {
-    const user = this.currentUser();
+    this.autoSwitchCooldown = Math.max(0, this.autoSwitchCooldown - dt);
+    this.passBufferTimer = Math.max(0, this.passBufferTimer - dt);
+    if (this.chargingAction) {
+      this.shotCharge = Math.min(1, this.shotCharge + dt * 1.45);
+    }
+
+    let user = this.currentUser();
     if (!user) return;
+
+    // Smart defensive auto-switch: select the defender best placed to intercept the predicted ball path.
+    const defending = this.owner?.team === 'away' ||
+      (!this.owner && this.ball.lastTouchTeam === 'away');
+    if (defending && this.autoSwitchCooldown <= 0) {
+      const predictedX = this.ball.x + this.ball.vx * 0.36;
+      const predictedZ = this.ball.z + this.ball.vz * 0.36;
+      const userDistance = Math.hypot(user.x - predictedX, user.z - predictedZ);
+      const ballSpeed = Math.hypot(this.ball.vx, this.ball.vz);
+      if (userDistance > 12.5 && (this.owner?.team === 'away' || ballSpeed > 4.5)) {
+        const nextIndex = computeBestSwitchTarget(
+          this.activeIndex, user.x, user.z,
+          predictedX, predictedZ, this.ball.vx, this.ball.vz,
+          -this.teamAttackSign('home') * HALF_LENGTH, 0, 0,
+          this.home.map((player) => ({ index: player.index, x: player.x, z: player.z }))
+        );
+        const candidate = this.home.find((player) => player.index === nextIndex);
+        if (candidate) {
+          const candidateDistance = Math.hypot(candidate.x - predictedX, candidate.z - predictedZ);
+          if (candidateDistance < userDistance - 4.5) {
+            this.activeIndex = nextIndex;
+            this.autoSwitchCooldown = 0.65;
+            user = this.currentUser();
+          }
+        }
+      }
+    }
+
     const kb = this.keyBindings;
     const xInput = (this.heldKeys.has(kb.moveRight) ? 1 : 0) - (this.heldKeys.has(kb.moveLeft) ? 1 : 0);
     const zInput = (this.heldKeys.has(kb.moveDown) ? 1 : 0) - (this.heldKeys.has(kb.moveUp) ? 1 : 0);
     const keyboardActive = Math.hypot(xInput, zInput) > 0.1;
-    let targetX = user.x;
-    let targetZ = user.z;
-    if (keyboardActive) {
-      targetX += xInput * 9;
-      targetZ += zInput * 9;
-    } else if (this.keyBindings.mouseMoveEnabled && this.mouseTarget.valid && this.mouseMoved) {
-      targetX = this.mouseTarget.x;
-      targetZ = this.mouseTarget.z;
-    } else {
-      targetX += Math.cos(user.facing) * 0.01;
-      targetZ += Math.sin(user.facing) * 0.01;
+
+    // Consume buffered pass input only when the controlled player can actually reach the ball.
+    const canKickBall = this.canUserPlayBall(user);
+    if (this.passBufferTimer > 0 && canKickBall && this.passBufferMode) {
+      const passType = this.passBufferMode;
+      this.executePass(user, passType, 0.46);
+      this.passBufferTimer = 0;
+      this.passBufferMode = null;
     }
-    const sprint = this.heldKeys.has(kb.sprint);
+
+    // Mouse-left on defence and Space both initiate a physical tackle/lunge.
+    const tacklePressed =
+      this.justPressed.has(kb.tackle) ||
+      this.justPressed.has('__MOUSE_LUNGE__');
+    if (tacklePressed && this.owner && this.owner.team === 'away' && this.owner !== user) {
+      this.tryTackle(user, true);
+    } else if (tacklePressed && !this.owner && canKickBall) {
+      const aimX = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
+        ? this.mouseTarget.x - user.x : Math.cos(user.facing);
+      const aimZ = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
+        ? this.mouseTarget.z - user.z : Math.sin(user.facing);
+      const length = Math.hypot(aimX, aimZ) || 1;
+      this.ball.vx = (aimX / length) * 9.2;
+      this.ball.vy = 0.35;
+      this.ball.vz = (aimZ / length) * 9.2;
+      this.ball.lastTouchTeam = 'home';
+      this.ball.lastTouchPlayerName = user.card.shortName;
+      user.tackleTimer = 0.30;
+      this.stats.homeTackles += 1;
+    }
+
+    const targetX = keyboardActive
+      ? user.x + xInput * 9
+      : this.keyBindings.mouseMoveEnabled && this.mouseTarget.valid && this.mouseMoved
+        ? this.mouseTarget.x
+        : user.x + Math.cos(user.facing) * 0.01;
+    const targetZ = keyboardActive
+      ? user.z + zInput * 9
+      : this.keyBindings.mouseMoveEnabled && this.mouseTarget.valid && this.mouseMoved
+        ? this.mouseTarget.z
+        : user.z + Math.sin(user.facing) * 0.01;
+
+    const sprint = this.heldKeys.has(kb.sprint) && user.stamina > 8;
     if (this.owner === user && this.shielding) {
       user.vx *= Math.exp(-8 * dt);
       user.vz *= Math.exp(-8 * dt);
@@ -1033,6 +1099,7 @@ export class PlayCanvasMatchEngine {
     } else {
       this.movePlayer(user, targetX, targetZ, sprint, dt);
     }
+
     if (this.owner === user) {
       const touch = computeDribbleTouch({
         playerX: user.x, playerZ: user.z, playerVx: user.vx, playerVz: user.vz,
@@ -1051,13 +1118,13 @@ export class PlayCanvasMatchEngine {
       this.ball.y = BALL_RADIUS;
       this.ball.vy = 0;
     }
-    if (this.chargingShot && this.owner === user) {
-      this.shotCharge = Math.min(1, this.shotCharge + dt * 0.8);
-    }
-    if (this.owner !== user && this.owner && this.owner.team === 'away') {
+
+    if (this.owner !== user && this.owner?.team === 'away') {
       const gap = Math.hypot(this.owner.x - user.x, this.owner.z - user.z);
       if (gap < 1.7 && user.actionCooldown <= 0 && this.heldKeys.has(kb.tackle)) this.tryTackle(user, true);
     }
+
+    this.justPressed.clear();
   }
 
   updateKeeper(players, team, dt) {
