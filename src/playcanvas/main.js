@@ -326,7 +326,13 @@ async function startGame() {
                 const rect = canvas.getBoundingClientRect();
                 const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
                 const ny = 1 - ((event.clientY - rect.top) / rect.height) * 2;
-                mouseDirection.set(nx, 0, ny);
+                const cameraRightX = facing.z;
+                const cameraRightZ = -facing.x;
+                mouseDirection.set(
+                    cameraRightX * nx + facing.x * ny,
+                    0,
+                    cameraRightZ * nx + facing.z * ny
+                );
                 mouseActive = Math.hypot(nx, ny) > 0.13;
                 if (mouseActive) mouseDirection.normalize();
             }
