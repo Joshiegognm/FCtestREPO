@@ -141,6 +141,7 @@ export class PlayCanvasMatchEngine {
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.canvas.addEventListener('pointerup', this.onPointerUp);
     this.canvas.addEventListener('pointercancel', this.onPointerUp);
+    window.addEventListener('pointerup', this.onPointerUp);
     this.canvas.addEventListener('contextmenu', this.onContextMenu);
 
     this.initialise().catch((error) => {
@@ -1158,12 +1159,30 @@ export class PlayCanvasMatchEngine {
       this.stats[player.team === 'home' ? 'homePossessionTicks' : 'awayPossessionTicks'] += dt;
     } else {
       const result = stepBallPhysics(this.ball, dt);
+      if (result.hitPost) soundEngine.playPostClang();
       const keeperSaved = this.checkKeeperContact();
       if (!keeperSaved && result.goalScored && this.goalTimer <= 0) {
         // The side whose goal line was crossed is the scoring team; the last touch only identifies the scorer.
         this.registerGoal(result.goalScored);
       } else if (result.outOfBounds && this.goalTimer <= 0) {
-        this.resetKickoff(this.ball.lastTouchTeam === 'home' ? 'away' : 'home');
+        // Keep the match flowing with the original throw-in / corner restart behaviour.
+        this.owner = null;
+        this.lastShotPowerTier = null;
+        this.lastShotFinesseTier = null;
+        if (result.outOfBounds === 'touchline') {
+          this.ball.z = Math.sign(this.ball.z || 1) * (HALF_WIDTH - 1.2);
+          this.ball.vx *= 0.2;
+          this.ball.vz = -Math.sign(this.ball.z) * 8;
+          this.ball.vy = 2.5;
+        } else {
+          const fromRight = result.outOfBounds === 'corner_home';
+          this.ball.x = fromRight ? HALF_LENGTH - 5.5 : -HALF_LENGTH + 5.5;
+          this.ball.z = clamp(this.ball.z, -12, 12);
+          this.ball.vx = fromRight ? -15 : 15;
+          this.ball.vy = 4.5;
+          this.ball.vz = -this.ball.z * 0.35;
+        }
+        soundEngine.playWhistle(false);
       }
       if (!this.owner) {
         const nearestHome = this.nearestToBall(this.home);
@@ -1245,7 +1264,7 @@ export class PlayCanvasMatchEngine {
     this.ball.vx *= 0.12;
     this.ball.vy = 0;
     this.ball.vz *= 0.12;
-    soundEngine.playWhistle(true);
+    soundEngine.playGoalRoar();
     this.pushHud(true);
   }
 
@@ -1457,6 +1476,7 @@ export class PlayCanvasMatchEngine {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
     if (this.app) {
       this.app.destroy();
