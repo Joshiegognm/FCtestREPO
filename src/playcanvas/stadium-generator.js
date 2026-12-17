@@ -338,7 +338,7 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         const progress = Math.max(0, Math.min(1, kickData.progress ?? 0.5));
         const kickingFoot = kickData.foot === -1 ? -1 : 1;
         const windUp = Math.sin(Math.min(1, progress / 0.52) * Math.PI * 0.5);
-        const followThrough = Math.sin(Math.min(1, Math.max(0, (progress - 0.22) / 0.78) * Math.PI * 0.5);
+        const followThrough = Math.sin(Math.min(1, Math.max(0, (progress - 0.22) / 0.78)) * Math.PI * 0.5);
         const style = kickData.style || 'pass';
         const powerScale = style === 'shot' ? 1 : style === 'clear' ? 1.08 : style === 'lob' ? 0.88 : 0.72;
         const kickAngle = -18 - 70 * windUp * powerScale + 40 * followThrough * powerScale;
