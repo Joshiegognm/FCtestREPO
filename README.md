@@ -10,6 +10,7 @@ A browser-first 3D football game foundation built with the PlayCanvas Engine and
 - Controlled player movement, sprinting and possession-based dribbling.
 - Ball movement with gravity, bounce, rolling friction and pitch boundaries.
 - Shoot, ground pass, through ball, lob pass/cross and finesse modifier.
+- Mouse left-click to shoot and right-click to ground pass while using the gameplay camera.
 - Directional skill-move shortcuts while the player has possession.
 - Simple goalkeeper tracking, defender pressure, goals, scoreboard, match clock and restart.
 - Gameplay, broadcast and aerial cameras, day/night lighting, graphics presets and touch controls.
