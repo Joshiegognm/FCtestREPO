@@ -207,7 +207,8 @@ export class PlayCanvasMatchEngine {
           stamina: 100, stride: Math.random() * Math.PI * 2,
           decisionTimer: Math.random() * 0.25,
           actionCooldown: 0, kickTimer: 0, diveTimer: 0,
-          tackleTimer: 0, skillTimer: 0, skillKind: null,
+          tackleTimer: 0, skillTimer: 0, skillKind: null, stumbleTimer: 0,
+          diveSide: 1,
         };
         all.push(state);
       });
@@ -367,6 +368,8 @@ export class PlayCanvasMatchEngine {
     player.tackleTimer = 0;
     player.skillTimer = 0;
     player.skillKind = null;
+    player.stumbleTimer = 0;
+    player.diveSide = 1;
     player.entity.setPosition(player.x, 0, player.z);
     player.entity.setEulerAngles(0, teamSideSign > 0 ? 90 : -90, 0);
   }
@@ -547,14 +550,16 @@ export class PlayCanvasMatchEngine {
     player.stride += dt * (sprint ? 15 : 10) * (0.25 + moving / maxSpeed);
     const action = player.diveTimer > 0
       ? 'dive'
-      : player.tackleTimer > 0
-        ? 'tackle'
-        : player.kickTimer > 0
-          ? 'kick'
-          : player.skillTimer > 0
-            ? 'skill'
-            : 'run';
-    animatePlayerUnit(player.entity, player.stride, clamp(moving / maxSpeed, 0, 1), action);
+      : player.stumbleTimer > 0
+        ? 'stumble'
+        : player.tackleTimer > 0
+          ? 'tackle'
+          : player.kickTimer > 0
+            ? 'kick'
+            : player.skillTimer > 0
+              ? 'skill'
+              : 'run';
+    animatePlayerUnit(player.entity, player.stride, clamp(moving / maxSpeed, 0, 1), action, player.diveSide);
     if (sprint && moving > 4) player.stamina = Math.max(8, player.stamina - dt * 2.8);
     else player.stamina = Math.min(100, player.stamina + dt * 1.1);
     player.actionCooldown = Math.max(0, player.actionCooldown - dt);
@@ -562,6 +567,7 @@ export class PlayCanvasMatchEngine {
     player.diveTimer = Math.max(0, player.diveTimer - dt);
     player.tackleTimer = Math.max(0, player.tackleTimer - dt);
     player.skillTimer = Math.max(0, player.skillTimer - dt);
+    player.stumbleTimer = Math.max(0, player.stumbleTimer - dt);
   }
 
   nearestToBall(players, exclude = null) {
@@ -724,7 +730,9 @@ export class PlayCanvasMatchEngine {
       this.ball.x, this.ball.z
     );
     tackler.actionCooldown = lunging ? 0.85 : 0.55;
-    tackler.tackleTimer = lunging ? 0.42 : 0.28;
+    tackler.tackleTimer = result.outcome === 'missed' ? 0.12 : (lunging ? 0.42 : 0.28);
+    tackler.stumbleTimer = Math.max(tackler.stumbleTimer, result.tacklerStumble || 0);
+    carrier.stumbleTimer = Math.max(carrier.stumbleTimer, result.carrierStumble || 0);
     if (result.outcome === 'won') {
       this.owner = null;
       this.ball.vx = result.knockVx;
@@ -949,12 +957,14 @@ export class PlayCanvasMatchEngine {
     if (result.outcome === 'caught') {
       this.owner = keeper;
       this.ball.vx = this.ball.vy = this.ball.vz = 0;
+      keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
       keeper.diveTimer = 0.45;
       return true;
     } else if (result.outcome === 'parried') {
       this.ball.vx = result.parryVx;
       this.ball.vy = result.parryVy;
       this.ball.vz = result.parryVz;
+      keeper.diveSide = Math.sign(this.ball.z - keeper.z) || 1;
       keeper.diveTimer = 0.62;
       return true;
     }
