@@ -46,6 +46,8 @@ export interface RadarDot {
   z: number; // -1..1 normalized pitch Z
   team: 'home' | 'away';
   isUser: boolean;
+  isNext?: boolean;
+  hasBall?: boolean;
 }
 
 export interface HudSnapshot {
@@ -71,6 +73,11 @@ export interface HudSnapshot {
   ballNormX: number;
   ballNormZ: number;
   homePossessionPct: number;
+  chargingPass?: boolean;
+  ballCarrierName?: string | null;
+  ballCarrierNumber?: number | null;
+  nextPlayerName?: string | null;
+  nextPlayerNumber?: number | null;
 }
 
 export interface StadiumEngineCallbacks {
