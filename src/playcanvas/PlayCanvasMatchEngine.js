@@ -109,6 +109,10 @@ export class PlayCanvasMatchEngine {
     this.graphicsDevice = null;
     this.particles = [];
     this.particleMaterials = new Map();
+    this.runtimeFaulted = false;
+    this.runtimePhase = 'startup';
+    this.frameCount = 0;
+    this.onUpdateFrame = (dt) => this.runFrame(dt);
     this.ballBaseScale = 0.58;
     this.ballImpactTimer = 0;
     this.ballImpactStrength = 0;
@@ -124,6 +128,28 @@ export class PlayCanvasMatchEngine {
     });
     this.container.style.position = 'relative';
     this.container.appendChild(this.canvas);
+    this.errorOverlay = document.createElement('pre');
+    this.errorOverlay.setAttribute('role', 'alert');
+    Object.assign(this.errorOverlay.style, {
+      display: 'none',
+      position: 'absolute',
+      zIndex: '10000',
+      top: '12px',
+      left: '12px',
+      right: '12px',
+      maxHeight: '35%',
+      overflow: 'auto',
+      margin: '0',
+      padding: '12px 14px',
+      border: '1px solid #ef4444',
+      borderRadius: '8px',
+      background: 'rgba(20, 8, 12, 0.96)',
+      color: '#fecaca',
+      font: '12px/1.5 ui-monospace, monospace',
+      whiteSpace: 'pre-wrap',
+      pointerEvents: 'none',
+    });
+    this.container.appendChild(this.errorOverlay);
 
     this.onResize = () => {
       if (this.app) this.app.resizeCanvas();
@@ -162,22 +188,25 @@ export class PlayCanvasMatchEngine {
 
     this.initialise().catch((error) => {
       console.error('PlayCanvas match engine failed to initialise:', error);
-      this.container.dataset.engineError = '1';
+      this.container.dataset.engineError = error?.message || String(error);
+      this.showRuntimeError(error, 'graphics initialisation');
     });
   }
 
   async initialise() {
     let device;
     try {
+      // WebGL 2 is the safer default across Chromebook GPUs and browser drivers.
+      // WebGPU remains available as a fallback when WebGL 2 cannot be created.
       device = await pc.createGraphicsDevice(this.canvas, {
-        deviceTypes: [pc.DEVICETYPE_WEBGPU, pc.DEVICETYPE_WEBGL2],
+        deviceTypes: [pc.DEVICETYPE_WEBGL2, pc.DEVICETYPE_WEBGPU],
         antialias: false,
         powerPreference: 'high-performance',
       });
     } catch (firstError) {
-      console.warn('WebGPU/WebGL device selection failed; retrying WebGL 2.', firstError);
+      console.warn('WebGL 2/WebGPU selection failed; retrying WebGPU directly.', firstError);
       device = await pc.createGraphicsDevice(this.canvas, {
-        deviceTypes: [pc.DEVICETYPE_WEBGL2],
+        deviceTypes: [pc.DEVICETYPE_WEBGPU],
         antialias: false,
         powerPreference: 'high-performance',
       });
@@ -217,7 +246,7 @@ export class PlayCanvasMatchEngine {
     this.home = [...this.stadium.homePlayers, this.stadium.player];
     this.away = [...this.stadium.opponents];
     this.createPlayerStates();
-    this.app.on('update', (dt) => this.update(dt));
+    this.app.on('update', this.onUpdateFrame);
     this.app.start();
     this.ready = true;
     this.container.dataset.engine = 'playcanvas';
@@ -1809,10 +1838,42 @@ export class PlayCanvasMatchEngine {
     this.cameraEntity.lookAt(new pc.Vec3(cameraState.lookX, 0.8, cameraState.lookZ));
   }
 
+  showRuntimeError(error, phase = this.runtimePhase || 'unknown') {
+    const name = error?.name || 'RuntimeError';
+    const message = error?.message || String(error);
+    const stack = typeof error?.stack === 'string'
+      ? '\\n' + error.stack.split('\\n').slice(0, 4).join('\\n')
+      : '';
+    if (this.errorOverlay) {
+      this.errorOverlay.textContent =
+        '3D MATCH ENGINE STOPPED\\n' +
+        'Phase: ' + phase + '\\n' +
+        name + ': ' + message + stack;
+      this.errorOverlay.style.display = 'block';
+    }
+  }
+
+  runFrame(dt) {
+    if (this.disposed || !this.ready || this.runtimeFaulted) return;
+    this.runtimePhase = 'match update';
+    try {
+      this.update(dt);
+      this.frameCount += 1;
+      this.container.dataset.engineFrames = String(this.frameCount);
+    } catch (error) {
+      this.runtimeFaulted = true;
+      this.mode = 'paused';
+      this.container.dataset.engineError = error?.message || String(error);
+      console.error('PlayCanvas match update failed in phase ' + this.runtimePhase + ':', error);
+      this.showRuntimeError(error, this.runtimePhase);
+    }
+  }
+
   update(dt) {
     if (this.disposed || !this.ready) return;
     dt = clamp(dt, 0.001, 0.05);
     this.elapsed += dt;
+    this.runtimePhase = 'particles / ball effects';
     this.updateParticles(dt);
     this.updateBallImpact(dt);
     if (this.bannerTimer > 0) {
@@ -1869,11 +1930,16 @@ export class PlayCanvasMatchEngine {
           this.pushHud(true);
           this.callbacks.onMatchEnd({ ...this.stats, goalScorers: [...this.stats.goalScorers] });
         } else {
+          this.runtimePhase = 'controlled player';
           this.updateUser(dt);
+          this.runtimePhase = 'team AI';
           this.updateAi(dt);
+          this.runtimePhase = 'goalkeepers';
           this.updateKeeper(this.home, 'home', dt);
           this.updateKeeper(this.away, 'away', dt);
+          this.runtimePhase = 'player collisions';
           this.resolvePlayerCollisions();
+          this.runtimePhase = 'ball physics';
           this.updateBall(dt);
         }
       }
@@ -2014,6 +2080,7 @@ export class PlayCanvasMatchEngine {
     this.canvas.removeEventListener('pointercancel', this.onPointerUp);
     window.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
+    this.errorOverlay?.remove();
     for (const particle of this.particles) particle.entity.destroy();
     this.particles = [];
     for (const material of this.particleMaterials.values()) material.destroy();
