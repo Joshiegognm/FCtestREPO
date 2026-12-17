@@ -166,6 +166,9 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
         {/* Bottom-Left Active Player Readout & Skill Move Strip */}
         <div className="flex flex-col gap-1.5 max-w-md">
           <div className="bg-[#090d16]/90 border border-white/15 rounded-md px-3.5 py-2.5 min-w-[245px] max-w-xs">
+            <div className="mb-1 text-[9px] font-extrabold tracking-[0.22em] text-amber-300/80 uppercase">
+              Selected footballer
+            </div>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className="font-mono-tabular text-xs font-bold text-amber-400">
@@ -207,6 +210,25 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
               </div>
             )}
 
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <div className="rounded border border-emerald-400/25 bg-emerald-950/35 px-2 py-1">
+                <div className="text-[9px] font-extrabold tracking-widest text-emerald-300">ON BALL</div>
+                <div className="text-xs font-bold text-white">
+                  {hud.ballCarrierName
+                    ? `#${hud.ballCarrierNumber ?? '—'} ${hud.ballCarrierName}`
+                    : 'Loose ball'}
+                </div>
+              </div>
+              <div className="rounded border border-sky-400/25 bg-sky-950/35 px-2 py-1">
+                <div className="text-[9px] font-extrabold tracking-widest text-sky-300">NEXT SELECT</div>
+                <div className="text-xs font-bold text-white">
+                  {hud.nextPlayerName
+                    ? `#${hud.nextPlayerNumber ?? '—'} ${hud.nextPlayerName}`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+
             {/* Stamina Bar */}
             <div className="mt-1.5 flex items-center gap-2">
               <span className="text-[10px] font-semibold text-slate-400 w-7">STM</span>
@@ -223,7 +245,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
 
             {/* Shot Power Bar */}
             <div className="mt-1 flex items-center gap-2">
-              <span className="text-[10px] font-semibold text-slate-400 w-7">PWR</span>
+              <span className="text-[10px] font-semibold text-slate-400 w-7">{hud.chargingPass ? 'PASS' : 'PWR'}</span>
               <div className="flex-1 h-1.5 bg-slate-800 rounded-xs overflow-hidden">
                 <div
                   className="h-full origin-left"
@@ -240,7 +262,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
           <div className="bg-[#090d16]/88 border border-white/10 rounded px-2.5 py-1 text-[11px] text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-xl">
             {keyBindings.mouseMoveEnabled && (
               <>
-                <span className="text-emerald-300 font-semibold">Mouse Move · L-Pass · R-Shoot</span>
+                <span className="text-emerald-300 font-semibold">Mouse Move · L-Hold Pass · R-Hold Shoot · MMB Press</span>
                 <span className="text-slate-500">|</span>
               </>
             )}
@@ -269,40 +291,39 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
         {/* Bottom-Right Tactical Pitch Radar */}
         <div className="bg-[#090d16]/90 border border-white/15 rounded-md p-2">
           <svg
-            viewBox="-54 -36 108 72"
+            viewBox="-62 -42 124 84"
             className="w-40 h-26 md:w-48 md:h-32"
             aria-label="Tactical pitch radar"
           >
             {/* Pitch surface */}
-            <rect x="-52" y="-34" width="104" height="68" fill="#14532d" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-            <line x1="0" y1="-34" x2="0" y2="34" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+            <rect x="-60" y="-40" width="120" height="80" fill="#14532d" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
+            <line x1="0" y1="-40" x2="0" y2="40" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
             <circle cx="0" cy="0" r="9" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-            <rect x="-52" y="-18" width="16" height="36" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-            <rect x="36" y="-18" width="16" height="36" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+            <rect x="-60" y="-20" width="16" height="40" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+            <rect x="44" y="-20" width="16" height="40" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
 
             {/* 22 Players */}
             {hud.radarDots.map((d, i) => (
               <circle
                 key={i}
-                cx={d.x * 52}
-                cy={d.z * 34}
-                r={d.isUser ? 2.6 : 1.9}
+                cx={d.x * 60}
+                cy={d.z * 40}
+                r={d.isUser ? 2.8 : d.hasBall ? 2.5 : d.isNext ? 2.3 : 1.9}
                 fill={
-                  d.isUser
-                    ? '#facc15'
-                    : d.team === 'home'
-                      ? homeClub.primaryColor
-                      : awayClub.primaryColor
+                  d.isUser ? '#facc15'
+                    : d.hasBall ? '#f8fafc'
+                      : d.isNext ? '#38bdf8'
+                        : d.team === 'home' ? homeClub.primaryColor : awayClub.primaryColor
                 }
-                stroke={d.isUser ? '#090d16' : 'rgba(255,255,255,0.7)'}
-                strokeWidth={d.isUser ? 0.9 : 0.5}
+                stroke={d.hasBall ? '#22c55e' : d.isUser ? '#090d16' : 'rgba(255,255,255,0.7)'}
+                strokeWidth={d.hasBall || d.isUser || d.isNext ? 0.9 : 0.5}
               />
             ))}
 
             {/* Ball */}
             <circle
-              cx={hud.ballNormX * 52}
-              cy={hud.ballNormZ * 34}
+              cx={hud.ballNormX * 60}
+              cy={hud.ballNormZ * 40}
               r={2.1}
               fill="#ffffff"
               stroke="#090d16"
