@@ -223,16 +223,17 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     box(unit, name + ' front shirt panel', [0, 1.34, 0.336], [0.32, 0.82, 0.025], mats.trim);
 
     const makeArm = (side) => {
-        const pivot = new pc.Entity(name + (side < 0 ? ' left shoulder' : ' right shoulder'));
+        const sideName = side < 0 ? ' left' : ' right';
+        const pivot = new pc.Entity(name + sideName + ' shoulder');
         pivot.setLocalPosition(side * 0.47, 1.78, 0);
         unit.addChild(pivot);
-        capsule(pivot, name + ' upper arm', [0, -0.29, 0], [0.25, 0.67, 0.27], shirt);
-        sphere(pivot, name + ' elbow', [0, -0.62, 0], [0.15, 0.15, 0.15], mats.skin);
-        const forearm = new pc.Entity(name + (side < 0 ? ' left forearm pivot' : ' right forearm pivot'));
+        capsule(pivot, name + sideName + ' upper arm', [0, -0.29, 0], [0.25, 0.67, 0.27], shirt);
+        sphere(pivot, name + sideName + ' elbow', [0, -0.62, 0], [0.15, 0.15, 0.15], mats.skin);
+        const forearm = new pc.Entity(name + sideName + ' forearm pivot');
         forearm.setLocalPosition(0, -0.62, 0);
         pivot.addChild(forearm);
-        capsule(forearm, name + ' forearm', [0, -0.22, 0], [0.19, 0.48, 0.20], mats.skin);
-        sphere(forearm, name + ' hand', [0, -0.48, 0.01], [0.14, 0.15, 0.14], mats.skin);
+        capsule(forearm, name + sideName + ' forearm', [0, -0.22, 0], [0.19, 0.48, 0.20], mats.skin);
+        sphere(forearm, name + sideName + ' hand', [0, -0.48, 0.01], [0.14, 0.15, 0.14], mats.skin);
         return { pivot, forearm };
     };
 
