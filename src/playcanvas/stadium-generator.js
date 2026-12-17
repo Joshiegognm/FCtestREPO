@@ -271,7 +271,7 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     const makeLeg = (side) => {
         const sideName = side < 0 ? ' left' : ' right';
         const hip = new pc.Entity(name + sideName + ' hip pivot');
-        hip.setLocalPosition(side * 0.22, 0.58, 0);
+        hip.setLocalPosition(side * 0.22, 1.10, 0);
         unit.addChild(hip);
         capsule(hip, name + ' thigh', [0, -0.22, 0], [0.30, 0.58, 0.31], mats.skin);
         box(hip, name + ' shorts hem', [0, -0.44, 0], [0.30, 0.13, 0.32], shorts);
