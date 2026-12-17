@@ -1,64 +1,67 @@
 # FC Stadium Lab
 
-A browser-first 3D football environment prototype built with the **PlayCanvas Engine** and Vite. The procedural stadium is generated in code, so the first scene does not depend on hand-placing hundreds of objects in an editor.
+A browser-first playable 3D football prototype built with the PlayCanvas Engine and Vite. The stadium and player models are generated in code.
 
-## Current prototype
+## Current playable prototype
 
-- Procedurally generated football pitch, mowing stripes, markings, penalty areas and goals.
-- Four stepped stadium stands, roof structures, scoreboard, LED advertising boards and floodlight towers.
-- 22 lightweight player placeholders and a match ball.
-- Orbit, zoom, broadcast, aerial and touchline camera views.
-- Day/night lighting toggle and pause control.
-- Low, balanced and high pixel-ratio presets for Chromebook-friendly testing.
-- WebGPU-first graphics-device setup with WebGL 2 fallback.
+- Procedurally generated pitch, mowing stripes, markings, penalty areas and goals.
+- Four stepped stadium stands, roof structures, scoreboard, LED advertising and floodlight towers.
+- 22 grouped player models, including a controllable home player.
+- Keyboard movement, sprinting, passing, shooting and simple ball possession.
+- Ball motion with gravity, bounce, rolling friction and pitch boundaries.
+- A goalkeeper that tracks the ball and a defender that pressures the controlled player.
+- Goal detection, score display, match clock, goal notification and restart.
+- Gameplay, broadcast and aerial camera views.
+- Day/night lighting, pause, graphics presets and touchscreen controls.
+- WebGPU-first graphics device setup with WebGL 2 fallback.
 
 ## Run on ChromeOS / Linux
 
-Open the repository in GitHub Codespaces or in the Chromebook Linux environment.
+Run the following commands in the repository folder:
 
-\`\`\`bash
-bun install
-bun run dev
-\`\`\`
+    npm install
+    npm run dev
 
-Open the Vite address printed in the terminal (the dev server uses port 3000). For a production build:
+Open http://localhost:3000 in Chrome. Keep the terminal running while playing.
 
-\`\`\`bash
-bun run build
-bun run preview
-\`\`\`
+For a production build:
 
-Node.js 22+ is recommended for the current Vite toolchain. If you use npm instead of Bun, run \`npm install\`, then \`npm run dev\`.
+    npm run build
+    npm run preview
+
+Node.js 20.19+ is required by the current Vite 8 toolchain.
 
 ## Controls
 
-- Drag on the 3D canvas to orbit the camera.
-- Scroll to zoom.
-- Use Broadcast / Aerial / Touchline to jump to camera presets.
-- Choose Low / Balanced / High to cap the device pixel ratio.
-- Day / Night changes the scene lighting.
-- Pause / Resume stops or restarts the procedural ball idle motion.
+| Input | Action |
+| --- | --- |
+| W / A / S / D or Arrow keys | Move |
+| Shift | Sprint |
+| Space | Shoot |
+| F | Pass |
+| C | Return to gameplay camera |
+| Mouse drag | Orbit when using a free camera |
+| Mouse wheel | Zoom when using a free camera |
+
+Use the on-screen camera buttons to switch between Gameplay, Broadcast and Aerial. Graphics presets change render pixel ratio to help balance quality and performance on Chromebooks.
 
 ## Project structure
 
-\`\`\`text
-src/
-  playcanvas/
-    main.js                 # Engine startup, camera controls and HUD wiring
-    stadium-generator.js    # Procedural pitch, goals, stands, lighting and players
-    styles.css              # Responsive interface
-\`\`\`
+    src/playcanvas/main.js                 Engine startup, controls, match clock and gameplay
+    src/playcanvas/stadium-generator.js    Procedural stadium and player models
+    src/playcanvas/styles.css              Responsive HUD and touch controls
 
-The old React/Three.js source files are retained in the repository for reference during migration, but the root \`index.html\` now boots the PlayCanvas application.
+The old React/Three.js source files are retained for reference during migration. The root index.html now boots the PlayCanvas application.
 
 ## Engine and Editor
 
-This is a **code-first PlayCanvas Engine project**. It uses the same PlayCanvas Engine that powers Editor projects, but it is not automatically synchronized with the separate hosted PlayCanvas Editor project. Scripts can be imported into the Editor's Asset Panel when we want to work with the visual editor.
+This is a code-first PlayCanvas Engine project. It uses the PlayCanvas Engine that powers Editor projects, but it is not automatically synchronized with the separate hosted PlayCanvas Editor project. Scripts and assets can be imported into the Editor when visual editing is useful.
 
 ## Next milestones
 
-1. Replace player placeholders with rigged, animated footballers.
-2. Add ball physics, player control, passing, shooting and goalkeeper behavior.
-3. Upgrade stadium architecture, seating/crowd detail, materials and lighting.
-4. Add quality tiers that adjust scene detail as well as pixel ratio.
-5. Reconnect the game's menus, teams, squads and match systems to the PlayCanvas runtime.
+1. Add rigged player models, skeletal animation, locomotion, tackles and celebrations.
+2. Improve opponent AI, team movement, passing lanes and goalkeeper saves.
+3. Improve ball contact, shot selection, collision response and match rules.
+4. Upgrade stadium architecture, crowd detail, grass materials and lighting.
+5. Reconnect team selection, squads, tournaments and original game menus.
+6. Add graphics tiers that adjust scene detail as well as pixel ratio.
