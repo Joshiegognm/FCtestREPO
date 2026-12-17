@@ -187,9 +187,7 @@ export class PlayCanvasMatchEngine {
     this.canvas.addEventListener('contextmenu', this.onContextMenu);
 
     this.initialise().catch((error) => {
-      console.error('PlayCanvas match engine failed to initialise:', error);
-      this.container.dataset.engineError = error?.message || String(error);
-      this.showRuntimeError(error, 'graphics initialisation');
+      this.failRuntime(error, 'graphics initialisation');
     });
   }
 
@@ -245,14 +243,13 @@ export class PlayCanvasMatchEngine {
     this.ballBaseScale = initialBallScale.x;
     this.home = [...this.stadium.homePlayers, this.stadium.player];
     this.away = [...this.stadium.opponents];
-    this.createPlayerStates();
     this.app.on('update', this.onUpdateFrame);
     this.app.start();
     this.ready = true;
     this.container.dataset.engine = 'playcanvas';
     this.container.dataset.renderer = device.isWebGPU ? 'webgpu' : 'webgl2';
     this.container.dataset.engineError = '';
-    this.resetMatch();
+    this.safeResetMatch();
   }
 
   createPlayerStates() {
@@ -284,7 +281,25 @@ export class PlayCanvasMatchEngine {
       });
     };
     const fallback = this.matchConfig;
-    if (!fallback) return;
+    if (!fallback?.homeClub || !fallback?.awayClub) {
+      throw new TypeError('Match setup is missing a home or away club.');
+    }
+    const validateRoster = (club, label) => {
+      if (!Array.isArray(club.players) || club.players.length !== 11) {
+        throw new TypeError(label + ' club must contain exactly 11 player cards.');
+      }
+      for (let index = 0; index < club.players.length; index += 1) {
+        const card = club.players[index];
+        if (!card || !card.stats || !Number.isFinite(card.stats.pac) ||
+            !Number.isFinite(card.stats.sho) || !Number.isFinite(card.stats.pas) ||
+            !Number.isFinite(card.stats.dri) || !Number.isFinite(card.stats.def) ||
+            !Number.isFinite(card.stats.phy)) {
+          throw new TypeError(label + ' club has an invalid player card at squad position ' + (index + 1) + '.');
+        }
+      }
+    };
+    validateRoster(fallback.homeClub, 'Home');
+    validateRoster(fallback.awayClub, 'Away');
     addTeam(this.home, 'home', fallback.homeClub);
     addTeam(this.away, 'away', fallback.awayClub);
     this.players = all;
@@ -389,7 +404,17 @@ export class PlayCanvasMatchEngine {
     this.bannerTimer = startImmediately ? 1.2 : 0;
     this.mode = startImmediately ? 'playing' : 'title';
     this.pendingReset = true;
-    if (this.ready) this.resetMatch();
+    if (this.ready) this.safeResetMatch();
+  }
+
+  safeResetMatch() {
+    try {
+      this.resetMatch();
+      return true;
+    } catch (error) {
+      this.failRuntime(error, 'match setup / player roster');
+      return false;
+    }
   }
 
   resetMatch() {
@@ -477,7 +502,7 @@ export class PlayCanvasMatchEngine {
 
   setMode(mode) {
     this.mode = mode;
-    if (mode === 'playing' && this.pendingReset && this.ready) this.resetMatch();
+    if (mode === 'playing' && this.pendingReset && this.ready) this.safeResetMatch();
   }
 
   setCameraPreset(preset) {
@@ -1838,6 +1863,16 @@ export class PlayCanvasMatchEngine {
     this.cameraEntity.lookAt(new pc.Vec3(cameraState.lookX, 0.8, cameraState.lookZ));
   }
 
+  failRuntime(error, phase = this.runtimePhase || 'unknown') {
+    if (this.runtimeFaulted) return;
+    this.runtimeFaulted = true;
+    this.mode = 'paused';
+    this.pendingReset = false;
+    this.container.dataset.engineError = error?.message || String(error);
+    console.error('PlayCanvas match engine failed in phase ' + phase + ':', error);
+    this.showRuntimeError(error, phase);
+  }
+
   showRuntimeError(error, phase = this.runtimePhase || 'unknown') {
     const name = error?.name || 'RuntimeError';
     const message = error?.message || String(error);
@@ -1861,11 +1896,7 @@ export class PlayCanvasMatchEngine {
       this.frameCount += 1;
       this.container.dataset.engineFrames = String(this.frameCount);
     } catch (error) {
-      this.runtimeFaulted = true;
-      this.mode = 'paused';
-      this.container.dataset.engineError = error?.message || String(error);
-      console.error('PlayCanvas match update failed in phase ' + this.runtimePhase + ':', error);
-      this.showRuntimeError(error, this.runtimePhase);
+      this.failRuntime(error, this.runtimePhase);
     }
   }
 
