@@ -305,6 +305,7 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run') {
     }
 
     if (action === 'kick') {
+        unit.rig.torso.setLocalEulerAngles(0, 0, 0);
         unit.rig.leftLeg.setLocalEulerAngles(-16 + Math.sin(phase) * 15, 0, 0);
         unit.rig.rightLeg.setLocalEulerAngles(-82 + Math.sin(phase) * 8, 0, 0);
         unit.rig.leftShin.setLocalEulerAngles(8, 0, 0);
@@ -315,6 +316,31 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run') {
         return;
     }
 
+    if (action === 'tackle') {
+        unit.rig.torso.setLocalPosition(0, 1.12, 0);
+        unit.rig.torso.setLocalEulerAngles(0, 0, 17);
+        unit.rig.leftLeg.setLocalEulerAngles(-72 + Math.sin(phase) * 7, 0, 0);
+        unit.rig.rightLeg.setLocalEulerAngles(24, 0, 0);
+        unit.rig.leftShin.setLocalEulerAngles(18, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(48, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(-42, 0, -34);
+        unit.rig.rightArm.setLocalEulerAngles(-42, 0, 34);
+        return;
+    }
+
+    if (action === 'skill') {
+        unit.rig.torso.setLocalPosition(0, 1.34, 0);
+        unit.rig.torso.setLocalEulerAngles(0, Math.sin(phase * 0.5) * 14, Math.sin(phase) * 8);
+        unit.rig.leftLeg.setLocalEulerAngles(Math.sin(phase * 1.7) * 52, 0, -10);
+        unit.rig.rightLeg.setLocalEulerAngles(-Math.sin(phase * 1.7) * 52, 0, 10);
+        unit.rig.leftShin.setLocalEulerAngles(18 + Math.max(0, Math.sin(phase)) * 28, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(18 + Math.max(0, -Math.sin(phase)) * 28, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(-30, 0, -28);
+        unit.rig.rightArm.setLocalEulerAngles(30, 0, 28);
+        return;
+    }
+
+    unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2);
     unit.rig.leftLeg.setLocalEulerAngles(swing, 0, 0);
     unit.rig.rightLeg.setLocalEulerAngles(counterSwing, 0, 0);
     unit.rig.leftShin.setLocalEulerAngles(kneeLeft, 0, 0);
