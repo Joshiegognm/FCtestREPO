@@ -656,3 +656,10 @@ body {
   .ut-card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .hub-section-heading { align-items:flex-start; flex-direction:column; }
 }
+
+#aim-reticle { position:fixed; z-index:25; left:0; top:0; display:none; width:26px; height:26px; transform:translate(-50%,-50%); align-items:center; justify-content:center; border:1px solid rgba(190,255,211,.75); border-radius:50%; color:#c5ffd5; font:700 18px/1 'IBM Plex Mono',monospace; text-shadow:0 0 10px rgba(157,227,184,.8); pointer-events:none; }
+#aim-reticle.is-visible { display:flex; }
+#aim-reticle::before,#aim-reticle::after { content:""; position:absolute; background:rgba(190,255,211,.7); }
+#aim-reticle::before { width:34px; height:1px; }
+#aim-reticle::after { width:1px; height:34px; }
+#aim-reticle.is-charging { border-color:#ffcf75; color:#ffcf75; box-shadow:0 0 0 5px rgba(255,185,80,.15),0 0 18px rgba(255,185,80,.7); }
