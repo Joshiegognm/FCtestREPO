@@ -240,7 +240,8 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     const rightArmRig = makeArm(1);
 
     const makeLeg = (side) => {
-        const hip = new pc.Entity(name + (side < 0 ? ' left hip pivot' : ' right hip pivot'));
+        const sideName = side < 0 ? ' left' : ' right';
+        const hip = new pc.Entity(name + sideName + ' hip pivot');
         hip.setLocalPosition(side * 0.22, 0.58, 0);
         unit.addChild(hip);
         capsule(hip, name + ' thigh', [0, -0.22, 0], [0.30, 0.58, 0.31], mats.skin);
@@ -248,10 +249,10 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
         const shin = new pc.Entity(name + (side < 0 ? ' left knee pivot' : ' right knee pivot'));
         shin.setLocalPosition(0, -0.47, 0);
         hip.addChild(shin);
-        capsule(shin, name + ' lower leg', [0, -0.18, 0], [0.25, 0.49, 0.27], mats.skin);
-        box(shin, name + ' sock', [0, -0.36, 0], [0.27, 0.40, 0.29], mats.socks);
-        box(shin, name + ' boot', [0, -0.54, 0.13], [0.30, 0.18, 0.46], mats.boots);
-        box(shin, name + ' boot sole', [0, -0.63, 0.16], [0.31, 0.045, 0.45], mats.bootSole);
+        capsule(shin, name + sideName + ' lower leg', [0, -0.18, 0], [0.25, 0.49, 0.27], mats.skin);
+        box(shin, name + sideName + ' sock', [0, -0.36, 0], [0.27, 0.40, 0.29], mats.socks);
+        box(shin, name + sideName + ' boot', [0, -0.54, 0.13], [0.30, 0.18, 0.46], mats.boots);
+        box(shin, name + sideName + ' boot sole', [0, -0.63, 0.16], [0.31, 0.045, 0.45], mats.bootSole);
         return { hip, shin };
     };
 
