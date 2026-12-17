@@ -1165,7 +1165,7 @@ export class StadiumMatchEngine {
     const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.48, metalness: 0.14 });
     const shortsMat = new THREE.MeshStandardMaterial({ color: shortsColor, roughness: 0.82, metalness: 0.02 });
     const socksMat = new THREE.MeshStandardMaterial({ color: socksColor, roughness: 0.78, metalness: 0.02 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: card.appearance.skinTone, roughness: 0.56, metalness: 0.02 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: card.appearance.skinTone, roughness: 0.68, metalness: 0.0 });
     const hairMat = new THREE.MeshStandardMaterial({ color: card.appearance.hairColor, roughness: 0.88, metalness: 0.02 });
     const bootMat = new THREE.MeshStandardMaterial({ color: card.appearance.bootColor, roughness: 0.24, metalness: 0.35 });
     const soleMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.32, metalness: 0.55 });
@@ -1218,7 +1218,7 @@ export class StadiumMatchEngine {
     torso.add(collar);
 
     const shirtPanel = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.43, 0.012), trimMat);
-    shirtPanel.position.set(0.13, 0.30, 0.157);
+    shirtPanel.position.set(0.13, 0.30, 0.174);
     shirtPanel.rotation.z = -0.05;
     torso.add(shirtPanel);
 
@@ -1226,7 +1226,7 @@ export class StadiumMatchEngine {
       new THREE.CircleGeometry(0.043, 18),
       new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.62, metalness: 0.08 }),
     );
-    clubBadge.position.set(-0.105, 0.39, 0.164);
+    clubBadge.position.set(-0.105, 0.39, 0.188);
     torso.add(clubBadge);
 
     const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.195, 0.21, 18), shortsMat);
