@@ -70,6 +70,9 @@ export class PlayCanvasMatchEngine {
     this.justPressed = new Set();
     this.mouseTarget = { x: 2, z: 0, valid: false };
     this.mouseMoved = false;
+    this.pointerClientX = 0;
+    this.pointerClientY = 0;
+    this.pointerPositionValid = false;
     this.shotCharge = 0;
     this.chargingAction = null;
     this.chargeSource = null;
@@ -160,6 +163,10 @@ export class PlayCanvasMatchEngine {
     this.onKeyDown = (event) => this.handleKeyDown(event);
     this.onKeyUp = (event) => this.handleKeyUp(event);
     this.onPointerMove = (event) => this.handlePointerMove(event);
+    this.onPointerLeave = () => {
+      this.pointerPositionValid = false;
+      this.mouseMoved = false;
+    };
     this.onPointerDown = (event) => this.handlePointerDown(event);
     this.onPointerUp = (event) => this.handlePointerUp(event);
     this.onContextMenu = (event) => event.preventDefault();
@@ -183,6 +190,7 @@ export class PlayCanvasMatchEngine {
     window.addEventListener('blur', this.onWindowBlur);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.canvas.addEventListener('pointermove', this.onPointerMove);
+    this.canvas.addEventListener('pointerleave', this.onPointerLeave);
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.canvas.addEventListener('pointerup', this.onPointerUp);
     this.canvas.addEventListener('pointercancel', this.onPointerUp);
@@ -543,14 +551,19 @@ export class PlayCanvasMatchEngine {
     return this.home[this.activeIndex] || this.home[9] || null;
   }
 
-  pointerToPitch(event) {
-    if (!this.cameraEntity || !this.cameraEntity.camera) return;
+  pointerToPitch(event = null) {
+    if (event && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+      this.pointerClientX = event.clientX;
+      this.pointerClientY = event.clientY;
+      this.pointerPositionValid = true;
+    }
+    if (!this.pointerPositionValid || !this.cameraEntity?.camera) return;
     const rect = this.canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    // CameraComponent.screenToWorld() expects CSS-pixel coordinates by default.
-    // Do not multiply by the canvas backing-store/device-pixel ratio here.
-    const sx = event.clientX - rect.left;
-    const sy = event.clientY - rect.top;
+    // screenToWorld uses CSS pixels relative to the canvas top-left. Re-project
+    // the stored pointer each frame because the broadcast camera moves during play.
+    const sx = this.pointerClientX - rect.left;
+    const sy = this.pointerClientY - rect.top;
     const near = new pc.Vec3();
     const far = new pc.Vec3();
     this.cameraEntity.camera.screenToWorld(sx, sy, 0.1, near);
@@ -1526,6 +1539,10 @@ export class PlayCanvasMatchEngine {
       }
     }
 
+    // The broadcast camera follows the action. Keep the cursor's pitch position
+    // current even when the physical pointer is stationary on the screen.
+    if (this.pointerPositionValid) this.pointerToPitch();
+
     const kb = this.keyBindings;
     const xInput = (this.heldKeys.has(kb.moveRight) ? 1 : 0) - (this.heldKeys.has(kb.moveLeft) ? 1 : 0);
     const zInput = (this.heldKeys.has(kb.moveDown) ? 1 : 0) - (this.heldKeys.has(kb.moveUp) ? 1 : 0);
@@ -2151,6 +2168,7 @@ export class PlayCanvasMatchEngine {
     window.removeEventListener('blur', this.onWindowBlur);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('pointercancel', this.onPointerUp);
