@@ -1600,6 +1600,21 @@ export class PlayCanvasMatchEngine {
         }
       }
     }
+
+    // Roll the ball from its real velocity and Magnus spin; keep a soft ground shadow beneath it.
+    if (this.stadium?.ball) {
+      const spinRate = 1 / BALL_RADIUS;
+      this.stadium.ball.rotate(
+        this.ball.vz * dt * spinRate,
+        this.ball.spinY * dt * 0.65,
+        -this.ball.vx * dt * spinRate
+      );
+    }
+    if (this.stadium?.ballShadow) {
+      const shadowScale = Math.max(0.42, 1 - (this.ball.y - BALL_RADIUS) * 0.12);
+      this.stadium.ballShadow.setPosition(this.ball.x, 0.028, this.ball.z);
+      this.stadium.ballShadow.setLocalScale(0.9 * shadowScale, 0.028, 0.9 * shadowScale);
+    }
     this.syncBall();
   }
 
@@ -1721,7 +1736,6 @@ export class PlayCanvasMatchEngine {
   syncBall() {
     if (this.stadium && this.stadium.ball) {
       this.stadium.ball.setPosition(this.ball.x, Math.max(BALL_RADIUS, this.ball.y), this.ball.z);
-      this.stadium.ball.rotate(this.ball.vz * 0.012, 0, -this.ball.vx * 0.012);
     }
   }
 
