@@ -1,7 +1,7 @@
 import React from 'react';
 import { Camera, Pause, Volume2, VolumeX } from 'lucide-react';
 import { PLAYSTYLE_CATALOG } from '../engine/gameLogic';
-import { HudSnapshot } from '../engine/stadiumScene';
+import type { HudSnapshot } from '../engine/stadiumScene';
 import { CameraPreset, KeyBindings, RetroClub } from '../types/game';
 
 interface MatchHUDProps {
