@@ -334,14 +334,30 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     }
 
     if (action === 'kick') {
-        unit.rig.torso.setLocalEulerAngles(0, 0, 0);
-        unit.rig.leftLeg.setLocalEulerAngles(-16 + Math.sin(phase) * 15, 0, 0);
-        unit.rig.rightLeg.setLocalEulerAngles(-82 + Math.sin(phase) * 8, 0, 0);
-        unit.rig.leftShin.setLocalEulerAngles(8, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(18, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(-25, 0, -18);
-        unit.rig.rightArm.setLocalEulerAngles(28, 0, 18);
-        unit.rig.torso.setLocalPosition(0, 1.30, 0);
+        // Three-stage wind-up, contact and follow-through, using the player's plant foot.
+        const progress = Math.max(0, Math.min(1, direction.progress ?? 0.5));
+        const kickingFoot = direction.foot === -1 ? -1 : 1;
+        const windUp = Math.sin(Math.min(1, progress / 0.52) * Math.PI * 0.5);
+        const followThrough = Math.sin(Math.min(1, Math.max(0, (progress - 0.22) / 0.78) * Math.PI * 0.5);
+        const style = direction.style || 'pass';
+        const powerScale = style === 'shot' ? 1 : style === 'clear' ? 1.08 : style === 'lob' ? 0.88 : 0.72;
+        const kickAngle = -18 - 70 * windUp * powerScale + 40 * followThrough * powerScale;
+        const plantAngle = 12 + 12 * windUp;
+        const kickKnee = 14 + 34 * windUp + 20 * followThrough;
+        const plantLeg = kickingFoot > 0 ? unit.rig.leftLeg : unit.rig.rightLeg;
+        const swingLeg = kickingFoot > 0 ? unit.rig.rightLeg : unit.rig.leftLeg;
+        const plantShin = kickingFoot > 0 ? unit.rig.leftShin : unit.rig.rightShin;
+        const swingShin = kickingFoot > 0 ? unit.rig.rightShin : unit.rig.leftShin;
+        plantLeg.setLocalEulerAngles(plantAngle, 0, 0);
+        swingLeg.setLocalEulerAngles(kickAngle, 0, 0);
+        plantShin.setLocalEulerAngles(8 + windUp * 10, 0, 0);
+        swingShin.setLocalEulerAngles(kickKnee, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(-28 - windUp * 12, 0, -24);
+        unit.rig.rightArm.setLocalEulerAngles(-28 - windUp * 12, 0, 24);
+        unit.rig.leftForearm.setLocalEulerAngles(-14, 0, 0);
+        unit.rig.rightForearm.setLocalEulerAngles(-14, 0, 0);
+        unit.rig.torso.setLocalPosition(0, 1.30 + windUp * 0.035, 0);
+        unit.rig.torso.setLocalEulerAngles(-5 - windUp * 7 + followThrough * 10, 0, kickingFoot * (8 + windUp * 6));
         return;
     }
 
