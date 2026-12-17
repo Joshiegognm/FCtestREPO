@@ -113,6 +113,7 @@ interface SimPlayer {
   leftForearm: THREE.Group;
   rightForearm: THREE.Group;
   torso: THREE.Group;
+  headRig: THREE.Group;
 }
 
 // Module-scope zero-GC scratch math objects
@@ -1152,8 +1153,15 @@ export class StadiumMatchEngine {
     leftForearm: THREE.Group;
     rightForearm: THREE.Group;
     torso: THREE.Group;
+    headRig: THREE.Group;
   } {
     const group = new THREE.Group();
+    const faceSeed = Array.from(card.id).reduce(
+      (seed, character) => (Math.imul(seed, 31) + character.charCodeAt(0)) >>> 0,
+      17,
+    );
+    const buildScale = 0.96 + (faceSeed % 6) * 0.016;
+    group.scale.set(buildScale, 0.975 + ((faceSeed >>> 3) % 5) * 0.014, buildScale);
 
     const jerseyColor = isGk ? '#10b981' : club.primaryColor;
     const trimColor = isGk ? '#064e3b' : club.secondaryColor;
@@ -1239,68 +1247,103 @@ export class StadiumMatchEngine {
     neck.position.y = 0.62;
     torso.add(neck);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 24, 18), skinMat);
-    head.position.y = 0.78;
-    head.scale.set(0.92, 1.08, 0.98);
-    head.castShadow = !this.isSoftwareGl;
-    torso.add(head);
+    // Head is mounted on its own pivot so it can counter-rotate during sprints and turns.
+    const headRig = new THREE.Group();
+    headRig.position.y = 0.78;
+    torso.add(headRig);
 
-    // Face landmarks make each athlete read as a person rather than a featureless mannequin.
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 28, 20), skinMat);
+    const headWidth = 0.88 + (faceSeed % 7) * 0.018;
+    const headHeight = 1.02 + ((faceSeed >>> 4) % 6) * 0.025;
+    head.scale.set(headWidth, headHeight, 0.96 + ((faceSeed >>> 7) % 4) * 0.018);
+    head.castShadow = !this.isSoftwareGl;
+    headRig.add(head);
+
+    // Small facial landmarks and subtle per-player proportions prevent cloned faces.
     const earGeo = new THREE.SphereGeometry(0.037, 10, 8);
     const leftEar = new THREE.Mesh(earGeo, skinMat);
-    leftEar.position.set(-0.151, 0.78, 0.008);
+    leftEar.position.set(-0.151 * headWidth, 0, 0.008);
     leftEar.scale.set(0.78, 1.18, 0.62);
     const rightEar = leftEar.clone();
-    rightEar.position.x = 0.151;
-    torso.add(leftEar, rightEar);
+    rightEar.position.x *= -1;
+    headRig.add(leftEar, rightEar);
 
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), skinMat);
-    nose.position.set(0, 0.765, 0.156);
-    nose.scale.set(0.58, 0.86, 0.82);
-    torso.add(nose);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 12), skinMat);
+    nose.position.set(0, -0.015, 0.156);
+    nose.scale.set(0.52 + (faceSeed % 4) * 0.045, 0.86, 0.82);
+    headRig.add(nose);
 
     const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.34 });
-    const irisMat = new THREE.MeshStandardMaterial({ color: 0x4b3022, roughness: 0.42 });
+    const irisPalette = [0x4b3022, 0x3b2418, 0x526b45, 0x54758a, 0x6b4934];
+    const irisMat = new THREE.MeshStandardMaterial({
+      color: irisPalette[(faceSeed >>> 5) % irisPalette.length],
+      roughness: 0.42,
+    });
     const pupilMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.32 });
     const eyeGeo = new THREE.SphereGeometry(0.023, 10, 8);
     const irisGeo = new THREE.SphereGeometry(0.011, 8, 7);
     const pupilGeo = new THREE.SphereGeometry(0.0055, 7, 6);
     const browGeo = new THREE.CapsuleGeometry(0.009, 0.045, 2, 5);
-    for (const eyeX of [-0.058, 0.058]) {
+    const eyeSpacing = 0.052 + ((faceSeed >>> 2) % 4) * 0.003;
+    for (const eyeX of [-eyeSpacing, eyeSpacing]) {
       const eye = new THREE.Mesh(eyeGeo, eyeWhiteMat);
-      eye.position.set(eyeX, 0.815, 0.137);
-      eye.scale.set(1.0, 0.78, 0.5);
+      eye.position.set(eyeX, 0.035, 0.137);
+      eye.scale.set(1.0, 0.78 + (faceSeed % 3) * 0.04, 0.5);
       const iris = new THREE.Mesh(irisGeo, irisMat);
-      iris.position.set(eyeX, 0.815, 0.151);
+      iris.position.set(eyeX, 0.035, 0.151);
       const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-      pupil.position.set(eyeX, 0.815, 0.16);
+      pupil.position.set(eyeX, 0.035, 0.16);
       const brow = new THREE.Mesh(browGeo, hairMat);
-      brow.position.set(eyeX, 0.854, 0.133);
+      brow.position.set(eyeX, 0.074, 0.133);
       brow.rotation.z = eyeX < 0 ? 0.12 : -0.12;
-      torso.add(eye, iris, pupil, brow);
+      brow.rotation.x = ((faceSeed % 3) - 1) * 0.08;
+      headRig.add(eye, iris, pupil, brow);
     }
 
     const mouth = new THREE.Mesh(
       new THREE.BoxGeometry(0.048, 0.008, 0.008),
       new THREE.MeshStandardMaterial({ color: 0x713f36, roughness: 0.82 }),
     );
-    mouth.position.set(0, 0.695, 0.151);
-    torso.add(mouth);
+    mouth.position.set(0, -0.085, 0.151);
+    headRig.add(mouth);
+
+    // A light moustache or short beard is deterministic per card, not random per match.
+    const facialHairStyle = faceSeed % 5;
+    if (facialHairStyle === 1 || facialHairStyle === 3) {
+      const facialHairMat = new THREE.MeshStandardMaterial({
+        color: card.appearance.hairColor,
+        roughness: 0.94,
+      });
+      const moustache = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.012, 0.032, 2, 6),
+        facialHairMat,
+      );
+      moustache.position.set(0, -0.055, 0.153);
+      headRig.add(moustache);
+    } else if (facialHairStyle === 2 || facialHairStyle === 4) {
+      const facialHair = new THREE.Mesh(
+        new THREE.SphereGeometry(0.157, 18, 12, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.39),
+        new THREE.MeshStandardMaterial({ color: card.appearance.hairColor, roughness: 0.94 }),
+      );
+      facialHair.scale.set(0.96, 1.02, 1.025);
+      facialHair.position.set(0, -0.012, 0.004);
+      headRig.add(facialHair);
+    }
 
     const style = card.appearance.hairStyle;
     const hairCapGeo = new THREE.SphereGeometry(0.176, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58);
     const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
-    hairCap.position.set(0, 0.842, -0.012);
+    hairCap.position.set(0, 0.062, -0.012);
     if (style === 'afro') {
       hairCap.scale.set(1.15, 1.12, 1.12);
-      torso.add(hairCap);
+      headRig.add(hairCap);
       // Curled silhouette on top of the base cap.
       for (let i = 0; i < 18; i++) {
         const angle = (i / 18) * Math.PI * 2;
         const radius = i % 3 === 0 ? 0.105 : 0.078;
         const curl = new THREE.Mesh(new THREE.SphereGeometry(0.039, 8, 7), hairMat);
-        curl.position.set(Math.cos(angle) * radius, 0.91 + (i % 4) * 0.012, -0.012 + Math.sin(angle) * radius * 0.82);
-        torso.add(curl);
+        curl.position.set(Math.cos(angle) * radius, 0.13 + (i % 4) * 0.012, -0.012 + Math.sin(angle) * radius * 0.82);
+        headRig.add(curl);
       }
     } else {
       if (style === 'buzz') {
@@ -1312,25 +1355,25 @@ export class StadiumMatchEngine {
       } else {
         hairCap.scale.set(0.99, 0.78, 1.02);
       }
-      torso.add(hairCap);
+      headRig.add(hairCap);
 
       if (style === 'slick') {
         const sweptLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.13, 3, 7), hairMat);
-        sweptLock.position.set(0.015, 0.916, 0.048);
+        sweptLock.position.set(0.015, 0.136, 0.048);
         sweptLock.rotation.x = 0.28;
         sweptLock.rotation.z = -0.22;
-        torso.add(sweptLock);
+        headRig.add(sweptLock);
       }
       if (style === 'long') {
         const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.31, 4, 8), hairMat);
-        backHair.position.set(0, 0.68, -0.115);
+        backHair.position.set(0, -0.10, -0.115);
         backHair.rotation.x = 0.16;
-        torso.add(backHair);
+        headRig.add(backHair);
         for (const side of [-1, 1]) {
           const sideLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.19, 3, 7), hairMat);
-          sideLock.position.set(side * 0.135, 0.73, -0.015);
+          sideLock.position.set(side * 0.135, -0.05, -0.015);
           sideLock.rotation.z = side * -0.08;
-          torso.add(sideLock);
+          headRig.add(sideLock);
         }
       }
     }
@@ -1482,6 +1525,7 @@ export class StadiumMatchEngine {
       leftForearm,
       rightForearm,
       torso,
+      headRig,
     };
   }
 
@@ -2887,9 +2931,13 @@ export class StadiumMatchEngine {
 
       // Update 3D Rig transform, smooth turning, body lean & 2-segment stride kinematics
       const speed = Math.hypot(p.vx, p.vz);
-      p.stridePhase += speed * dt * 2.15;
-      const swing = Math.min(0.82, speed * 0.088) * Math.sin(p.stridePhase);
-      const strideLift = speed > 1.2 ? Math.abs(Math.sin(p.stridePhase)) * Math.min(0.055, speed * 0.0055) : 0;
+      const sprintFactor = THREE.MathUtils.clamp((speed - 5.8) / 3.6, 0, 1);
+      p.stridePhase += speed * dt * (2.05 + sprintFactor * 0.62);
+      const swing = Math.min(0.94, speed * (0.084 + sprintFactor * 0.014)) * Math.sin(p.stridePhase);
+      const strideLift =
+        speed > 1.2
+          ? Math.pow(Math.max(0, Math.sin(p.stridePhase * 2)), 1.65) * Math.min(0.078, speed * 0.0067)
+          : 0;
 
       // Shortest-angle smooth yaw damping prevents abrupt 180-deg facing pops
       const targetYaw =
@@ -2949,15 +2997,22 @@ export class StadiumMatchEngine {
         p.leftLeg.rotation.x = swing;
         p.rightLeg.rotation.x = -swing;
         // Realistic athletic knee flexion on backswing/recovery leg
-        p.leftShin.rotation.x = Math.max(0.08, -swing * 1.15);
-        p.rightShin.rotation.x = Math.max(0.08, swing * 1.15);
-        p.leftArm.rotation.x = -swing * 0.72;
-        p.rightArm.rotation.x = swing * 0.72;
-        const elbowBend = -0.35 - Math.min(0.65, speed * 0.065);
-        p.leftForearm.rotation.x = elbowBend;
-        p.rightForearm.rotation.x = elbowBend;
-        p.torso.rotation.x = Math.min(0.24, speed * 0.02);
+        p.leftShin.rotation.x = Math.max(0.06, -swing * 1.18) + Math.max(0, swing) * 0.16;
+        p.rightShin.rotation.x = Math.max(0.06, swing * 1.18) + Math.max(0, -swing) * 0.16;
+        p.leftArm.rotation.x = -swing * (0.72 + sprintFactor * 0.12);
+        p.rightArm.rotation.x = swing * (0.72 + sprintFactor * 0.12);
+        p.leftArm.rotation.z = -0.035 - sprintFactor * 0.045;
+        p.rightArm.rotation.z = 0.035 + sprintFactor * 0.045;
+        p.leftForearm.rotation.x = -0.38 - Math.max(0, swing) * 0.25 - sprintFactor * 0.08;
+        p.rightForearm.rotation.x = -0.38 - Math.max(0, -swing) * 0.25 - sprintFactor * 0.08;
+        p.torso.rotation.x = Math.min(0.34, speed * 0.028);
       }
+
+      // The head stays comparatively level while the torso banks and pitches.
+      p.headRig.rotation.x = -p.torso.rotation.x * 0.34;
+      p.headRig.rotation.y = -p.torso.rotation.y * 0.82;
+      p.headRig.rotation.z = p.turnRate * 0.42;
+      p.torso.position.y = 0.94 + strideLift * 0.18;
     }
 
     // Physical PHY-weighted player-player collision separation & shoulder-barge momentum transfer
