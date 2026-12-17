@@ -210,14 +210,50 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     unit.setPosition(position[0], 0, position[1]);
     parent.addChild(unit);
 
-    capsule(unit, `${name} body`, [0, 1.25, 0], [0.84, 1.38, 0.72], shirt);
-    sphere(unit, `${name} head`, [0, 2.32, 0], [0.4, 0.44, 0.4], mats.skin);
-    box(unit, `${name} shorts`, [0, 0.55, 0], [0.76, 0.42, 0.7], shorts);
-    capsule(unit, `${name} left arm`, [-0.49, 1.22, 0], [0.27, 0.78, 0.3], shirt);
-    capsule(unit, `${name} right arm`, [0.49, 1.22, 0], [0.27, 0.78, 0.3], shirt);
-    box(unit, `${name} left boot`, [-0.22, 0.13, 0.08], [0.28, 0.22, 0.48], mats.boots);
-    box(unit, `${name} right boot`, [0.22, 0.13, 0.08], [0.28, 0.22, 0.48], mats.boots);
+    const torso = capsule(unit, `${name} body`, [0, 1.28, 0], [0.78, 1.34, 0.68], shirt);
+    sphere(unit, `${name} head`, [0, 2.34, 0], [0.39, 0.43, 0.39], mats.skin);
+    box(unit, `${name} shorts`, [0, 0.65, 0], [0.75, 0.43, 0.68], shorts);
+
+    const leftArm = new pc.Entity(`${name} left arm pivot`);
+    leftArm.setLocalPosition(-0.47, 1.79, 0);
+    unit.addChild(leftArm);
+    capsule(leftArm, `${name} left arm`, [0, -0.34, 0], [0.25, 0.72, 0.28], shirt);
+    sphere(leftArm, `${name} left hand`, [0, -0.69, 0.01], [0.13, 0.14, 0.13], mats.skin);
+
+    const rightArm = new pc.Entity(`${name} right arm pivot`);
+    rightArm.setLocalPosition(0.47, 1.79, 0);
+    unit.addChild(rightArm);
+    capsule(rightArm, `${name} right arm`, [0, -0.34, 0], [0.25, 0.72, 0.28], shirt);
+    sphere(rightArm, `${name} right hand`, [0, -0.69, 0.01], [0.13, 0.14, 0.13], mats.skin);
+
+    const leftLeg = new pc.Entity(`${name} left hip pivot`);
+    leftLeg.setLocalPosition(-0.22, 0.58, 0);
+    unit.addChild(leftLeg);
+    capsule(leftLeg, `${name} left leg`, [0, -0.27, 0], [0.29, 0.66, 0.31], mats.skin);
+    box(leftLeg, `${name} left sock`, [0, -0.47, 0], [0.27, 0.31, 0.29], mats.homeShorts);
+    box(leftLeg, `${name} left boot`, [0, -0.61, 0.13], [0.29, 0.18, 0.45], mats.boots);
+
+    const rightLeg = new pc.Entity(`${name} right hip pivot`);
+    rightLeg.setLocalPosition(0.22, 0.58, 0);
+    unit.addChild(rightLeg);
+    capsule(rightLeg, `${name} right leg`, [0, -0.27, 0], [0.29, 0.66, 0.31], mats.skin);
+    box(rightLeg, `${name} right sock`, [0, -0.47, 0], [0.27, 0.31, 0.29], mats.homeShorts);
+    box(rightLeg, `${name} right boot`, [0, -0.61, 0.13], [0.29, 0.18, 0.45], mats.boots);
+
+    unit.rig = { torso, leftArm, rightArm, leftLeg, rightLeg };
     return unit;
+}
+
+export function animatePlayerUnit(unit, phase, intensity = 0) {
+    if (!unit?.rig) return;
+    const amount = Math.max(0, Math.min(1, intensity));
+    const swing = Math.sin(phase) * amount * 31;
+    const counterSwing = -swing;
+    unit.rig.leftLeg.setLocalEulerAngles(swing, 0, 0);
+    unit.rig.rightLeg.setLocalEulerAngles(counterSwing, 0, 0);
+    unit.rig.leftArm.setLocalEulerAngles(counterSwing * 0.7, 0, 0);
+    unit.rig.rightArm.setLocalEulerAngles(swing * 0.7, 0, 0);
+    unit.rig.torso.setLocalPosition(0, 1.28 + Math.abs(Math.sin(phase * 2)) * amount * 0.055, 0);
 }
 
 function createPlayers(root, mats) {
@@ -259,7 +295,7 @@ function createPlayers(root, mats) {
 
     // The controlled unit occupies the home side's second striker position.
     // The 10 non-controlled home units + 11 away units + this unit = 22 players.
-    return { home, away, controlled };
+    return { home, away, controlled, players: [...home, ...away, controlled] };
 }
 
 export function buildStadium(app) {
@@ -327,5 +363,5 @@ export function buildStadium(app) {
 
     app.scene.ambientLight = new pc.Color(0.38, 0.43, 0.48);
 
-    return { root, ball, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, materials: mats };
+    return { root, ball, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, materials: mats };
 }
