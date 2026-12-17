@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { GOAL_HEIGHT, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH, PITCH_LENGTH, PITCH_WIDTH } from '../engine/gameLogic';
 
 const hex = (value) => {
     const clean = value.replace('#', '');
@@ -16,6 +17,11 @@ function material(name, diffuse, options = {}) {
     if (options.emissive) mat.emissive = hex(options.emissive);
     if (options.shininess !== undefined) mat.shininess = options.shininess;
     if (options.metalness !== undefined) mat.metalness = options.metalness;
+    if (options.opacity !== undefined) {
+        mat.opacity = options.opacity;
+        mat.blendType = pc.BLEND_NORMAL;
+        mat.depthWrite = false;
+    }
     mat.update();
     return mat;
 }
@@ -49,45 +55,38 @@ function capsule(parent, name, position, scale, mat) {
 }
 
 function createPitch(root, mats) {
-    // FIFA-sized playing surface, using a low-cost procedural stripe layout.
-    box(root, 'Pitch foundation', [0, -0.32, 0], [108, 0.64, 72], mats.grassDark);
-
-    const stripeCount = 14;
-    const stripeWidth = 108 / stripeCount;
+    box(root, 'Pitch foundation', [0, -0.32, 0], [PITCH_LENGTH + 6, 0.64, PITCH_WIDTH + 6], mats.grassDark);
+    const stripeCount = 16;
+    const stripeWidth = PITCH_LENGTH / stripeCount;
     for (let i = 0; i < stripeCount; i += 1) {
-        box(
-            root,
-            `Mown grass stripe ${i + 1}`,
-            [-54 + stripeWidth * (i + 0.5), 0.012, 0],
-            [stripeWidth + 0.025, 0.025, 70],
-            i % 2 === 0 ? mats.grass : mats.grassAlt
-        );
+        box(root, `Mown grass stripe ${i + 1}`,
+            [-HALF_LENGTH + stripeWidth * (i + 0.5), 0.012, 0],
+            [stripeWidth + 0.025, 0.025, PITCH_WIDTH],
+            i % 2 === 0 ? mats.grass : mats.grassAlt);
     }
 
     const lineY = 0.055;
     const line = (name, x, z, width, depth) =>
         box(root, name, [x, lineY, z], [width, 0.045, depth], mats.marking);
 
-    // Touchlines, goal lines and halfway line.
-    line('Near touchline', 0, -34, 105, 0.16);
-    line('Far touchline', 0, 34, 105, 0.16);
-    line('Left goal line', -52.5, 0, 0.16, 68);
-    line('Right goal line', 52.5, 0, 0.16, 68);
-    line('Halfway line', 0, 0, 0.16, 68);
+    line('Near touchline', 0, -HALF_WIDTH, PITCH_LENGTH, 0.16);
+    line('Far touchline', 0, HALF_WIDTH, PITCH_LENGTH, 0.16);
+    line('Left goal line', -HALF_LENGTH, 0, 0.16, PITCH_WIDTH);
+    line('Right goal line', HALF_LENGTH, 0, 0.16, PITCH_WIDTH);
+    line('Halfway line', 0, 0, 0.16, PITCH_WIDTH);
 
-    // Centre circle and penalty arcs are segmented boxes to keep geometry simple.
     for (let i = 0; i < 48; i += 1) {
         const angle = (i / 48) * Math.PI * 2;
         const x = Math.cos(angle) * 9.15;
         const z = Math.sin(angle) * 9.15;
-        box(root, `Centre circle segment ${i}`, [x, lineY, z], [1.22, 0.045, 0.12], mats.marking, [0, -angle * 180 / Math.PI, 0]);
+        box(root, `Centre circle segment ${i}`, [x, lineY, z],
+            [1.22, 0.045, 0.12], mats.marking, [0, -angle * 180 / Math.PI, 0]);
     }
 
-    // Penalty areas and six-yard boxes at both ends.
     for (const sign of [-1, 1]) {
-        const edgeX = sign * 52.5;
-        const penaltyInnerX = sign * 36.0;
-        const sixInnerX = sign * 47.0;
+        const edgeX = sign * HALF_LENGTH;
+        const penaltyInnerX = sign * (HALF_LENGTH - 16.5);
+        const sixInnerX = sign * (HALF_LENGTH - 5.5);
         const zHalf = 20.16;
         const sixHalf = 9.16;
         line(`Penalty box front ${sign}`, penaltyInnerX, 0, 0.16, zHalf * 2);
@@ -96,72 +95,74 @@ function createPitch(root, mats) {
         line(`Six-yard front ${sign}`, sixInnerX, 0, 0.16, sixHalf * 2);
         line(`Six-yard top ${sign}`, (edgeX + sixInnerX) / 2, sixHalf, Math.abs(edgeX - sixInnerX), 0.16);
         line(`Six-yard bottom ${sign}`, (edgeX + sixInnerX) / 2, -sixHalf, Math.abs(edgeX - sixInnerX), 0.16);
-        sphere(root, `Penalty spot ${sign}`, [sign * 42.0, 0.09, 0], [0.22, 0.08, 0.22], mats.marking);
+        sphere(root, `Penalty spot ${sign}`, [sign * (HALF_LENGTH - 11), 0.09, 0],
+            [0.22, 0.08, 0.22], mats.marking);
     }
     sphere(root, 'Centre spot', [0, 0.09, 0], [0.22, 0.08, 0.22], mats.marking);
 }
 
 function createGoal(root, mats, sign) {
-    const x = sign * 53.0;
-    const backX = sign * 55.8;
-    const postZ = 3.66;
-    const y = 1.22;
+    const x = sign * (HALF_LENGTH + 0.55);
+    const backX = sign * (HALF_LENGTH + 0.55 + 2.8);
+    const postZ = HALF_GOAL_WIDTH;
+    const y = GOAL_HEIGHT / 2;
     const frame = mats.goal;
-    box(root, `Goal ${sign} left post`, [x, y, -postZ], [0.24, 2.44, 0.24], frame);
-    box(root, `Goal ${sign} right post`, [x, y, postZ], [0.24, 2.44, 0.24], frame);
-    box(root, `Goal ${sign} crossbar`, [x, 2.44, 0], [0.24, 0.24, 7.55], frame);
-
-    // Lightweight net outline and a few strands. The open frame reads clearly at match camera distance.
-    box(root, `Goal ${sign} net roof`, [backX, 2.38, 0], [0.14, 0.12, 7.3], mats.net);
-    box(root, `Goal ${sign} net back`, [backX, 1.2, 0], [0.12, 2.4, 7.3], mats.net);
-    box(root, `Goal ${sign} net side A`, [(x + backX) / 2, 1.2, -3.61], [Math.abs(backX - x), 2.4, 0.12], mats.net);
-    box(root, `Goal ${sign} net side B`, [(x + backX) / 2, 1.2, 3.61], [Math.abs(backX - x), 2.4, 0.12], mats.net);
+    box(root, `Goal ${sign} left post`, [x, y, -postZ], [0.24, GOAL_HEIGHT, 0.24], frame);
+    box(root, `Goal ${sign} right post`, [x, y, postZ], [0.24, GOAL_HEIGHT, 0.24], frame);
+    box(root, `Goal ${sign} crossbar`, [x, GOAL_HEIGHT - 0.12, 0], [0.24, 0.24, GOAL_HEIGHT * 0 + HALF_GOAL_WIDTH * 2], frame);
+    box(root, `Goal ${sign} net roof`, [backX, GOAL_HEIGHT - 0.18, 0], [0.14, 0.12, HALF_GOAL_WIDTH * 2 - 0.25], mats.net);
+    box(root, `Goal ${sign} net back`, [backX, y, 0], [0.12, GOAL_HEIGHT, HALF_GOAL_WIDTH * 2 - 0.25], mats.net);
+    box(root, `Goal ${sign} net side A`, [(x + backX) / 2, y, -postZ + 0.05], [Math.abs(backX - x), GOAL_HEIGHT, 0.12], mats.net);
+    box(root, `Goal ${sign} net side B`, [(x + backX) / 2, y, postZ - 0.05], [Math.abs(backX - x), GOAL_HEIGHT, 0.12], mats.net);
     for (let z = -3; z <= 3; z += 1) {
-        box(root, `Goal ${sign} net vertical ${z}`, [backX, 1.2, z], [0.08, 2.35, 0.035], mats.net);
+        box(root, `Goal ${sign} net vertical ${z}`, [backX, y, z], [0.08, GOAL_HEIGHT - 0.12, 0.035], mats.net);
     }
     for (let h = 0; h < 4; h += 1) {
-        box(root, `Goal ${sign} net horizontal ${h}`, [backX, 0.35 + h * 0.58, 0], [0.08, 0.035, 7.2], mats.net);
+        box(root, `Goal ${sign} net horizontal ${h}`, [backX, 0.35 + h * 0.58, 0], [0.08, 0.035, HALF_GOAL_WIDTH * 2 - 0.3], mats.net);
     }
 }
 
 function createAdvertising(root, mats) {
     const adPalette = [mats.adBlue, mats.adDark, mats.adWhite];
-    for (let i = 0; i < 11; i += 1) {
-        const x = -50 + i * 10;
+    for (let i = 0; i < 13; i += 1) {
+        const x = -HALF_LENGTH + 2 + i * ((PITCH_LENGTH - 4) / 12);
         for (const sign of [-1, 1]) {
-            box(root, `LED advertising sideline ${sign}-${i}`, [x, 0.72, sign * 35.8], [9.6, 1.25, 0.34], adPalette[i % adPalette.length]);
+            box(root, `LED advertising sideline ${sign}-${i}`,
+                [x, 0.72, sign * (HALF_WIDTH + 1.8)], [9.2, 1.25, 0.34], adPalette[i % adPalette.length]);
         }
     }
-    for (let i = 0; i < 7; i += 1) {
-        const z = -30 + i * 10;
+    for (let i = 0; i < 9; i += 1) {
+        const z = -HALF_WIDTH + 4 + i * ((PITCH_WIDTH - 8) / 8);
         for (const sign of [-1, 1]) {
-            box(root, `LED advertising endline ${sign}-${i}`, [sign * 53.8, 0.72, z], [0.34, 1.25, 9.6], adPalette[(i + 1) % adPalette.length]);
+            box(root, `LED advertising endline ${sign}-${i}`,
+                [sign * (HALF_LENGTH + 1.8), 0.72, z], [0.34, 1.25, 9.2], adPalette[(i + 1) % adPalette.length]);
         }
     }
 }
 
 function createStands(root, mats) {
-    // Long-side stands: stepped tiers with alternating seat colours.
+    const tunnelOpeningWidth = 26;
+    const standLength = PITCH_LENGTH + 16;
+    const longStandZ = HALF_WIDTH + 9;
+
     for (const sign of [-1, 1]) {
-        // The positive-Z stand has a central, full-height players' tunnel opening.
-        // Split the concourse and seating rows around it instead of building seats through the tunnel.
-        const tunnelOpeningWidth = 26;
-        const standWidth = 116;
         if (sign === 1) {
-            const halfConcourse = (standWidth - tunnelOpeningWidth) / 2;
+            const halfConcourse = (standLength - tunnelOpeningWidth) / 2;
             const concourseCenter = tunnelOpeningWidth / 2 + halfConcourse / 2;
             for (const side of [-1, 1]) {
                 box(root, `Long stand lower concourse ${sign} side ${side}`,
-                    [side * concourseCenter, 2.1, sign * 43.0],
+                    [side * concourseCenter, 2.1, sign * longStandZ],
                     [halfConcourse, 3.0, 9], mats.concourse);
             }
         } else {
-            box(root, `Long stand lower concourse ${sign}`, [0, 2.1, sign * 43.0], [116, 3.0, 9], mats.concourse);
+            box(root, `Long stand lower concourse ${sign}`, [0, 2.1, sign * longStandZ],
+                [standLength, 3.0, 9], mats.concourse);
         }
-        for (let row = 0; row < 10; row += 1) {
-            const z = sign * (40.5 + row * 2.25);
+
+        for (let row = 0; row < 11; row += 1) {
+            const z = sign * (HALF_WIDTH + 6.5 + row * 2.25);
             const y = 4.2 + row * 1.28;
-            const rowWidth = 111 - row * 0.9;
+            const rowWidth = PITCH_LENGTH + 11 - row * 0.9;
             const seatMaterial = row % 3 === 0 ? mats.seatBlue : row % 3 === 1 ? mats.seatRed : mats.seatDark;
             if (sign === 1) {
                 const halfRow = (rowWidth - tunnelOpeningWidth) / 2;
@@ -171,54 +172,49 @@ function createStands(root, mats) {
                         [side * center, y, z], [halfRow, 1.0, 2.65], seatMaterial);
                 }
             } else {
-                box(root, `Long stand tier ${sign}-${row}`, [0, y, z], [rowWidth, 1.0, 2.65], seatMaterial);
+                box(root, `Long stand tier ${sign}-${row}`, [0, y, z],
+                    [rowWidth, 1.0, 2.65], seatMaterial);
             }
         }
-        box(root, `Long stand roof fascia ${sign}`, [0, 19.5, sign * 63.0], [119, 1.25, 12], mats.roof);
-        box(root, `Long stand roof lip ${sign}`, [0, 20.25, sign * 57.5], [121, 0.35, 1.1], mats.roofEdge);
+        box(root, `Long stand roof fascia ${sign}`, [0, 20.0, sign * (HALF_WIDTH + 29)],
+            [PITCH_LENGTH + 20, 1.25, 12], mats.roof);
+        box(root, `Long stand roof lip ${sign}`, [0, 20.7, sign * (HALF_WIDTH + 23.5)],
+            [PITCH_LENGTH + 22, 0.35, 1.1], mats.roofEdge);
     }
 
-    // End stands.
     for (const sign of [-1, 1]) {
-        box(root, `End stand lower concourse ${sign}`, [sign * 58.0, 2.1, 0], [9, 3.0, 82], mats.concourse);
-        for (let row = 0; row < 10; row += 1) {
-            const x = sign * (60.5 + row * 2.15);
+        box(root, `End stand lower concourse ${sign}`,
+            [sign * (HALF_LENGTH + 7), 2.1, 0], [9, 3.0, PITCH_WIDTH + 14], mats.concourse);
+        for (let row = 0; row < 11; row += 1) {
+            const x = sign * (HALF_LENGTH + 8.5 + row * 2.15);
             const y = 4.2 + row * 1.28;
-            box(
-                root,
-                `End stand tier ${sign}-${row}`,
-                [x, y, 0],
-                [2.65, 1.0, 79 - row * 0.75],
-                row % 3 === 0 ? mats.seatBlue : row % 3 === 1 ? mats.seatRed : mats.seatDark
-            );
+            box(root, `End stand tier ${sign}-${row}`, [x, y, 0],
+                [2.65, 1.0, PITCH_WIDTH + 11 - row * 0.75],
+                row % 3 === 0 ? mats.seatBlue : row % 3 === 1 ? mats.seatRed : mats.seatDark);
         }
-        box(root, `End stand roof fascia ${sign}`, [sign * 76.0, 19.5, 0], [12, 1.25, 89], mats.roof);
+        box(root, `End stand roof fascia ${sign}`,
+            [sign * (HALF_LENGTH + 32), 20.0, 0], [12, 1.25, PITCH_WIDTH + 26], mats.roof);
     }
 
-    // Exterior support piers and a broadcast scoreboard.
     for (const sign of [-1, 1]) {
-        for (const x of [-42, -14, 14, 42]) {
-            box(root, `Stand support ${sign}-${x}`, [x, 7, sign * 61.0], [1.2, 13, 1.5], mats.structure);
+        for (const x of [-48, -16, 16, 48]) {
+            box(root, `Stand support ${sign}-${x}`, [x, 7, sign * (HALF_WIDTH + 18)],
+                [1.2, 13, 1.5], mats.structure);
         }
     }
-    box(root, 'Scoreboard housing', [73.5, 16.0, 0], [1.0, 8.4, 22], mats.scoreboard);
-    box(root, 'Scoreboard inner display', [72.92, 16.2, 0], [0.12, 6.5, 17], mats.scoreGlow);
-    box(root, 'Scoreboard support', [73.5, 8.0, 0], [1.4, 11, 1.4], mats.structure);
+    box(root, 'Scoreboard housing', [HALF_LENGTH + 28.5, 16.0, 0], [1.0, 8.4, 22], mats.scoreboard);
+    box(root, 'Scoreboard inner display', [HALF_LENGTH + 27.92, 16.2, 0], [0.12, 6.5, 17], mats.scoreGlow);
+    box(root, 'Scoreboard support', [HALF_LENGTH + 28.5, 8.0, 0], [1.4, 11, 1.4], mats.structure);
 }
 
 function createFloodlights(root, mats) {
-    for (const x of [-88, 88]) {
-        for (const z of [-68, 68]) {
-            box(root, `Floodlight tower ${x}-${z}`, [x, 14.8, z], [0.85, 29.6, 0.85], mats.structure);
-            box(root, `Floodlight crossbar ${x}-${z}`, [x, 29.0, z], [7.8, 0.9, 1.3], mats.structure);
+    for (const x of [-(HALF_LENGTH + 38), HALF_LENGTH + 38]) {
+        for (const z of [-(HALF_WIDTH + 38), HALF_WIDTH + 38]) {
+            box(root, `Floodlight tower ${x}-${z}`, [x, 17.0, z], [0.85, 34, 0.85], mats.structure);
+            box(root, `Floodlight crossbar ${x}-${z}`, [x, 33.0, z], [7.8, 0.9, 1.3], mats.structure);
             for (let i = 0; i < 6; i += 1) {
-                box(
-                    root,
-                    `Floodlight lamp ${x}-${z}-${i}`,
-                    [x - 3.0 + i * 1.2, 29.1, z - 0.08],
-                    [0.7, 0.55, 0.35],
-                    mats.lamp
-                );
+                box(root, `Floodlight lamp ${x}-${z}-${i}`,
+                    [x - 3.0 + i * 1.2, 33.1, z - 0.08], [0.7, 0.55, 0.35], mats.lamp);
             }
         }
     }
@@ -228,6 +224,14 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     const unit = new pc.Entity(name);
     unit.setPosition(position[0], 0, position[1]);
     parent.addChild(unit);
+
+    const selectedMarker = sphere(unit, name + ' selected marker', [0, 0.045, 0], [2.10, 0.07, 2.10], mats.selectedMarker);
+    const possessionMarker = sphere(unit, name + ' possession marker', [0, 0.075, 0], [1.55, 0.08, 1.55], mats.possessionMarker);
+    const nextMarker = sphere(unit, name + ' next-player marker', [0, 0.035, 0], [2.55, 0.06, 2.55], mats.nextMarker);
+    selectedMarker.enabled = false;
+    possessionMarker.enabled = false;
+    nextMarker.enabled = false;
+    unit.__fcIndicators = { selected: selectedMarker, possession: possessionMarker, next: nextMarker };
 
     const torso = capsule(unit, name + ' torso / jersey', [0, 1.30, 0], [0.78, 1.30, 0.66], shirt);
     sphere(unit, name + ' neck', [0, 2.02, 0], [0.25, 0.30, 0.25], mats.skin);
@@ -525,36 +529,38 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
 function createWalkoutTunnel(root, mats) {
     const tunnel = new pc.Entity('FIFA-style player walkout tunnel');
     root.addChild(tunnel);
+    const portalZ = HALF_WIDTH + 0.5;
+    const centerZ = portalZ + 32;
 
-    box(tunnel, 'Walkout tunnel floor', [0, -0.05, 66], [24, 0.35, 66], mats.walkoutFloor);
-    box(tunnel, 'Walkout tunnel left wall', [-11.8, 4.1, 66], [0.8, 8.2, 67], mats.walkoutWall);
-    box(tunnel, 'Walkout tunnel right wall', [11.8, 4.1, 66], [0.8, 8.2, 67], mats.walkoutWall);
-    box(tunnel, 'Walkout tunnel ceiling', [0, 8.2, 66], [24.4, 0.8, 67], mats.walkoutWall);
-    box(tunnel, 'Walkout tunnel dark rear wall', [0, 4.1, 99.5], [24, 8.2, 0.8], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel floor', [0, -0.05, centerZ], [24, 0.35, 65], mats.walkoutFloor);
+    box(tunnel, 'Walkout tunnel left wall', [-11.8, 4.1, centerZ], [0.8, 8.2, 66], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel right wall', [11.8, 4.1, centerZ], [0.8, 8.2, 66], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel ceiling', [0, 8.2, centerZ], [24.4, 0.8, 66], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel dark rear wall', [0, 4.1, centerZ + 32.5], [24, 8.2, 0.8], mats.walkoutWall);
 
     for (const side of [-1, 1]) {
-        box(tunnel, 'Walkout tunnel continuous LED ' + side, [side * 11.28, 6.55, 66], [0.13, 0.12, 64], mats.walkoutLight);
-        box(tunnel, 'Walkout tunnel lower accent ' + side, [side * 11.30, 1.0, 66], [0.10, 0.08, 64], mats.walkoutAccent);
+        box(tunnel, 'Walkout tunnel continuous LED ' + side, [side * 11.28, 6.55, centerZ], [0.13, 0.12, 63], mats.walkoutLight);
+        box(tunnel, 'Walkout tunnel lower accent ' + side, [side * 11.30, 1.0, centerZ], [0.10, 0.08, 63], mats.walkoutAccent);
         for (let index = 0; index < 8; index += 1) {
-            const z = 38 + index * 8;
+            const z = portalZ + 4 + index * 8;
             box(tunnel, 'Walkout tunnel wall panel ' + side + '-' + index, [side * 11.34, 4.1, z], [0.10, 4.8, 5.7], mats.walkoutDisplay);
         }
     }
 
-    box(tunnel, 'Walkout portal left upright', [-11.3, 4.1, 34.5], [0.75, 8.4, 0.8], mats.walkoutAccent);
-    box(tunnel, 'Walkout portal right upright', [11.3, 4.1, 34.5], [0.75, 8.4, 0.8], mats.walkoutAccent);
-    box(tunnel, 'Walkout portal top beam', [0, 8.0, 34.5], [23.3, 0.8, 0.8], mats.walkoutAccent);
-    box(tunnel, 'Walkout exit light bar', [0, 7.45, 33.9], [19.5, 0.13, 0.16], mats.walkoutLight);
-    box(tunnel, 'Walkout home lane', [-3.7, 0.14, 66], [4.9, 0.06, 63], mats.adBlue);
-    box(tunnel, 'Walkout away lane', [3.7, 0.145, 66], [4.9, 0.06, 63], mats.adDark);
+    box(tunnel, 'Walkout portal left upright', [-11.3, 4.1, portalZ], [0.75, 8.4, 0.8], mats.walkoutAccent);
+    box(tunnel, 'Walkout portal right upright', [11.3, 4.1, portalZ], [0.75, 8.4, 0.8], mats.walkoutAccent);
+    box(tunnel, 'Walkout portal top beam', [0, 8.0, portalZ], [23.3, 0.8, 0.8], mats.walkoutAccent);
+    box(tunnel, 'Walkout exit light bar', [0, 7.45, portalZ - 0.6], [19.5, 0.13, 0.16], mats.walkoutLight);
+    box(tunnel, 'Walkout home lane', [-3.7, 0.14, centerZ], [4.9, 0.06, 63], mats.adBlue);
+    box(tunnel, 'Walkout away lane', [3.7, 0.145, centerZ], [4.9, 0.06, 63], mats.adDark);
 
     for (let index = 0; index < 12; index += 1) {
-        const z = 37 + index * 5.1;
+        const z = portalZ + 2.5 + index * 5.1;
         box(tunnel, 'Walkout floor marker left ' + index, [-7.7, 0.17, z], [0.85, 0.04, 0.10], mats.walkoutLight);
         box(tunnel, 'Walkout floor marker right ' + index, [7.7, 0.17, z], [0.85, 0.04, 0.10], mats.walkoutLight);
     }
 
-    for (const z of [45, 60, 75, 90]) {
+    for (const z of [portalZ + 10, portalZ + 25, portalZ + 40, portalZ + 55]) {
         const light = new pc.Entity('Walkout ceiling light ' + z);
         light.setPosition(0, 7.25, z);
         light.addComponent('light', {
@@ -571,11 +577,21 @@ function createWalkoutTunnel(root, mats) {
     return tunnel;
 }
 
+function createAimMarker(root, mats) {
+    const marker = new pc.Entity('Mouse pitch target indicator');
+    root.addChild(marker);
+    sphere(marker, 'Aim target glow', [0, 0.035, 0], [1.05, 0.045, 1.05], mats.aimMarker);
+    box(marker, 'Aim target horizontal', [0, 0.09, 0], [1.35, 0.045, 0.085], mats.aimMarker);
+    box(marker, 'Aim target vertical', [0, 0.09, 0], [0.085, 0.045, 1.35], mats.aimMarker);
+    marker.enabled = false;
+    return marker;
+}
+
 function createPlayers(root, mats) {
     const homeFormation = [
-        [-48, 0],
-        [-35, -20], [-35, -7], [-35, 7], [-35, 20],
-        [-18, -23], [-18, -8], [-18, 8], [-18, 23],
+        [-56, 0],
+        [-40, -23], [-40, -8], [-40, 8], [-40, 23],
+        [-21, -26], [-21, -9], [-21, 9], [-21, 26],
         [-4, -10]
     ];
     const awayFormation = homeFormation.map(([x, z]) => [-x, -z]);
@@ -662,10 +678,14 @@ export function buildStadium(app) {
         controlledShorts: material('Controlled player shorts', '#173c68'),
         ball: material('Match ball', '#f5f5f0', { shininess: 90 }),
         ballShadow: material('Ball contact shadow', '#101820'),
-        ground: material('Stadium surroundings', '#17252a')
+        ground: material('Stadium surroundings', '#17252a'),
+        selectedMarker: material('Selected player marker', '#facc15', { emissive: '#b7791f', opacity: 0.34 }),
+        possessionMarker: material('Ball possession marker', '#22c55e', { emissive: '#16a34a', opacity: 0.38 }),
+        nextMarker: material('Next player marker', '#38bdf8', { emissive: '#0284c7', opacity: 0.32 }),
+        aimMarker: material('Mouse aim marker', '#67e8f9', { emissive: '#0891b2', opacity: 0.30 })
     };
 
-    box(root, 'Stadium exterior ground', [0, -0.92, 0], [260, 0.5, 230], mats.ground);
+    box(root, 'Stadium exterior ground', [0, -0.92, 0], [320, 0.5, 280], mats.ground);
     createPitch(root, mats);
     createGoal(root, mats, -1);
     createGoal(root, mats, 1);
@@ -674,6 +694,7 @@ export function buildStadium(app) {
     createFloodlights(root, mats);
     const teams = createPlayers(root, mats);
     const walkout = createWalkoutTunnel(root, mats);
+    const aimMarker = createAimMarker(root, mats);
 
     const ball = sphere(root, 'Match ball', [-2.8, 0.58, 0], [0.58, 0.58, 0.58], mats.ball);
     const ballShadow = sphere(root, 'Ball ground shadow', [-2.8, 0.028, 0], [0.9, 0.028, 0.9], mats.ballShadow);
@@ -692,5 +713,5 @@ export function buildStadium(app) {
 
     app.scene.ambientLight = new pc.Color(0.38, 0.43, 0.48);
 
-    return { root, ball, ballShadow, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, walkout, materials: mats };
+    return { root, ball, ballShadow, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, walkout, aimMarker, materials: mats };
 }
