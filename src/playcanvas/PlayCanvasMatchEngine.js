@@ -1154,7 +1154,9 @@ export class PlayCanvasMatchEngine {
   updateKeeper(players, team, dt) {
     const keeper = players[0];
     if (!keeper) return;
-    const target = computeGkTarget(team, this.ball.x, this.ball.z, this.ball.vx, this.ball.vz);
+    // computeGkTarget uses fixed coordinate ends (home left, away right); map teams after halftime.
+    const goalEndTeam = this.teamAttackSign(team) > 0 ? 'home' : 'away';
+    const target = computeGkTarget(goalEndTeam, this.ball.x, this.ball.z, this.ball.vx, this.ball.vz);
     const ownGoal = -this.teamAttackSign(team) * HALF_LENGTH;
     const minX = ownGoal < 0 ? -50 : 44;
     const maxX = ownGoal < 0 ? -44 : 50;
@@ -1183,7 +1185,11 @@ export class PlayCanvasMatchEngine {
       const keeperSaved = this.checkKeeperContact();
       if (!keeperSaved && result.goalScored && this.goalTimer <= 0) {
         // The side whose goal line was crossed is the scoring team; the last touch only identifies the scorer.
-        this.registerGoal(result.goalScored);
+        const homeAttacksRight = this.teamAttackSign('home') > 0;
+        const scoringTeam = result.goalScored === 'home'
+          ? (homeAttacksRight ? 'home' : 'away')
+          : (homeAttacksRight ? 'away' : 'home');
+        this.registerGoal(scoringTeam);
       } else if (result.outOfBounds && this.goalTimer <= 0) {
         // Keep the match flowing with the original throw-in / corner restart behaviour.
         this.owner = null;
@@ -1258,27 +1264,35 @@ export class PlayCanvasMatchEngine {
   }
 
   registerGoal(team) {
-    if (team === 'home') {
-      this.stats.homeGoals += 1;
-      this.bannerText = 'GOAL!';
-      this.bannerSubtext = this.matchConfig.homeClub.name.toUpperCase();
-    } else {
-      this.stats.awayGoals += 1;
-      this.bannerText = 'GOAL!';
-      this.bannerSubtext = this.matchConfig.awayClub.name.toUpperCase();
-    }
-    this.stats.goalScorers.push({
-      team,
-      playerName: this.ball.lastTouchPlayerName || 'Unknown scorer',
-      minute: Math.min(90, Math.floor((this.matchElapsed / (this.matchConfig.halfDurationSec * 2)) * 90)),
-    });
+    if (team === 'home') this.stats.homeGoals += 1;
+    else this.stats.awayGoals += 1;
+
+    const ownGoal = Boolean(this.ball.lastTouchTeam && this.ball.lastTouchTeam !== team);
+    const lastTouchPlayer = this.players.find(
+      (player) => player.team === this.ball.lastTouchTeam &&
+        player.card.name === this.ball.lastTouchPlayerName
+    );
+    const scorer = !ownGoal
+      ? lastTouchPlayer
+      : null;
+    const scorerName = ownGoal
+      ? 'Own Goal' + (lastTouchPlayer ? ' · ' + lastTouchPlayer.card.shortName : '')
+      : this.ball.lastTouchPlayerName || 'Unknown scorer';
+    const minute = Math.min(
+      90,
+      Math.max(1, Math.round((this.matchElapsed / (this.matchConfig.halfDurationSec * 2)) * 90))
+    );
+    const club = team === 'home' ? this.matchConfig.homeClub : this.matchConfig.awayClub;
+
+    this.bannerText = ownGoal ? 'OWN GOAL!' : 'GOAL!';
+    this.bannerSubtext = scorerName + ' (' + minute + "') · " + club.name.toUpperCase();
+    this.stats.goalScorers.push({ team, playerName: scorerName, minute });
     this.goalTimer = 2.35;
     this.celebrationTimer = 2.35;
     this.celebrationElapsed = 0;
     this.celebrationTeam = team;
-    this.celebrationPlayer = this.players.find(
-      (player) => player.team === team && player.card.name === this.ball.lastTouchPlayerName
-    ) || null;
+    this.celebrationPlayer = scorer ||
+      this.players.find((player) => player.team === team && player.index === 9) || null;
     this.bannerTimer = 2.35;
     this.owner = null;
     this.ball.vx *= 0.12;
@@ -1406,7 +1420,7 @@ export class PlayCanvasMatchEngine {
             animatePlayerUnit(player.entity, player.stride + this.celebrationElapsed, 0.18, 'disappoint');
           }
         }
-        if (this.goalTimer <= 0) this.resetKickoff(this.ball.lastTouchTeam === 'home' ? 'away' : 'home');
+        if (this.goalTimer <= 0) this.resetKickoff(this.celebrationTeam === 'home' ? 'away' : 'home');
       } else {
         this.matchElapsed += dt;
         const halfDuration = this.matchConfig.halfDurationSec || 90;
