@@ -1593,7 +1593,7 @@ export class PlayCanvasMatchEngine {
         }
         soundEngine.playWhistle(false);
       }
-      if (!this.owner) {
+      if (!this.owner && this.goalTimer <= 0) {
         const nearestHome = this.nearestToBall(this.home);
         const nearestAway = this.nearestToBall(this.away);
         const homeDistance = nearestHome ? Math.hypot(nearestHome.x - this.ball.x, nearestHome.z - this.ball.z) : Infinity;
