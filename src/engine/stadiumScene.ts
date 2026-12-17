@@ -1359,6 +1359,7 @@ export class StadiumMatchEngine {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    numberMaterial.userData.ownedTexture = numberTexture;
     const frontNumber = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.14), numberMaterial);
     frontNumber.position.set(0, 0.29, 0.181);
     torso.add(frontNumber);
@@ -1570,9 +1571,29 @@ export class StadiumMatchEngine {
   }
 
   private clearPlayers() {
-    while (this.playersGroup.children.length > 0) {
-      this.playersGroup.remove(this.playersGroup.children[0]);
-    }
+    // Dispose per-match model assets before rebuilding the 22-player scene.
+    // The contact-shadow texture is shared by the whole engine, so only textures
+    // explicitly marked as player-owned are released here.
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const ownedTextures = new Set<THREE.Texture>();
+
+    this.playersGroup.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      geometries.add(object.geometry);
+      const objectMaterials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of objectMaterials) {
+        materials.add(material);
+        const ownedTexture = material.userData.ownedTexture;
+        if (ownedTexture instanceof THREE.Texture) ownedTextures.add(ownedTexture);
+      }
+    });
+
+    this.playersGroup.clear();
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
+    ownedTextures.forEach((texture) => texture.dispose());
+
     this.players = [];
     this.lastControlPlayer = null;
   }
