@@ -130,7 +130,7 @@ async function startGame() {
                 document.querySelectorAll('[data-quality]').forEach((item) => {
                     item.classList.toggle('is-active', item === button);
                 });
-                statusLabel.textContent = \`RENDER: \${quality.toUpperCase()}\`;
+                statusLabel.textContent = `RENDER: ${quality.toUpperCase()}`;
             });
         });
 

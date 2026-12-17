@@ -57,7 +57,7 @@ function createPitch(root, mats) {
     for (let i = 0; i < stripeCount; i += 1) {
         box(
             root,
-            \`Mown grass stripe \${i + 1}\`,
+            `Mown grass stripe ${i + 1}`,
             [-54 + stripeWidth * (i + 0.5), 0.012, 0],
             [stripeWidth + 0.025, 0.025, 70],
             i % 2 === 0 ? mats.grass : mats.grassAlt
@@ -80,7 +80,7 @@ function createPitch(root, mats) {
         const angle = (i / 48) * Math.PI * 2;
         const x = Math.cos(angle) * 9.15;
         const z = Math.sin(angle) * 9.15;
-        box(root, \`Centre circle segment \${i}\`, [x, lineY, z], [1.22, 0.045, 0.12], mats.marking, [0, -angle * 180 / Math.PI, 0]);
+        box(root, `Centre circle segment ${i}`, [x, lineY, z], [1.22, 0.045, 0.12], mats.marking, [0, -angle * 180 / Math.PI, 0]);
     }
 
     // Penalty areas and six-yard boxes at both ends.
@@ -90,13 +90,13 @@ function createPitch(root, mats) {
         const sixInnerX = sign * 47.0;
         const zHalf = 20.16;
         const sixHalf = 9.16;
-        line(\`Penalty box front \${sign}\`, penaltyInnerX, 0, 0.16, zHalf * 2);
-        line(\`Penalty box top \${sign}\`, (edgeX + penaltyInnerX) / 2, zHalf, Math.abs(edgeX - penaltyInnerX), 0.16);
-        line(\`Penalty box bottom \${sign}\`, (edgeX + penaltyInnerX) / 2, -zHalf, Math.abs(edgeX - penaltyInnerX), 0.16);
-        line(\`Six-yard front \${sign}\`, sixInnerX, 0, 0.16, sixHalf * 2);
-        line(\`Six-yard top \${sign}\`, (edgeX + sixInnerX) / 2, sixHalf, Math.abs(edgeX - sixInnerX), 0.16);
-        line(\`Six-yard bottom \${sign}\`, (edgeX + sixInnerX) / 2, -sixHalf, Math.abs(edgeX - sixInnerX), 0.16);
-        sphere(root, \`Penalty spot \${sign}\`, [sign * 42.0, 0.09, 0], [0.22, 0.08, 0.22], mats.marking);
+        line(`Penalty box front ${sign}`, penaltyInnerX, 0, 0.16, zHalf * 2);
+        line(`Penalty box top ${sign}`, (edgeX + penaltyInnerX) / 2, zHalf, Math.abs(edgeX - penaltyInnerX), 0.16);
+        line(`Penalty box bottom ${sign}`, (edgeX + penaltyInnerX) / 2, -zHalf, Math.abs(edgeX - penaltyInnerX), 0.16);
+        line(`Six-yard front ${sign}`, sixInnerX, 0, 0.16, sixHalf * 2);
+        line(`Six-yard top ${sign}`, (edgeX + sixInnerX) / 2, sixHalf, Math.abs(edgeX - sixInnerX), 0.16);
+        line(`Six-yard bottom ${sign}`, (edgeX + sixInnerX) / 2, -sixHalf, Math.abs(edgeX - sixInnerX), 0.16);
+        sphere(root, `Penalty spot ${sign}`, [sign * 42.0, 0.09, 0], [0.22, 0.08, 0.22], mats.marking);
     }
     sphere(root, 'Centre spot', [0, 0.09, 0], [0.22, 0.08, 0.22], mats.marking);
 }
@@ -107,20 +107,20 @@ function createGoal(root, mats, sign) {
     const postZ = 3.66;
     const y = 1.22;
     const frame = mats.goal;
-    box(root, \`Goal \${sign} left post\`, [x, y, -postZ], [0.24, 2.44, 0.24], frame);
-    box(root, \`Goal \${sign} right post\`, [x, y, postZ], [0.24, 2.44, 0.24], frame);
-    box(root, \`Goal \${sign} crossbar\`, [x, 2.44, 0], [0.24, 0.24, 7.55], frame);
+    box(root, `Goal ${sign} left post`, [x, y, -postZ], [0.24, 2.44, 0.24], frame);
+    box(root, `Goal ${sign} right post`, [x, y, postZ], [0.24, 2.44, 0.24], frame);
+    box(root, `Goal ${sign} crossbar`, [x, 2.44, 0], [0.24, 0.24, 7.55], frame);
 
     // Lightweight net outline and a few strands. The open frame reads clearly at match camera distance.
-    box(root, \`Goal \${sign} net roof\`, [backX, 2.38, 0], [0.14, 0.12, 7.3], mats.net);
-    box(root, \`Goal \${sign} net back\`, [backX, 1.2, 0], [0.12, 2.4, 7.3], mats.net);
-    box(root, \`Goal \${sign} net side A\`, [(x + backX) / 2, 1.2, -3.61], [Math.abs(backX - x), 2.4, 0.12], mats.net);
-    box(root, \`Goal \${sign} net side B\`, [(x + backX) / 2, 1.2, 3.61], [Math.abs(backX - x), 2.4, 0.12], mats.net);
+    box(root, `Goal ${sign} net roof`, [backX, 2.38, 0], [0.14, 0.12, 7.3], mats.net);
+    box(root, `Goal ${sign} net back`, [backX, 1.2, 0], [0.12, 2.4, 7.3], mats.net);
+    box(root, `Goal ${sign} net side A`, [(x + backX) / 2, 1.2, -3.61], [Math.abs(backX - x), 2.4, 0.12], mats.net);
+    box(root, `Goal ${sign} net side B`, [(x + backX) / 2, 1.2, 3.61], [Math.abs(backX - x), 2.4, 0.12], mats.net);
     for (let z = -3; z <= 3; z += 1) {
-        box(root, \`Goal \${sign} net vertical \${z}\`, [backX, 1.2, z], [0.08, 2.35, 0.035], mats.net);
+        box(root, `Goal ${sign} net vertical ${z}`, [backX, 1.2, z], [0.08, 2.35, 0.035], mats.net);
     }
     for (let h = 0; h < 4; h += 1) {
-        box(root, \`Goal \${sign} net horizontal \${h}\`, [backX, 0.35 + h * 0.58, 0], [0.08, 0.035, 7.2], mats.net);
+        box(root, `Goal ${sign} net horizontal ${h}`, [backX, 0.35 + h * 0.58, 0], [0.08, 0.035, 7.2], mats.net);
     }
 }
 
@@ -129,13 +129,13 @@ function createAdvertising(root, mats) {
     for (let i = 0; i < 11; i += 1) {
         const x = -50 + i * 10;
         for (const sign of [-1, 1]) {
-            box(root, \`LED advertising sideline \${sign}-\${i}\`, [x, 0.72, sign * 35.8], [9.6, 1.25, 0.34], adPalette[i % adPalette.length]);
+            box(root, `LED advertising sideline ${sign}-${i}`, [x, 0.72, sign * 35.8], [9.6, 1.25, 0.34], adPalette[i % adPalette.length]);
         }
     }
     for (let i = 0; i < 7; i += 1) {
         const z = -30 + i * 10;
         for (const sign of [-1, 1]) {
-            box(root, \`LED advertising endline \${sign}-\${i}\`, [sign * 53.8, 0.72, z], [0.34, 1.25, 9.6], adPalette[(i + 1) % adPalette.length]);
+            box(root, `LED advertising endline ${sign}-${i}`, [sign * 53.8, 0.72, z], [0.34, 1.25, 9.6], adPalette[(i + 1) % adPalette.length]);
         }
     }
 }
@@ -143,43 +143,43 @@ function createAdvertising(root, mats) {
 function createStands(root, mats) {
     // Long-side stands: stepped tiers with alternating seat colours.
     for (const sign of [-1, 1]) {
-        box(root, \`Long stand lower concourse \${sign}\`, [0, 2.1, sign * 43.0], [116, 3.0, 9], mats.concourse);
+        box(root, `Long stand lower concourse ${sign}`, [0, 2.1, sign * 43.0], [116, 3.0, 9], mats.concourse);
         for (let row = 0; row < 10; row += 1) {
             const z = sign * (40.5 + row * 2.25);
             const y = 4.2 + row * 1.28;
             box(
                 root,
-                \`Long stand tier \${sign}-\${row}\`,
+                `Long stand tier ${sign}-${row}`,
                 [0, y, z],
                 [111 - row * 0.9, 1.0, 2.65],
                 row % 3 === 0 ? mats.seatBlue : row % 3 === 1 ? mats.seatRed : mats.seatDark
             );
         }
-        box(root, \`Long stand roof fascia \${sign}\`, [0, 19.5, sign * 63.0], [119, 1.25, 12], mats.roof);
-        box(root, \`Long stand roof lip \${sign}\`, [0, 20.25, sign * 57.5], [121, 0.35, 1.1], mats.roofEdge);
+        box(root, `Long stand roof fascia ${sign}`, [0, 19.5, sign * 63.0], [119, 1.25, 12], mats.roof);
+        box(root, `Long stand roof lip ${sign}`, [0, 20.25, sign * 57.5], [121, 0.35, 1.1], mats.roofEdge);
     }
 
     // End stands.
     for (const sign of [-1, 1]) {
-        box(root, \`End stand lower concourse \${sign}\`, [sign * 58.0, 2.1, 0], [9, 3.0, 82], mats.concourse);
+        box(root, `End stand lower concourse ${sign}`, [sign * 58.0, 2.1, 0], [9, 3.0, 82], mats.concourse);
         for (let row = 0; row < 10; row += 1) {
             const x = sign * (60.5 + row * 2.15);
             const y = 4.2 + row * 1.28;
             box(
                 root,
-                \`End stand tier \${sign}-\${row}\`,
+                `End stand tier ${sign}-${row}`,
                 [x, y, 0],
                 [2.65, 1.0, 79 - row * 0.75],
                 row % 3 === 0 ? mats.seatBlue : row % 3 === 1 ? mats.seatRed : mats.seatDark
             );
         }
-        box(root, \`End stand roof fascia \${sign}\`, [sign * 76.0, 19.5, 0], [12, 1.25, 89], mats.roof);
+        box(root, `End stand roof fascia ${sign}`, [sign * 76.0, 19.5, 0], [12, 1.25, 89], mats.roof);
     }
 
     // Exterior support piers and a broadcast scoreboard.
     for (const sign of [-1, 1]) {
         for (const x of [-42, -14, 14, 42]) {
-            box(root, \`Stand support \${sign}-\${x}\`, [x, 7, sign * 61.0], [1.2, 13, 1.5], mats.structure);
+            box(root, `Stand support ${sign}-${x}`, [x, 7, sign * 61.0], [1.2, 13, 1.5], mats.structure);
         }
     }
     box(root, 'Scoreboard housing', [73.5, 16.0, 0], [1.0, 8.4, 22], mats.scoreboard);
@@ -190,12 +190,12 @@ function createStands(root, mats) {
 function createFloodlights(root, mats) {
     for (const x of [-88, 88]) {
         for (const z of [-68, 68]) {
-            box(root, \`Floodlight tower \${x}-\${z}\`, [x, 14.8, z], [0.85, 29.6, 0.85], mats.structure);
-            box(root, \`Floodlight crossbar \${x}-\${z}\`, [x, 29.0, z], [7.8, 0.9, 1.3], mats.structure);
+            box(root, `Floodlight tower ${x}-${z}`, [x, 14.8, z], [0.85, 29.6, 0.85], mats.structure);
+            box(root, `Floodlight crossbar ${x}-${z}`, [x, 29.0, z], [7.8, 0.9, 1.3], mats.structure);
             for (let i = 0; i < 6; i += 1) {
                 box(
                     root,
-                    \`Floodlight lamp \${x}-\${z}-\${i}\`,
+                    `Floodlight lamp ${x}-${z}-${i}`,
                     [x - 3.0 + i * 1.2, 29.1, z - 0.08],
                     [0.7, 0.55, 0.35],
                     mats.lamp
@@ -215,9 +215,9 @@ function createPlayers(root, mats) {
     const makeTeam = (formation, bodyMat, prefix, shortsMat) => {
         formation.forEach(([x, z], index) => {
             const bodyY = 1.28;
-            capsule(root, \`\${prefix} player \${index + 1} body\`, [x, bodyY, z], [0.86, 1.42, 0.78], bodyMat);
-            sphere(root, \`\${prefix} player \${index + 1} head\`, [x, 2.35, z], [0.42, 0.46, 0.42], mats.skin);
-            box(root, \`\${prefix} player \${index + 1} shorts\`, [x, 0.55, z], [0.78, 0.45, 0.75], shortsMat);
+            capsule(root, `${prefix} player ${index + 1} body`, [x, bodyY, z], [0.86, 1.42, 0.78], bodyMat);
+            sphere(root, `${prefix} player ${index + 1} head`, [x, 2.35, z], [0.42, 0.46, 0.42], mats.skin);
+            box(root, `${prefix} player ${index + 1} shorts`, [x, 0.55, z], [0.78, 0.45, 0.75], shortsMat);
         });
     };
 
