@@ -67,6 +67,7 @@ export class PlayCanvasMatchEngine {
     this.homeEntities = [];
     this.awayEntities = [];
     this.walkoutRequested = false;
+    this.walkoutSkipRequested = false;
     this.walkoutState = null;
     this.activeIndex = 9;
     this.heldKeys = new Set();
@@ -263,8 +264,8 @@ export class PlayCanvasMatchEngine {
     this.container.dataset.engine = 'playcanvas';
     this.container.dataset.renderer = device.isWebGPU ? 'webgpu' : 'webgl2';
     this.container.dataset.engineError = '';
-    this.safeResetMatch();
-    if (this.walkoutRequested) this.beginWalkout();
+    const matchStateReady = this.safeResetMatch();
+    if (matchStateReady && this.walkoutRequested) this.beginWalkout();
   }
 
   createPlayerStates() {
@@ -487,6 +488,7 @@ export class PlayCanvasMatchEngine {
     this.half = 1;
     this.goalTimer = 0;
     this.walkoutRequested = Boolean(startImmediately);
+    this.walkoutSkipRequested = false;
     this.walkoutState = null;
     this.bannerText = startImmediately ? 'TEAM WALKOUT' : null;
     this.bannerSubtext = startImmediately ? config.homeClub.name + '  •  ' + config.awayClub.name : null;
@@ -625,6 +627,10 @@ export class PlayCanvasMatchEngine {
     const current = this.cameraEntity.getPosition();
     this.cameraEntity.setPosition(current.x || 0, 3.8, 82);
     this.cameraEntity.lookAt(new pc.Vec3(0, 2.0, 38));
+    if (this.walkoutSkipRequested) {
+      this.finishWalkout();
+      return;
+    }
     this.callbacks.onHudUpdate?.({
       clockMinutes: 0, half: 1, homeGoals: 0, awayGoals: 0,
       activePlayerName: 'TEAM WALKOUT', activePlayerNumber: 0,
@@ -700,6 +706,7 @@ export class PlayCanvasMatchEngine {
     if (!this.walkoutState) return;
     this.walkoutState = null;
     this.walkoutRequested = false;
+    this.walkoutSkipRequested = false;
     if (this.stadium?.walkout) this.stadium.walkout.enabled = false;
     this.mode = 'playing';
     this.matchElapsed = 0;
@@ -713,7 +720,12 @@ export class PlayCanvasMatchEngine {
   }
 
   skipWalkout() {
-    if (this.mode === 'walkout') this.finishWalkout();
+    if (this.mode !== 'walkout') return;
+    if (!this.walkoutState) {
+      this.walkoutSkipRequested = true;
+      return;
+    }
+    this.finishWalkout();
   }
 
   setMode(mode) {
