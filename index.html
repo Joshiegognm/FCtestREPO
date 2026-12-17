@@ -3,19 +3,86 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Golden Era FC — 2008–2017 Retro 3D Football & Ultimate Team</title>
-    <meta name="description" content="3D retro football game featuring 2008-2017 top five league clubs, classic tournaments, customizable keyboard and mouse controls, and full Ultimate Team mode." />
-    <meta property="og:title" content="Golden Era FC — 2008–2017 Retro 3D Football & Ultimate Team" />
-    <meta property="og:description" content="3D retro football game featuring 2008-2017 top five league clubs, classic tournaments, customizable keyboard and mouse controls, and full Ultimate Team mode." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#071019" />
+    <meta name="description" content="FC Stadium Lab — a procedural football stadium prototype powered by PlayCanvas Engine." />
+    <title>FC Stadium Lab | PlayCanvas Prototype</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" />
   </head>
-  <body data-state="title">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body>
+    <main id="app-shell">
+      <canvas id="game-canvas" aria-label="Interactive 3D football stadium preview"></canvas>
+
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="FC Stadium Lab home">
+          <span class="brand-mark">FC</span>
+          <span class="brand-copy"><strong>STADIUM LAB</strong><small>PLAYCANVAS PROTOTYPE</small></span>
+        </a>
+        <div class="topbar-center">
+          <span class="live-dot"></span>
+          <span id="scene-ready">BUILDING STADIUM SCENE</span>
+        </div>
+        <div class="topbar-right">
+          <span class="engine-chip">3D ENGINE <b>PLAYCANVAS</b></span>
+          <span class="engine-chip render-chip" id="render-status">STARTING GPU</span>
+        </div>
+      </header>
+
+      <section class="scene-heading">
+        <p class="eyebrow">MATCHDAY ENVIRONMENT / PROTOTYPE 01</p>
+        <h1>THE NEXT <em>ERA</em><br />OF FOOTBALL.</h1>
+        <p class="scene-subtitle">Procedural stadium environment · Live 3D preview</p>
+      </section>
+
+      <section class="scene-controls" aria-label="Stadium controls">
+        <div class="control-group camera-group">
+          <span class="control-label">CAMERA</span>
+          <button class="control-button is-active" data-camera="broadcast">BROADCAST</button>
+          <button class="control-button" data-camera="aerial">AERIAL</button>
+          <button class="control-button" data-camera="touchline">TOUCHLINE</button>
+          <button class="icon-button" id="reset-camera" title="Reset camera">↺</button>
+        </div>
+        <div class="control-group quality-group">
+          <span class="control-label">GRAPHICS</span>
+          <button class="quality-button" data-quality="low">LOW</button>
+          <button class="quality-button is-active" data-quality="balanced">BALANCED</button>
+          <button class="quality-button" data-quality="high">HIGH</button>
+        </div>
+      </section>
+
+      <div class="bottom-hud">
+        <div class="hud-card scene-card">
+          <span class="hud-label">ENVIRONMENT</span>
+          <strong>FC CHAMPIONS STADIUM</strong>
+          <span class="hud-muted">FULL PITCH · 4 STANDS · FLOODLIGHTS</span>
+        </div>
+        <div class="hud-card stats-card">
+          <div><span class="hud-label">FRAME RATE</span><strong><span id="fps-value">--</span><small> FPS</small></strong></div>
+          <div><span class="hud-label">PLAYERS</span><strong>22</strong></div>
+          <div><span class="hud-label">SCENE</span><strong>01 <small>/ 01</small></strong></div>
+        </div>
+        <div class="hud-actions">
+          <button class="hud-button" id="day-night">☀ DAY</button>
+          <button class="hud-button" id="pause-scene">Ⅱ PAUSE</button>
+        </div>
+      </div>
+
+      <div class="interaction-hint"><span>DRAG</span> ORBIT <i>·</i> <span>SCROLL</span> ZOOM</div>
+
+      <div id="loading" class="loading-overlay">
+        <div class="loader-mark">FC</div>
+        <div class="loader-title">GENERATING STADIUM</div>
+        <div class="loader-track"><span></span></div>
+        <p>INITIALISING PLAYCANVAS ENGINE</p>
+      </div>
+
+      <div id="error-panel">
+        <strong>GRAPHICS INITIALISATION FAILED</strong>
+        <p data-error-message>Unable to start the 3D scene.</p>
+        <p class="error-help">Try reloading the page or choosing a browser with WebGL 2 enabled.</p>
+      </div>
+    </main>
+    <script type="module" src="/src/playcanvas/main.js"></script>
   </body>
 </html>
-
