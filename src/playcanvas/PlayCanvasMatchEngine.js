@@ -17,6 +17,7 @@ import {
   getPlayStyleTier,
   resolveGkSaveContest,
   resolveTackleContest,
+  getSkillMoveProfile,
   stepBallPhysics,
 } from '../engine/gameLogic';
 import { soundEngine } from '../engine/audioEngine';
@@ -65,6 +66,8 @@ export class PlayCanvasMatchEngine {
     // Renderer entities are kept separately from simulation player states.
     this.homeEntities = [];
     this.awayEntities = [];
+    this.walkoutRequested = false;
+    this.walkoutState = null;
     this.activeIndex = 9;
     this.heldKeys = new Set();
     this.justPressed = new Set();
@@ -261,6 +264,7 @@ export class PlayCanvasMatchEngine {
     this.container.dataset.renderer = device.isWebGPU ? 'webgpu' : 'webgl2';
     this.container.dataset.engineError = '';
     this.safeResetMatch();
+    if (this.walkoutRequested) this.beginWalkout();
   }
 
   createPlayerStates() {
@@ -309,7 +313,7 @@ export class PlayCanvasMatchEngine {
           aiDecisionTimer: Math.random() * 0.18,
           touchCooldown: 0,
           actionCooldown: 0, kickTimer: 0, kickDuration: 0, kickStyle: 'pass',
-          kickFoot: 1, diveTimer: 0,
+          kickFoot: 1, skillDir: 1, diveTimer: 0,
           tackleTimer: 0, skillTimer: 0, skillKind: null, stumbleTimer: 0,
           diveSide: 1, diveForward: 1, diveReach: 1, diveDuration: 0.92,
         };
@@ -321,8 +325,8 @@ export class PlayCanvasMatchEngine {
 
     // The formation/reset methods and game simulation operate on player-state objects.
     // Keep the underlying PlayCanvas entities in separate arrays and wrap them on every reset.
-    this.home = makeTeamStates(this.homeEntities, 'Home', fallback.homeClub);
-    this.away = makeTeamStates(this.awayEntities, 'Away', fallback.awayClub);
+    this.home = makeTeamStates(this.homeEntities, 'home', fallback.homeClub);
+    this.away = makeTeamStates(this.awayEntities, 'away', fallback.awayClub);
     this.players = [...this.home, ...this.away];
 
     for (const player of this.players) {
@@ -373,6 +377,43 @@ export class PlayCanvasMatchEngine {
     tintChild(' left sock', sockColour);
     tintChild(' right sock', sockColour);
     tintChild(' front shirt panel', isKeeper ? '#064e3b' : club.secondaryColor);
+    const patternName = String(club.name || '').toLowerCase();
+    const code = String(club.shortCode || club.id || '').toLowerCase();
+    let pattern = 'sash';
+    if (isKeeper) pattern = 'keeper';
+    else if (/barcelona|atletico|inter|milan|juventus/.test(patternName)) pattern = 'stripes';
+    else if (/arsenal|liverpool|manchester united|bayern|chelsea/.test(patternName)) pattern = 'chest';
+    else if (/real madrid|paris|man city|tottenham/.test(patternName)) pattern = 'shoulder';
+    else {
+      const hash = Array.from(code).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
+      pattern = ['stripes', 'sash', 'chest', 'shoulder', 'side'][hash % 5];
+    }
+    const patternParts = [
+      [' kit vertical stripe left', 'stripes'], [' kit vertical stripe right', 'stripes'],
+      [' kit centre stripe', 'stripes'], [' kit chest band', 'chest'],
+      [' kit sash', 'sash'], [' kit shoulder left', 'shoulder'],
+      [' kit shoulder right', 'shoulder'], [' kit side panel left', 'side'],
+      [' kit side panel right', 'side'], [' kit sleeve cuff left', 'chest'],
+      [' kit sleeve cuff right', 'chest'], [' kit badge', 'badge'],
+    ];
+    for (const [suffix, style] of patternParts) {
+      const part = unit.findByName(name + suffix);
+      if (part) part.enabled = style === pattern || style === 'badge';
+      if (part) {
+        const trimColor = isKeeper ? (player.team === 'home' ? '#facc15' : '#38bdf8') : (club.secondaryColor || '#ffffff');
+        const previous = part.render?.material;
+        const source = part.__fcBaseMaterial || previous;
+        if (source && part.render) {
+          part.__fcBaseMaterial = source;
+          const material = source.clone();
+          material.diffuse = hexColor(style === 'badge' ? (isKeeper ? '#ffffff' : trimColor) : trimColor);
+          material.emissive = isKeeper && style !== 'badge' ? hexColor(trimColor) : new pc.Color(0, 0, 0);
+          material.update();
+          part.render.material = material;
+          if (previous && previous !== source) previous.destroy();
+        }
+      }
+    }
     const hair = unit.findByName(name + ' hair');
     if (hair) {
       const styleScale = {
@@ -421,12 +462,18 @@ export class PlayCanvasMatchEngine {
     this.matchElapsed = 0;
     this.half = 1;
     this.goalTimer = 0;
-    this.bannerText = startImmediately ? 'KICK OFF' : null;
-    this.bannerSubtext = startImmediately ? config.homeClub.name + ' vs ' + config.awayClub.name : null;
-    this.bannerTimer = startImmediately ? 1.2 : 0;
-    this.mode = startImmediately ? 'playing' : 'title';
+    this.walkoutRequested = Boolean(startImmediately);
+    this.walkoutState = null;
+    this.bannerText = startImmediately ? 'TEAM WALKOUT' : null;
+    this.bannerSubtext = startImmediately ? config.homeClub.name + '  •  ' + config.awayClub.name : null;
+    this.bannerTimer = 0;
+    this.mode = startImmediately ? 'walkout' : 'title';
     this.pendingReset = true;
-    if (this.ready) this.safeResetMatch();
+    if (this.ready) {
+      if (this.safeResetMatch() && this.walkoutRequested) this.beginWalkout();
+    } else if (this.stadium?.walkout) {
+      this.stadium.walkout.enabled = false;
+    }
   }
 
   safeResetMatch() {
@@ -526,6 +573,123 @@ export class PlayCanvasMatchEngine {
     player.diveDuration = 0.92;
     player.entity.setPosition(player.x, 0, player.z);
     player.entity.setEulerAngles(0, teamSideSign > 0 ? 90 : -90, 0);
+  }
+
+  beginWalkout() {
+    if (!this.ready || !this.stadium?.walkout || !this.home.length || !this.away.length) return;
+    this.walkoutRequested = true;
+    this.walkoutState = { elapsed: 0, duration: 17.5 };
+    this.mode = 'walkout';
+    this.stadium.walkout.enabled = true;
+
+    for (const player of this.players) {
+      const laneX = player.team === 'home' ? -3.7 : 3.7;
+      const queueZ = 58 + player.index * 2.65;
+      player.x = laneX;
+      player.z = queueZ;
+      player.vx = 0;
+      player.vz = -3.8;
+      player.facing = -Math.PI / 2;
+      player.visualYaw = Math.PI;
+      player.turnRate = 0;
+      player.stride = player.index * 0.41;
+      player.entity.setPosition(laneX, 0, queueZ);
+      player.entity.setEulerAngles(0, 180, 0);
+      animatePlayerUnit(player.entity, player.stride, 0.8, 'walkout');
+    }
+
+    const current = this.cameraEntity.getPosition();
+    this.cameraEntity.setPosition(current.x || 0, 3.8, 82);
+    this.cameraEntity.lookAt(new pc.Vec3(0, 2.0, 38));
+    this.callbacks.onHudUpdate?.({
+      clockMinutes: 0, half: 1, homeGoals: 0, awayGoals: 0,
+      activePlayerName: 'TEAM WALKOUT', activePlayerNumber: 0,
+      activePlayerPos: 'MATCH INTRO', activePlayerOvr: 0,
+      activePlayerLevel: 0, activePlayStyles: [], activePlayStyleFlash: null,
+      activeStamina: 100, shotPower: 0, finesseActive: false,
+      powerShotActive: false, activeSkillLabel: null,
+      bannerText: 'TEAM WALKOUT', bannerSubtext: this.matchConfig.homeClub.name + '  •  ' + this.matchConfig.awayClub.name,
+      radarDots: [], ballNormX: 0, ballNormZ: 0, homePossessionPct: 50,
+    });
+  }
+
+  updateWalkout(dt) {
+    if (!this.walkoutState || !this.stadium?.walkout) return;
+    this.walkoutState.elapsed += dt;
+    const elapsed = this.walkoutState.elapsed;
+    for (const player of this.players) {
+      const laneX = player.team === 'home' ? -3.7 : 3.7;
+      const initialZ = 58 + player.index * 2.65;
+      const walkElapsed = Math.max(0, elapsed - player.index * 0.14);
+      const movingZ = Math.max(32, initialZ - walkElapsed * 4.35);
+      const exitBlend = clamp((42 - movingZ) / 10, 0, 1);
+      const targetX = player.team === 'home'
+        ? -13 + player.index * 2.6
+        : 13 - player.index * 2.6;
+      const targetZ = player.team === 'home' ? 23.5 : 29;
+      const previousX = player.x;
+      const previousZ = player.z;
+      player.x = laneX + (targetX - laneX) * exitBlend;
+      player.z = movingZ + (targetZ - movingZ) * exitBlend;
+      player.vx = (player.x - previousX) / Math.max(0.001, dt);
+      player.vz = (player.z - previousZ) / Math.max(0.001, dt);
+      player.facing = -Math.PI / 2;
+      player.visualYaw = Math.PI;
+      player.entity.setPosition(player.x, 0, player.z);
+      player.entity.setEulerAngles(0, 180, 0);
+      const hasReachedLineup = movingZ <= 32.01 && exitBlend >= 0.999;
+      animatePlayerUnit(
+        player.entity,
+        elapsed * 3.8 + player.index * 0.38,
+        hasReachedLineup ? 0.12 : 0.82,
+        hasReachedLineup ? 'lineup' : 'walkout'
+      );
+    }
+    this.updateWalkoutCamera(dt, elapsed);
+    if (elapsed >= this.walkoutState.duration) this.finishWalkout();
+  }
+
+  updateWalkoutCamera(dt, elapsed) {
+    if (!this.cameraEntity) return;
+    let targetPosition;
+    let lookAt;
+    if (elapsed < 4.2) {
+      targetPosition = new pc.Vec3(0, 3.8, 82 - elapsed * 0.7);
+      lookAt = new pc.Vec3(0, 2.1, 36);
+    } else if (elapsed < 10.8) {
+      targetPosition = new pc.Vec3(0, 6.5, 53 - (elapsed - 4.2) * 0.75);
+      lookAt = new pc.Vec3(0, 1.7, 27);
+    } else {
+      targetPosition = new pc.Vec3(-25, 19, 48);
+      lookAt = new pc.Vec3(0, 1.4, 25);
+    }
+    const current = this.cameraEntity.getPosition();
+    this.cameraEntity.setPosition(
+      damp(current.x, targetPosition.x, 2.2, dt),
+      damp(current.y, targetPosition.y, 2.2, dt),
+      damp(current.z, targetPosition.z, 2.2, dt)
+    );
+    this.cameraEntity.lookAt(lookAt);
+  }
+
+  finishWalkout() {
+    if (!this.walkoutState) return;
+    this.walkoutState = null;
+    this.walkoutRequested = false;
+    if (this.stadium?.walkout) this.stadium.walkout.enabled = false;
+    this.mode = 'playing';
+    this.matchElapsed = 0;
+    this.resetMatch();
+    this.bannerText = 'KICK OFF';
+    this.bannerSubtext = this.matchConfig.homeClub.name + ' vs ' + this.matchConfig.awayClub.name;
+    this.bannerTimer = 1.35;
+    this.updateCamera(0.016);
+    this.pushHud(true);
+    this.callbacks.onWalkoutComplete?.();
+  }
+
+  skipWalkout() {
+    if (this.mode === 'walkout') this.finishWalkout();
   }
 
   setMode(mode) {
@@ -778,6 +942,7 @@ export class PlayCanvasMatchEngine {
     user.actionCooldown = 0.55;
     user.skillTimer = 0.62;
     user.skillKind = kind;
+    user.skillDir = Math.random() > 0.5 ? 1 : -1;
     this.skillLabel = kind.toUpperCase();
     this.skillTimer = 0.8;
     const technicalTier = getPlayStyleTier(user.card.playstyles || [], 'technical');
@@ -1170,35 +1335,71 @@ export class PlayCanvasMatchEngine {
       tackler.actionCooldown = 0.14;
       return;
     }
+    const carrierIsShielding =
+      this.shielding && carrier.team === 'home' && carrier.index === this.activeIndex;
+    const carrierBruiser = getPlayStyleTier(carrier.card.playstyles || [], 'bruiser');
+    const tacklerBruiser = getPlayStyleTier(tackler.card.playstyles || [], 'bruiser');
     const result = resolveTackleContest(
       {
         x: carrier.x, z: carrier.z, facing: carrier.facing,
         dri: carrier.card.stats.dri, phy: carrier.card.stats.phy,
-        isShielding: this.shielding && carrier === this.currentUser(),
-        bruiserTier: getPlayStyleTier(carrier.card.playstyles || [], 'bruiser'),
+        isShielding: carrierIsShielding,
+        bruiserTier: carrierBruiser,
       },
       {
         x: tackler.x, z: tackler.z, vx: tackler.vx, vz: tackler.vz,
         def: tackler.card.stats.def, phy: tackler.card.stats.phy,
         isLunging: lunging || tackler.tackleTimer > 0,
-        bruiserTier: getPlayStyleTier(tackler.card.playstyles || [], 'bruiser'),
+        bruiserTier: tacklerBruiser,
       },
       this.ball.x, this.ball.z
     );
-    tackler.actionCooldown = lunging ? 0.85 : 0.55;
-    tackler.tackleTimer = result.outcome === 'missed' ? 0.12 : (lunging ? 0.42 : 0.28);
-    tackler.stumbleTimer = Math.max(tackler.stumbleTimer, result.tacklerStumble || 0);
-    carrier.stumbleTimer = Math.max(carrier.stumbleTimer, result.carrierStumble || 0);
+
     if (result.outcome === 'won') {
-      this.owner = null;
+      if (tackler.team === 'home' && tacklerBruiser) {
+        this.triggerPlayStyleFlash('BRUISER', tacklerBruiser, '#ef4444');
+      }
+      carrier.stumbleTimer = Math.max(carrier.stumbleTimer, result.carrierStumble);
+      carrier.touchCooldown = 0.45;
+      tackler.stumbleTimer = Math.max(tackler.stumbleTimer, result.tacklerStumble);
+      const heavyKnock = Math.hypot(result.knockVx, result.knockVz) > 6.4;
       this.ball.vx = result.knockVx;
       this.ball.vz = result.knockVz;
-      this.ball.vy = 0.6;
+      this.ball.vy = heavyKnock ? 0.55 : 0.25;
       this.ball.lastTouchTeam = tackler.team;
-      this.ball.lastTouchPlayerName = tackler.card.name;
+      this.ball.lastTouchPlayerName = tackler.card.shortName;
+      if (heavyKnock) {
+        this.owner = null;
+        tackler.touchCooldown = 0.14;
+      } else {
+        this.owner = tackler;
+        if (tackler.team === 'home') {
+          this.activeIndex = tackler.index;
+          this.autoSwitchCooldown = 0.45;
+        }
+      }
       if (tackler.team === 'home') this.stats.homeTackles += 1;
       else this.stats.awayTackles += 1;
+      soundEngine.playKick(0.42);
+      this.spawnParticles(
+        this.ball.x, 0.1, this.ball.z, tacklerBruiser ? 10 : 6,
+        tacklerBruiser ? 0xef4444 : tackler.team === 'home' ? 0x86efac : 0xfca5a5,
+        3.5
+      );
+    } else if (result.outcome === 'shielded') {
+      if (carrier.team === 'home' && carrierBruiser) {
+        this.triggerPlayStyleFlash('BRUISER', carrierBruiser, '#ef4444');
+      }
+      tackler.touchCooldown = 0.36;
+      tackler.stumbleTimer = Math.max(tackler.stumbleTimer, result.tacklerStumble);
+      this.ball.vx = carrier.vx + result.knockVx * 0.35;
+      this.ball.vz = carrier.vz + result.knockVz * 0.35;
+    } else {
+      tackler.touchCooldown = 0.26;
+      if (result.tacklerStumble > 0) tackler.stumbleTimer = result.tacklerStumble;
     }
+    tackler.actionCooldown = lunging ? 0.85 : 0.55;
+    tackler.tackleTimer = result.outcome === 'missed' ? 0.12 : (lunging ? 0.42 : 0.28);
   }
 
   tryCollectLooseBall(player) {
@@ -1614,7 +1815,15 @@ export class PlayCanvasMatchEngine {
         facing: user.facing, ballX: this.ball.x, ballZ: this.ball.z,
         ballVx: this.ball.vx, ballVz: this.ball.vz,
         driStat: user.card.stats.dri, isSprinting: sprint,
-        lateralOffset: 0, dt,
+        lateralOffset: user.skillTimer > 0 && user.skillKind
+          ? Math.sin((user.skillTimer / getSkillMoveProfile(user.skillKind).duration) * Math.PI) *
+            getSkillMoveProfile(user.skillKind).lateralShift *
+            (getPlayStyleTier(user.card.playstyles || [], 'technical') === 'gold_plus' ? 1.45 :
+             getPlayStyleTier(user.card.playstyles || [], 'technical') === 'gold' ? 1.3 :
+             getPlayStyleTier(user.card.playstyles || [], 'technical') === 'silver' ? 1.15 : 1) *
+            (user.skillDir || 1)
+          : 0,
+        dt,
         technicalTier: getPlayStyleTier(user.card.playstyles || [], 'technical'),
         rapidTier: getPlayStyleTier(user.card.playstyles || [], 'rapid'),
       });
@@ -1977,6 +2186,11 @@ export class PlayCanvasMatchEngine {
     if (this.playStyleFlashTimer > 0) {
       this.playStyleFlashTimer = Math.max(0, this.playStyleFlashTimer - dt);
       if (this.playStyleFlashTimer === 0) this.playStyleFlash = null;
+    }
+
+    if (this.mode === 'walkout') {
+      this.updateWalkout(dt);
+      return;
     }
 
     if (this.mode === 'playing') {

@@ -6,6 +6,7 @@ import { MatchResultModal } from './components/MatchResultModal';
 import { PauseModal } from './components/PauseModal';
 import { TitleScreen } from './components/TitleScreen';
 import { UltimateTeamHub } from './components/UltimateTeamHub';
+import { WalkoutOverlay } from './components/WalkoutOverlay';
 import { RETRO_CLUBS } from './data/retroDatabase';
 import { soundEngine } from './engine/audioEngine';
 import { advanceTournamentRound, getMatchTrainingPoints } from './engine/gameLogic';
@@ -172,6 +173,10 @@ export default function App() {
     [updateTournamentState, updateUtState],
   );
 
+  const handleWalkoutComplete = useCallback(() => {
+    setScreen((previous) => previous === 'walkout' ? 'playing' : previous);
+  }, []);
+
   const handlePauseToggle = useCallback(() => {
     setScreen((prev) => {
       if (prev === 'playing') {
@@ -210,6 +215,7 @@ export default function App() {
         onHudUpdate: (snap: HudSnapshot) => setHud(snap),
         onMatchEnd: handleMatchEnd,
         onPauseToggle: handlePauseToggle,
+        onWalkoutComplete: handleWalkoutComplete,
       },
       keyBindings,
       cameraPreset,
@@ -271,7 +277,7 @@ export default function App() {
     }
     setActiveMatch(config);
     setFinalStats(null);
-    setScreen('playing');
+    setScreen('walkout');
     engineRef.current?.loadMatch(config, true);
   }, []);
 
@@ -318,6 +324,14 @@ export default function App() {
           onUpdateTournament={updateTournamentState}
           onStartMatch={startMatch}
           onClose={() => setScreen('title')}
+        />
+      )}
+
+      {screen === 'walkout' && (
+        <WalkoutOverlay
+          homeClub={activeMatch.homeClub}
+          awayClub={activeMatch.awayClub}
+          onSkip={() => engineRef.current?.skipWalkout()}
         />
       )}
 

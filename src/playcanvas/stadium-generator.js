@@ -221,6 +221,19 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     box(unit, name + ' shorts', [0, 0.66, 0], [0.76, 0.42, 0.68], shorts);
     box(unit, name + ' jersey collar', [0, 1.94, 0.01], [0.34, 0.10, 0.42], mats.trim);
     box(unit, name + ' front shirt panel', [0, 1.34, 0.336], [0.32, 0.82, 0.025], mats.trim);
+    // Club-specific overlays are switched and recoloured by the match engine.
+    box(unit, name + ' kit vertical stripe left', [-0.24, 1.34, 0.353], [0.13, 0.94, 0.035], mats.kitPattern);
+    box(unit, name + ' kit vertical stripe right', [0.24, 1.34, 0.353], [0.13, 0.94, 0.035], mats.kitPattern);
+    box(unit, name + ' kit centre stripe', [0, 1.34, 0.355], [0.15, 0.94, 0.036], mats.kitPattern);
+    box(unit, name + ' kit chest band', [0, 1.48, 0.365], [0.72, 0.24, 0.035], mats.kitPattern);
+    box(unit, name + ' kit sash', [0, 1.34, 0.369], [0.17, 1.20, 0.038], mats.kitPattern, [0, 0, -24]);
+    box(unit, name + ' kit shoulder left', [-0.30, 1.76, 0.19], [0.19, 0.30, 0.28], mats.kitPattern);
+    box(unit, name + ' kit shoulder right', [0.30, 1.76, 0.19], [0.19, 0.30, 0.28], mats.kitPattern);
+    box(unit, name + ' kit side panel left', [-0.37, 1.30, 0.02], [0.07, 0.82, 0.43], mats.kitPattern);
+    box(unit, name + ' kit side panel right', [0.37, 1.30, 0.02], [0.07, 0.82, 0.43], mats.kitPattern);
+    box(unit, name + ' kit sleeve cuff left', [-0.51, 1.49, 0], [0.29, 0.12, 0.30], mats.kitPattern);
+    box(unit, name + ' kit sleeve cuff right', [0.51, 1.49, 0], [0.29, 0.12, 0.30], mats.kitPattern);
+    sphere(unit, name + ' kit badge', [-0.23, 1.62, 0.367], [0.085, 0.11, 0.045], mats.kitPattern);
 
     const makeArm = (side) => {
         const sideName = side < 0 ? ' left' : ' right';
@@ -282,6 +295,41 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     const counterSwing = -swing;
     const kneeLeft = Math.max(0, Math.sin(phase + 0.55)) * amount * 48;
     const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.55)) * amount * 48;
+
+    if (action === 'walkout') {
+        const stride = Math.sin(phase) * amount * 13;
+        const counter = -stride;
+        const liftLeft = Math.max(0, Math.sin(phase + 0.45)) * amount * 17;
+        const liftRight = Math.max(0, Math.sin(phase + Math.PI + 0.45)) * amount * 17;
+        unit.rig.leftLeg.setLocalEulerAngles(stride, 0, 0);
+        unit.rig.rightLeg.setLocalEulerAngles(counter, 0, 0);
+        unit.rig.leftShin.setLocalEulerAngles(liftLeft, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(liftRight, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(-stride * 0.46 - 5, 0, -5);
+        unit.rig.rightArm.setLocalEulerAngles(-counter * 0.46 - 5, 0, 5);
+        unit.rig.leftForearm.setLocalEulerAngles(-12, 0, 0);
+        unit.rig.rightForearm.setLocalEulerAngles(-12, 0, 0);
+        unit.rig.torso.setLocalPosition(0, 1.30 + Math.abs(Math.sin(phase * 2)) * amount * 0.025, 0);
+        unit.rig.torso.setLocalEulerAngles(-1.5, 0, Math.sin(phase * 0.5) * 1.2);
+        unit.rig.head.setLocalEulerAngles(Math.sin(phase * 0.35) * 2, Math.sin(phase * 0.2) * 3, 0);
+        return;
+    }
+
+    if (action === 'lineup') {
+        const weightShift = Math.sin(phase * 0.8) * 2.2;
+        unit.rig.leftLeg.setLocalEulerAngles(weightShift, 0, 0);
+        unit.rig.rightLeg.setLocalEulerAngles(-weightShift, 0, 0);
+        unit.rig.leftShin.setLocalEulerAngles(2, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(2, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(2, 0, -3);
+        unit.rig.rightArm.setLocalEulerAngles(2, 0, 3);
+        unit.rig.leftForearm.setLocalEulerAngles(-8, 0, 0);
+        unit.rig.rightForearm.setLocalEulerAngles(-8, 0, 0);
+        unit.rig.torso.setLocalPosition(0, 1.30, 0);
+        unit.rig.torso.setLocalEulerAngles(0, 0, 0);
+        unit.rig.head.setLocalEulerAngles(Math.sin(phase * 0.28) * 1.5, Math.sin(phase * 0.19) * 2.5, 0);
+        return;
+    }
 
     if (action === 'celebrate') {
         const style = unit.name.length % 3;
@@ -437,6 +485,56 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     unit.rig.torso.setLocalPosition(0, 1.30 + Math.abs(Math.sin(phase * 2)) * amount * 0.06, 0);
     unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2 + (unit.__turnRate || 0) * 24);
 }
+
+function createWalkoutTunnel(root, mats) {
+    const tunnel = new pc.Entity('FIFA-style player walkout tunnel');
+    root.addChild(tunnel);
+
+    box(tunnel, 'Walkout tunnel floor', [0, -0.05, 66], [24, 0.35, 66], mats.walkoutFloor);
+    box(tunnel, 'Walkout tunnel left wall', [-11.8, 4.1, 66], [0.8, 8.2, 67], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel right wall', [11.8, 4.1, 66], [0.8, 8.2, 67], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel ceiling', [0, 8.2, 66], [24.4, 0.8, 67], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel dark rear wall', [0, 4.1, 99.5], [24, 8.2, 0.8], mats.walkoutWall);
+
+    for (const side of [-1, 1]) {
+        box(tunnel, 'Walkout tunnel continuous LED ' + side, [side * 11.28, 6.55, 66], [0.13, 0.12, 64], mats.walkoutLight);
+        box(tunnel, 'Walkout tunnel lower accent ' + side, [side * 11.30, 1.0, 66], [0.10, 0.08, 64], mats.walkoutAccent);
+        for (let index = 0; index < 8; index += 1) {
+            const z = 38 + index * 8;
+            box(tunnel, 'Walkout tunnel wall panel ' + side + '-' + index, [side * 11.34, 4.1, z], [0.10, 4.8, 5.7], mats.walkoutDisplay);
+        }
+    }
+
+    box(tunnel, 'Walkout portal left upright', [-11.3, 4.1, 34.5], [0.75, 8.4, 0.8], mats.walkoutAccent);
+    box(tunnel, 'Walkout portal right upright', [11.3, 4.1, 34.5], [0.75, 8.4, 0.8], mats.walkoutAccent);
+    box(tunnel, 'Walkout portal top beam', [0, 8.0, 34.5], [23.3, 0.8, 0.8], mats.walkoutAccent);
+    box(tunnel, 'Walkout exit light bar', [0, 7.45, 33.9], [19.5, 0.13, 0.16], mats.walkoutLight);
+    box(tunnel, 'Walkout home lane', [-3.7, 0.14, 66], [4.9, 0.06, 63], mats.adBlue);
+    box(tunnel, 'Walkout away lane', [3.7, 0.145, 66], [4.9, 0.06, 63], mats.adDark);
+
+    for (let index = 0; index < 12; index += 1) {
+        const z = 37 + index * 5.1;
+        box(tunnel, 'Walkout floor marker left ' + index, [-7.7, 0.17, z], [0.85, 0.04, 0.10], mats.walkoutLight);
+        box(tunnel, 'Walkout floor marker right ' + index, [7.7, 0.17, z], [0.85, 0.04, 0.10], mats.walkoutLight);
+    }
+
+    for (const z of [45, 60, 75, 90]) {
+        const light = new pc.Entity('Walkout ceiling light ' + z);
+        light.setPosition(0, 7.25, z);
+        light.addComponent('light', {
+            type: 'point',
+            color: new pc.Color(0.53, 0.76, 1),
+            intensity: 1.45,
+            range: 22,
+            castShadows: false,
+        });
+        tunnel.addChild(light);
+    }
+
+    tunnel.enabled = false;
+    return tunnel;
+}
+
 function createPlayers(root, mats) {
     const homeFormation = [
         [-48, 0],
@@ -511,7 +609,13 @@ export function buildStadium(app) {
         hair: material('Player hair', '#17191e'),
         eye: material('Player eyes', '#111820'),
         trim: material('Kit trim', '#eaf0f7'),
+        kitPattern: material('Kit pattern overlay', '#ffffff'),
         socks: material('Football socks', '#e8f0f7'),
+        walkoutWall: material('Walkout tunnel graphite panels', '#172431', { metalness: 0.35, shininess: 75 }),
+        walkoutFloor: material('Walkout tunnel rubber flooring', '#253746'),
+        walkoutLight: material('Walkout tunnel LED strips', '#6bd5ff', { emissive: '#2ba6ff' }),
+        walkoutAccent: material('Walkout portal accent', '#f3c76b', { emissive: '#c68b32' }),
+        walkoutDisplay: material('Walkout team display', '#0b1723', { emissive: '#102b42' }),
         boots: material('Football boots', '#111820', { shininess: 65 }),
         bootSole: material('Boot sole', '#05090d'),
         homeKeeper: material('Home goalkeeper shirt', '#e6bd35'),
@@ -533,6 +637,7 @@ export function buildStadium(app) {
     createStands(root, mats);
     createFloodlights(root, mats);
     const teams = createPlayers(root, mats);
+    const walkout = createWalkoutTunnel(root, mats);
 
     const ball = sphere(root, 'Match ball', [-2.8, 0.58, 0], [0.58, 0.58, 0.58], mats.ball);
     const ballShadow = sphere(root, 'Ball ground shadow', [-2.8, 0.028, 0], [0.9, 0.028, 0.9], mats.ballShadow);
@@ -551,5 +656,5 @@ export function buildStadium(app) {
 
     app.scene.ambientLight = new pc.Color(0.38, 0.43, 0.48);
 
-    return { root, ball, ballShadow, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, materials: mats };
+    return { root, ball, ballShadow, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, walkout, materials: mats };
 }

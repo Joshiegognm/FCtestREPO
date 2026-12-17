@@ -211,6 +211,7 @@ export type AppScreen =
   | 'tournaments'
   | 'ultimate_team'
   | 'controls'
+  | 'walkout'
   | 'playing'
   | 'paused'
   | 'gameover';
