@@ -371,6 +371,20 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         return;
     }
 
+    if (action === 'shield') {
+        unit.rig.torso.setLocalPosition(0, 1.24, 0);
+        unit.rig.torso.setLocalEulerAngles(10, 0, Math.sin(phase) * 3);
+        unit.rig.leftLeg.setLocalEulerAngles(12, 0, 0);
+        unit.rig.rightLeg.setLocalEulerAngles(12, 0, 0);
+        unit.rig.leftShin.setLocalEulerAngles(8, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(8, 0, 0);
+        unit.rig.leftArm.setLocalEulerAngles(-42, 0, -34);
+        unit.rig.rightArm.setLocalEulerAngles(-42, 0, 34);
+        unit.rig.leftForearm.setLocalEulerAngles(-62, 0, 0);
+        unit.rig.rightForearm.setLocalEulerAngles(-62, 0, 0);
+        return;
+    }
+
     if (action === 'skill') {
         unit.rig.torso.setLocalPosition(0, 1.34, 0);
         unit.rig.torso.setLocalEulerAngles(0, Math.sin(phase * 0.5) * 14, Math.sin(phase) * 8);
