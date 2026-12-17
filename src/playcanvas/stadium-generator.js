@@ -509,6 +509,7 @@ export function buildStadium(app) {
         controlledKit: material('Controlled player shirt', '#b8f36b', { shininess: 55 }),
         controlledShorts: material('Controlled player shorts', '#173c68'),
         ball: material('Match ball', '#f5f5f0', { shininess: 90 }),
+        ballShadow: material('Ball contact shadow', '#101820'),
         ground: material('Stadium surroundings', '#17252a')
     };
 
@@ -522,6 +523,7 @@ export function buildStadium(app) {
     const teams = createPlayers(root, mats);
 
     const ball = sphere(root, 'Match ball', [-2.8, 0.58, 0], [0.58, 0.58, 0.58], mats.ball);
+    const ballShadow = sphere(root, 'Ball ground shadow', [-2.8, 0.028, 0], [0.9, 0.028, 0.9], mats.ballShadow);
 
     const sun = new pc.Entity('Directional stadium sun');
     sun.addComponent('light', {
@@ -537,5 +539,5 @@ export function buildStadium(app) {
 
     app.scene.ambientLight = new pc.Color(0.38, 0.43, 0.48);
 
-    return { root, ball, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, materials: mats };
+    return { root, ball, ballShadow, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, materials: mats };
 }
