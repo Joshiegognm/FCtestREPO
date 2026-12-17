@@ -63,6 +63,10 @@ export class PlayCanvasMatchEngine {
     this.home = [];
     this.away = [];
     this.owner = null;
+    this.middlePressing = false;
+    this.nextSelectionIndex = null;
+    this.keeperHoldElapsed = 0;
+    this.aiChasers = { home: -1, away: -1 };
     // Renderer entities are kept separately from simulation player states.
     this.homeEntities = [];
     this.awayEntities = [];
@@ -183,6 +187,7 @@ export class PlayCanvasMatchEngine {
       this.passBufferTimer = 0;
       this.passBufferMode = null;
       this.shielding = false;
+      this.middlePressing = false;
     };
     this.onVisibilityChange = () => {
       if (document.hidden) this.onWindowBlur();
@@ -317,6 +322,7 @@ export class PlayCanvasMatchEngine {
           kickFoot: 1, skillDir: 1, diveTimer: 0,
           tackleTimer: 0, skillTimer: 0, skillKind: null, stumbleTimer: 0,
           diveSide: 1, diveForward: 1, diveReach: 1, diveDuration: 0.92,
+          aiTargetX: null, aiTargetZ: null, aiSprint: false, aiAction: 'position', aiAimCornerZ: 0,
         };
       });
     };
@@ -518,6 +524,10 @@ export class PlayCanvasMatchEngine {
     this.recolourKits();
     this.activeIndex = 9;
     this.owner = this.home[this.activeIndex] || this.home[10] || null;
+    this.middlePressing = false;
+    this.nextSelectionIndex = null;
+    this.keeperHoldElapsed = 0;
+    this.aiChasers = { home: -1, away: -1 };
     this.justPressed.clear();
     this.passBufferTimer = 0;
     this.passBufferMode = null;
@@ -582,6 +592,11 @@ export class PlayCanvasMatchEngine {
     player.stamina = 100;
     player.decisionTimer = 0.12 + Math.random() * 0.25;
     player.aiDecisionTimer = 0.12 + Math.random() * 0.18;
+    player.aiTargetX = null;
+    player.aiTargetZ = null;
+    player.aiSprint = false;
+    player.aiAction = 'position';
+    player.aiAimCornerZ = 0;
     player.touchCooldown = 0;
     player.actionCooldown = 0;
     player.kickTimer = 0;
@@ -802,10 +817,8 @@ export class PlayCanvasMatchEngine {
     const mode = this.chargingAction;
     const power = this.shotCharge;
     const user = this.currentUser();
-    if (mode === 'lob') {
-      if (user && (this.owner === user || this.canUserPlayBall(user))) {
-        this.executePass(user, 'lob', power);
-      }
+    if (['pass', 'through', 'lob'].includes(mode)) {
+      if (user && (this.owner === user || this.canUserPlayBall(user))) this.executePass(user, mode, power);
     } else if (user && (this.owner === user || this.canUserPlayBall(user))) {
       this.executeShot(user, power, mode === 'shoot' ? 'normal' : mode);
     }
@@ -825,36 +838,37 @@ export class PlayCanvasMatchEngine {
 
   handlePointerDown(event) {
     if (this.mode !== 'playing') return;
-    if (event.button === 2) event.preventDefault();
+    if (event.button === 1 || event.button === 2) event.preventDefault();
     this.canvas.focus();
     this.pointerToPitch(event);
+
+    if (event.button === 1) {
+      this.middlePressing = true;
+      this.justPressed.add('__MOUSE_PRESS__');
+      return;
+    }
     if (!this.keyBindings.mouseClickPassShoot) return;
 
+    const user = this.currentUser();
     if (event.button === 0) {
       if (this.owner && this.owner.team === 'away') {
         this.justPressed.add('__MOUSE_LUNGE__');
-      } else if (this.heldKeys.has(this.keyBindings.lobCross)) {
-        this.chargingAction = null;
-        this.chargeSource = null;
-        this.shotCharge = 0;
-        this.requestPass('lob');
-      } else if (this.heldKeys.has(this.keyBindings.throughBall)) {
-        this.requestPass('through');
-      } else {
-        this.requestPass('pass');
+        return;
       }
+      const type = this.heldKeys.has(this.keyBindings.lobCross)
+        ? 'lob'
+        : this.heldKeys.has(this.keyBindings.throughBall) ? 'through' : 'pass';
+      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'mouse-left');
+      else this.requestPass(type);
       return;
     }
 
     if (event.button === 2) {
-      const user = this.currentUser();
       if (user && (this.owner === user || this.canUserPlayBall(user))) {
         const mode = this.heldKeys.has(this.keyBindings.powerShotMod)
           ? 'power'
-          : this.heldKeys.has(this.keyBindings.finesseMod)
-            ? 'finesse'
-            : 'shoot';
-        this.beginCharge(mode, 'mouse');
+          : this.heldKeys.has(this.keyBindings.finesseMod) ? 'finesse' : 'shoot';
+        this.beginCharge(mode, 'mouse-right');
       } else {
         this.justPressed.add('__MOUSE_LUNGE__');
       }
@@ -862,9 +876,9 @@ export class PlayCanvasMatchEngine {
   }
 
   handlePointerUp(event) {
-    if (event.button === 2 && this.keyBindings.mouseClickPassShoot) {
-      this.finishCharge('mouse');
-    }
+    if (event.button === 1) this.middlePressing = false;
+    if (event.button === 0 && this.keyBindings.mouseClickPassShoot) this.finishCharge('mouse-left');
+    if (event.button === 2 && this.keyBindings.mouseClickPassShoot) this.finishCharge('mouse-right');
   }
 
   handleKeyDown(event) {
@@ -891,8 +905,14 @@ export class PlayCanvasMatchEngine {
     const user = this.currentUser();
 
     if (code === kb.switchPlayer || code === 'Tab') this.switchPlayer();
-    if (code === kb.pass) this.requestPass('pass');
-    if (code === kb.throughBall) this.requestPass('through');
+    if (code === kb.pass) {
+      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge('pass', 'key');
+      else this.requestPass('pass');
+    }
+    if (code === kb.throughBall) {
+      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge('through', 'key');
+      else this.requestPass('through');
+    }
 
     if (code === kb.shoot) {
       const mode = this.heldKeys.has(kb.powerShotMod)
@@ -927,17 +947,18 @@ export class PlayCanvasMatchEngine {
     if (this.mode !== 'playing') return;
     const source = this.chargeSource;
     if (source === 'key' && (
-      code === this.keyBindings.shoot ||
-      code === this.keyBindings.finesseMod ||
-      code === this.keyBindings.powerShotMod ||
-      code === this.keyBindings.lobCross
+      code === this.keyBindings.shoot || code === this.keyBindings.finesseMod ||
+      code === this.keyBindings.powerShotMod || code === this.keyBindings.lobCross ||
+      code === this.keyBindings.pass || code === this.keyBindings.throughBall
     )) {
       const mode = this.chargingAction;
       if (
         (code === this.keyBindings.shoot && ['shoot', 'finesse', 'power'].includes(mode)) ||
         (code === this.keyBindings.finesseMod && mode === 'finesse') ||
         (code === this.keyBindings.powerShotMod && mode === 'power') ||
-        (code === this.keyBindings.lobCross && mode === 'lob')
+        (code === this.keyBindings.lobCross && mode === 'lob') ||
+        (code === this.keyBindings.pass && mode === 'pass') ||
+        (code === this.keyBindings.throughBall && mode === 'through')
       ) this.finishCharge('key');
     }
   }
@@ -1255,37 +1276,54 @@ export class PlayCanvasMatchEngine {
     this.owner = passer;
     const team = passer.team === 'home' ? this.home : this.away;
     const attackSign = this.teamAttackSign(passer.team);
+    const userAiming = passer.team === 'home' && passer.index === this.activeIndex &&
+      passer.index !== 0 && this.keyBindings.mouseAimEnabled && this.mouseTarget.valid;
     let aimX = attackSign;
     let aimZ = 0;
-    if (this.mouseTarget.valid && this.keyBindings.mouseAimEnabled) {
+    if (userAiming) {
       aimX = this.mouseTarget.x - passer.x;
       aimZ = this.mouseTarget.z - passer.z;
     }
+    const aimPoint = userAiming ? { x: this.mouseTarget.x, z: this.mouseTarget.z } : undefined;
     const target = computePassTarget(
       passer.x, passer.z, aimX, aimZ,
       team.map((p) => ({ index: p.index, x: p.x, z: p.z, vx: p.vx, vz: p.vz })),
-      passer.index
+      passer.index, aimPoint
     );
-    let dx = aimX;
-    let dz = aimZ;
-    let distance = Math.hypot(dx, dz) || 1;
+
+    let targetX = aimPoint?.x ?? passer.x + aimX;
+    let targetZ = aimPoint?.z ?? passer.z + aimZ;
     if (target) {
-      dx = target.targetX - passer.x;
-      dz = target.targetZ - passer.z;
-      distance = Math.hypot(dx, dz) || 1;
+      const receiver = team.find((player) => player.index === target.targetIndex);
+      const rawDistance = Math.hypot(target.targetX - passer.x, target.targetZ - passer.z);
+      const nominalSpeed = type === 'keeper' ? 29 : type === 'through' ? 27 : type === 'lob' ? 18.5 : 21.5;
+      const leadTime = clamp(rawDistance / nominalSpeed * 0.55, 0, 0.72);
+      targetX = target.targetX + (receiver?.vx || 0) * leadTime;
+      targetZ = target.targetZ + (receiver?.vz || 0) * leadTime;
     }
-    const chargeScale = 0.82 + clamp(power01, 0.15, 1) * 0.32;
+    targetX = clamp(targetX, -HALF_LENGTH + 1, HALF_LENGTH - 1);
+    targetZ = clamp(targetZ, -HALF_WIDTH + 1, HALF_WIDTH - 1);
+    let dx = targetX - passer.x;
+    let dz = targetZ - passer.z;
+    let distance = Math.hypot(dx, dz);
+    if (distance < 0.1) { dx = attackSign; dz = 0; distance = 1; }
+
+    const chargeScale = 0.62 + clamp(power01, 0.12, 1) * 0.80;
     const passStat = 0.88 + (passer.card.stats.pas / 100) * 0.26;
     const tikiTier = getPlayStyleTier(passer.card.playstyles || [], 'tikitaka');
     const tikiSpeed = tikiTier === 'gold_plus' ? 1.38 : tikiTier === 'gold' ? 1.24 : tikiTier === 'silver' ? 1.12 : 1;
-    const baseSpeed = (type === 'through' ? 23 : type === 'lob' ? 15.5 : 19.5) * passStat * tikiSpeed * chargeScale;
+    const baseSpeed = (type === 'keeper' ? 29 : type === 'through' ? 27 : type === 'lob' ? 18.5 : 21.5) *
+      passStat * tikiSpeed * chargeScale;
     this.ball.x = passer.x + Math.cos(passer.facing) * 0.7;
     this.ball.y = BALL_RADIUS;
     this.ball.z = passer.z + Math.sin(passer.facing) * 0.7;
-    const passSpeed = Math.min(type === 'through' ? 34 : 30, Math.max(14, baseSpeed + distance * 0.16));
+    const maxSpeed = type === 'keeper' || type === 'through' ? 38 : type === 'lob' ? 31 : 34;
+    const passSpeed = Math.min(maxSpeed, Math.max(13, baseSpeed + distance * 0.14));
     this.ball.vx = (dx / distance) * passSpeed;
     this.ball.vz = (dz / distance) * passSpeed;
-    this.ball.vy = type === 'lob' ? 5.5 + clamp(power01, 0.15, 1) * 3 : type === 'through' ? 1.45 : 0.38;
+    this.ball.vy = type === 'keeper' ? 8.5 + clamp(power01, 0.12, 1) * 1.8
+      : type === 'lob' ? 4.8 + clamp(power01, 0.12, 1) * 3.8
+        : type === 'through' ? 1.4 : 0.18;
     this.ball.spinY = 0;
     this.ball.lastTouchTeam = passer.team;
     this.ball.lastTouchPlayerName = passer.card.name;
@@ -1294,14 +1332,16 @@ export class PlayCanvasMatchEngine {
     this.passBufferMode = null;
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
-    this.triggerKickAnimation(passer, type === 'lob' ? 0.36 : 0.30, type === 'lob' ? 'lob' : 'pass');
-    if (tikiTier) {
+    this.keeperHoldElapsed = 0;
+    this.triggerKickAnimation(passer, type === 'lob' || type === 'keeper' ? 0.42 : 0.30,
+      type === 'lob' ? 'lob' : type === 'keeper' ? 'clear' : 'pass');
+    if (tikiTier && type !== 'keeper') {
       this.triggerPlayStyleFlash('TIKI-TAKA', tikiTier, '#10b981');
       this.ballTrailTimer = tikiTier === 'gold_plus' ? 0.8 : 0.55;
       this.ballTrailColor = 0x10b981;
       this.ballTrailAccum = 0;
     }
-    soundEngine.playKick(type === 'lob' ? 0.68 : 0.5);
+    soundEngine.playKick(type === 'lob' || type === 'keeper' ? 0.72 : 0.56);
     this.syncBall();
   }
 
@@ -1821,10 +1861,14 @@ export class PlayCanvasMatchEngine {
       this.passBufferMode = null;
     }
 
-    // Mouse-left on defence and Space both initiate a physical tackle/lunge.
-    const tacklePressed =
-      this.justPressed.has(kb.tackle) ||
-      this.justPressed.has('__MOUSE_LUNGE__');
+    // Mouse-left/Space are one-off lunges; middle mouse keeps the selected defender pressing.
+    const tacklePressed = this.justPressed.has(kb.tackle) ||
+      this.justPressed.has('__MOUSE_LUNGE__') || this.justPressed.has('__MOUSE_PRESS__');
+    const pressureCarrier = this.middlePressing && this.owner?.team === 'away' ? this.owner : null;
+    const pressureBall = this.middlePressing && !this.owner && this.ball.lastTouchTeam === 'away';
+    if (pressureCarrier && Math.hypot(pressureCarrier.x - user.x, pressureCarrier.z - user.z) < 2.45 && user.actionCooldown <= 0) {
+      this.tryTackle(user, true);
+    }
     if (tacklePressed && this.owner && this.owner.team === 'away' && this.owner !== user) {
       this.tryTackle(user, true);
     } else if (tacklePressed && !this.owner && canKickBall) {
@@ -1842,25 +1886,35 @@ export class PlayCanvasMatchEngine {
       this.stats.homeTackles += 1;
     }
 
-    const targetX = keyboardActive
+    const pressureTarget = pressureCarrier
+      ? (() => {
+          const dx = user.x - pressureCarrier.x;
+          const dz = user.z - pressureCarrier.z;
+          const length = Math.hypot(dx, dz) || 1;
+          return { x: pressureCarrier.x + dx / length * 1.05, z: pressureCarrier.z + dz / length * 1.05 };
+        })()
+      : pressureBall ? { x: this.ball.x + this.ball.vx * 0.18, z: this.ball.z + this.ball.vz * 0.18 } : null;
+    const targetX = pressureTarget ? pressureTarget.x : keyboardActive
       ? user.x + xInput * 9
       : this.keyBindings.mouseMoveEnabled && this.mouseTarget.valid && this.mouseMoved
-        ? this.mouseTarget.x
-        : user.x + Math.cos(user.facing) * 0.01;
-    const targetZ = keyboardActive
+        ? this.mouseTarget.x : user.x + Math.cos(user.facing) * 0.01;
+    const targetZ = pressureTarget ? pressureTarget.z : keyboardActive
       ? user.z + zInput * 9
       : this.keyBindings.mouseMoveEnabled && this.mouseTarget.valid && this.mouseMoved
-        ? this.mouseTarget.z
-        : user.z + Math.sin(user.facing) * 0.01;
+        ? this.mouseTarget.z : user.z + Math.sin(user.facing) * 0.01;
 
-    const sprint = this.heldKeys.has(kb.sprint) && user.stamina > 8;
-    const mouseFacingTarget =
-      !keyboardActive &&
-      this.keyBindings.mouseAimEnabled &&
-      this.mouseTarget.valid &&
-      this.mouseMoved
-        ? { x: this.mouseTarget.x, z: this.mouseTarget.z }
-        : null;
+    const sprint = (this.heldKeys.has(kb.sprint) || Boolean(pressureTarget)) && user.stamina > 8;
+    const mouseFacingTarget = pressureTarget || (!keyboardActive && this.keyBindings.mouseAimEnabled &&
+      this.mouseTarget.valid && this.mouseMoved ? { x: this.mouseTarget.x, z: this.mouseTarget.z } : null);
+
+    const switchDirX = keyboardActive ? xInput : this.mouseTarget.valid ? this.mouseTarget.x - user.x : 0;
+    const switchDirZ = keyboardActive ? zInput : this.mouseTarget.valid ? this.mouseTarget.z - user.z : 0;
+    const nextIndex = computeBestSwitchTarget(
+      this.activeIndex, user.x, user.z, this.ball.x, this.ball.z,
+      this.ball.vx, this.ball.vz, -this.teamAttackSign('home') * HALF_LENGTH,
+      switchDirX, switchDirZ, this.home.map((player) => ({ index: player.index, x: player.x, z: player.z }))
+    );
+    this.nextSelectionIndex = nextIndex === this.activeIndex ? null : nextIndex;
 
     if (this.owner === user && this.shielding) {
       this.updatePlayerFacing(user, mouseFacingTarget, dt, 0);
@@ -1935,8 +1989,8 @@ export class PlayCanvasMatchEngine {
 
     if (this.owner !== user && this.owner?.team === 'away') {
       const gap = Math.hypot(this.owner.x - user.x, this.owner.z - user.z);
-      if (gap < 2.45 && user.actionCooldown <= 0 && user.tackleTimer > 0) {
-        this.tryTackle(user, false);
+      if (gap < 2.45 && user.actionCooldown <= 0 && (user.tackleTimer > 0 || this.middlePressing)) {
+        this.tryTackle(user, this.middlePressing);
       } else if (gap < 1.7 && user.actionCooldown <= 0 && this.heldKeys.has(kb.tackle)) {
         this.tryTackle(user, true);
       }
@@ -1948,12 +2002,20 @@ export class PlayCanvasMatchEngine {
   updateKeeper(players, team, dt) {
     const keeper = players[0];
     if (!keeper) return;
-    // computeGkTarget uses fixed coordinate ends (home left, away right); map teams after halftime.
+    if (this.owner === keeper) {
+      this.keeperHoldElapsed += dt;
+      if (this.keeperHoldElapsed >= 0.95 && keeper.kickTimer <= 0) this.executePass(keeper, 'keeper', 0.88);
+      return;
+    }
+    // A caught ball belongs to the other goalkeeper; don't reset that keeper's release timer.
+    if (this.owner?.index === 0) return;
+    this.keeperHoldElapsed = 0;
+
     const goalEndTeam = this.teamAttackSign(team) > 0 ? 'home' : 'away';
     const target = computeGkTarget(goalEndTeam, this.ball.x, this.ball.z, this.ball.vx, this.ball.vz);
     const ownGoal = -this.teamAttackSign(team) * HALF_LENGTH;
-    const minX = ownGoal < 0 ? -50 : 44;
-    const maxX = ownGoal < 0 ? -44 : 50;
+    const minX = ownGoal < 0 ? -HALF_LENGTH + 2 : HALF_LENGTH - 8;
+    const maxX = ownGoal < 0 ? -HALF_LENGTH + 8 : HALF_LENGTH - 2;
     const sprintRead = Math.abs(this.ball.vx) > 8 && Math.abs(this.ball.vx) < 18;
     this.movePlayer(keeper, clamp(target.x, minX, maxX), target.z, sprintRead, dt);
   }
@@ -2073,7 +2135,7 @@ export class PlayCanvasMatchEngine {
   }
 
   checkKeeperContact() {
-    if (this.ball.y > 2.95 || Math.abs(this.ball.x) < 43) return;
+    if (Math.abs(this.ball.x) < HALF_LENGTH - 13) return false;
     const shootingTeam = this.ball.lastTouchTeam || (this.ball.x > 0 ? 'home' : 'away');
     const attackSign = this.teamAttackSign(shootingTeam);
     const keeperTeam = attackSign > 0 ? 'away' : 'home';
@@ -2090,6 +2152,7 @@ export class PlayCanvasMatchEngine {
     });
     if (result.outcome === 'caught') {
       this.owner = keeper;
+      this.keeperHoldElapsed = 0;
       this.ball.vx = this.ball.vy = this.ball.vz = 0;
       this.startGoalkeeperDive(keeper);
       this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 9, 0x93c5fd, 3.6);
