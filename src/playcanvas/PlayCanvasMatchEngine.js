@@ -75,6 +75,8 @@ export class PlayCanvasMatchEngine {
     this.autoSwitchCooldown = 0;
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
+    this.ballTrailTimer = 0;
+    this.ballTrailAccum = 0;
     this.playStyleFlash = null;
     this.playStyleFlashTimer = 0;
     this.shielding = false;
@@ -110,6 +112,9 @@ export class PlayCanvasMatchEngine {
     this.ballBaseScale = 0.58;
     this.ballImpactTimer = 0;
     this.ballImpactStrength = 0;
+    this.ballTrailTimer = 0;
+    this.ballTrailAccum = 0;
+    this.ballTrailColor = 0xfacc15;
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'pc-match-canvas';
     this.canvas.setAttribute('aria-label', 'PlayCanvas 3D football match');
@@ -374,6 +379,8 @@ export class PlayCanvasMatchEngine {
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
     this.ball = emptyBall();
+    this.ballTrailTimer = 0;
+    this.ballTrailAccum = 0;
     this.matchElapsed = 0;
     this.half = 1;
     this.goalTimer = 0;
@@ -956,7 +963,12 @@ export class PlayCanvasMatchEngine {
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
     this.triggerKickAnimation(passer, type === 'lob' ? 0.36 : 0.30, type === 'lob' ? 'lob' : 'pass');
-    if (tikiTier) this.triggerPlayStyleFlash('TIKI-TAKA', tikiTier, '#10b981');
+    if (tikiTier) {
+      this.triggerPlayStyleFlash('TIKI-TAKA', tikiTier, '#10b981');
+      this.ballTrailTimer = tikiTier === 'gold_plus' ? 0.8 : 0.55;
+      this.ballTrailColor = 0x10b981;
+      this.ballTrailAccum = 0;
+    }
     soundEngine.playKick(type === 'lob' ? 0.68 : 0.5);
     this.syncBall();
   }
@@ -978,6 +990,7 @@ export class PlayCanvasMatchEngine {
     }
     const finesseTier = getPlayStyleTier(shooter.card.playstyles || [], 'finesse');
     const powerTier = getPlayStyleTier(shooter.card.playstyles || [], 'powershot');
+    const trivelaTier = getPlayStyleTier(shooter.card.playstyles || [], 'trivela');
     const velocity = computeShotVelocity(
       shooter.x, shooter.z, attackSign * HALF_LENGTH, aimX, aimZ,
       clamp(power01, 0.15, 1), shooter.card.stats.sho, mode,
@@ -987,6 +1000,20 @@ export class PlayCanvasMatchEngine {
     this.lastShotFinesseTier = finesseTier;
     if (mode === 'power' && powerTier) this.triggerPlayStyleFlash('POWER SHOT', powerTier, '#f97316');
     if (mode === 'finesse' && finesseTier) this.triggerPlayStyleFlash('FINESSE', finesseTier, '#a78bfa');
+    if (mode === 'finesse') {
+      this.ballTrailTimer = finesseTier === 'gold_plus' ? 1.45 : finesseTier ? 1.15 : 0.72;
+      this.ballTrailColor = finesseTier ? 0xc084fc : trivelaTier ? 0x38bdf8 : 0xfacc15;
+    } else if (mode === 'power') {
+      this.ballTrailTimer = powerTier === 'gold_plus' ? 1.25 : powerTier ? 0.95 : 0.55;
+      this.ballTrailColor = 0xf97316;
+    } else if (trivelaTier) {
+      this.ballTrailTimer = trivelaTier === 'gold_plus' ? 1.15 : 0.88;
+      this.ballTrailColor = 0x38bdf8;
+    } else {
+      this.ballTrailTimer = 0.34;
+      this.ballTrailColor = 0xfacc15;
+    }
+    this.ballTrailAccum = 0;
     this.ball.x = shooter.x + Math.cos(shooter.facing) * 0.75;
     this.ball.y = BALL_RADIUS + 0.08;
     this.ball.z = shooter.z + Math.sin(shooter.facing) * 0.75;
@@ -1500,6 +1527,14 @@ export class PlayCanvasMatchEngine {
   }
 
   updateBall(dt) {
+    if (this.ballTrailTimer > 0) {
+      this.ballTrailTimer = Math.max(0, this.ballTrailTimer - dt);
+      this.ballTrailAccum += dt;
+      if (this.ballTrailAccum >= 0.04 && Math.hypot(this.ball.vx, this.ball.vz) > 10) {
+        this.ballTrailAccum = 0;
+        this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 2, this.ballTrailColor, 1.4);
+      }
+    }
     if (this.owner) {
       const player = this.owner;
       if (player.team === 'home' && player.index !== this.activeIndex) this.activeIndex = player.index;
