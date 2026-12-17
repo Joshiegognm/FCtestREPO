@@ -109,7 +109,7 @@ function createGoal(root, mats, sign) {
     const frame = mats.goal;
     box(root, `Goal ${sign} left post`, [x, y, -postZ], [0.24, GOAL_HEIGHT, 0.24], frame);
     box(root, `Goal ${sign} right post`, [x, y, postZ], [0.24, GOAL_HEIGHT, 0.24], frame);
-    box(root, `Goal ${sign} crossbar`, [x, GOAL_HEIGHT - 0.12, 0], [0.24, 0.24, GOAL_HEIGHT * 0 + HALF_GOAL_WIDTH * 2], frame);
+    box(root, `Goal ${sign} crossbar`, [x, GOAL_HEIGHT - 0.12, 0], [0.24, 0.24, HALF_GOAL_WIDTH * 2], frame);
     box(root, `Goal ${sign} net roof`, [backX, GOAL_HEIGHT - 0.18, 0], [0.14, 0.12, HALF_GOAL_WIDTH * 2 - 0.25], mats.net);
     box(root, `Goal ${sign} net back`, [backX, y, 0], [0.12, GOAL_HEIGHT, HALF_GOAL_WIDTH * 2 - 0.25], mats.net);
     box(root, `Goal ${sign} net side A`, [(x + backX) / 2, y, -postZ + 0.05], [Math.abs(backX - x), GOAL_HEIGHT, 0.12], mats.net);
