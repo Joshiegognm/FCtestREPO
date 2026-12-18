@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { animatePlayerUnit, buildStadium } from './stadium-generator.js';
+import { attachPlayerCharacter, loadPlayerCharacterModels } from './player-model-pipeline.js';
 import {
   BALL_RADIUS,
   DEFAULT_KEYBINDINGS,
@@ -63,6 +64,8 @@ export class PlayCanvasMatchEngine {
     this.home = [];
     this.away = [];
     this.owner = null;
+    this.characterModelCatalog = [];
+    this.characterModelsLoading = false;
     this.middlePressing = false;
     this.nextSelectionIndex = null;
     this.keeperHoldElapsed = 0;
@@ -241,6 +244,11 @@ export class PlayCanvasMatchEngine {
       pc.RenderComponentSystem,
       pc.CameraComponentSystem,
       pc.LightComponentSystem,
+      pc.AnimComponentSystem,
+    ];
+    options.resourceHandlers = [
+      pc.ContainerHandler,
+      pc.TextureHandler,
     ];
     this.app = new pc.AppBase(this.canvas);
     this.app.init(options);
@@ -271,6 +279,7 @@ export class PlayCanvasMatchEngine {
     this.container.dataset.engineError = '';
     const matchStateReady = this.safeResetMatch();
     if (matchStateReady && this.walkoutRequested) this.beginWalkout();
+    void this.loadCharacterModels();
   }
 
   createPlayerStates() {
@@ -339,6 +348,46 @@ export class PlayCanvasMatchEngine {
     for (const player of this.players) {
       const club = player.team === 'home' ? fallback.homeClub : fallback.awayClub;
       this.applyPlayerCardAppearance(player, club);
+    }
+    if (this.characterModelCatalog.length) this.applyCharacterModels();
+  }
+
+  async loadCharacterModels() {
+    if (this.characterModelsLoading || this.disposed || !this.app) return;
+    this.characterModelsLoading = true;
+    try {
+      const catalog = await loadPlayerCharacterModels(this.app);
+      if (this.disposed) return;
+      this.characterModelCatalog = catalog;
+      this.applyCharacterModels();
+      this.container.dataset.playerModels = String(catalog.length);
+      if (catalog.length) {
+        console.info('Loaded ' + catalog.length + ' skinned player model variant(s).');
+      }
+    } catch (error) {
+      console.warn('Player model catalog unavailable; procedural footballers remain active.', error);
+      this.container.dataset.playerModels = '0';
+    } finally {
+      this.characterModelsLoading = false;
+    }
+  }
+
+  applyCharacterModels() {
+    if (!this.characterModelCatalog.length || !this.players.length) return;
+    const outfield = this.characterModelCatalog.filter((entry) => entry.role === 'outfield');
+    const goalkeepers = this.characterModelCatalog.filter((entry) => entry.role === 'goalkeeper');
+    const standardHeight = 1.84;
+
+    for (const player of this.players) {
+      const pool = player.index === 0 ? goalkeepers : outfield;
+      if (!pool.length || player.entity?.__fcImportedCharacter) continue;
+      const teamOffset = player.team === 'away' ? 1 : 0;
+      const model = pool[(player.index + teamOffset) % pool.length];
+      try {
+        attachPlayerCharacter(player.entity, model, standardHeight);
+      } catch (error) {
+        console.warn('Could not attach player model ' + model.id + '; using procedural fallback.', error);
+      }
     }
   }
 
@@ -1039,24 +1088,34 @@ export class PlayCanvasMatchEngine {
   }
 
   updatePlayerFacing(player, target, dt, movingSpeed = 0) {
+    let desiredFacing = player.facing;
     if (target) {
       const dx = target.x - player.x;
       const dz = target.z - player.z;
-      if (Math.hypot(dx, dz) > 0.15) player.facing = Math.atan2(dz, dx);
-      else if (movingSpeed > 0.18) player.facing = Math.atan2(player.vz, player.vx);
+      if (Math.hypot(dx, dz) > 0.15) desiredFacing = Math.atan2(dz, dx);
+      else if (movingSpeed > 0.18) desiredFacing = Math.atan2(player.vz, player.vx);
     } else if (movingSpeed > 0.18) {
-      player.facing = Math.atan2(player.vz, player.vx);
+      desiredFacing = Math.atan2(player.vz, player.vx);
     }
 
-    // The player model's authored forward axis is +Z. Convert the simulation
-    // heading (+X at angle 0) into a PlayCanvas Y rotation and apply it.
+    let facingDelta = desiredFacing - player.facing;
+    while (facingDelta > Math.PI) facingDelta -= Math.PI * 2;
+    while (facingDelta < -Math.PI) facingDelta += Math.PI * 2;
+
+    // Players must plant, decelerate and rotate through their hips instead of snapping
+    // instantly toward a new target. Sprinting reduces the available turn rate.
+    const agility = clamp((player.card.stats.dri || 70) / 100, 0.45, 1.05);
+    const speedPenalty = movingSpeed > 6 ? 0.62 : movingSpeed > 4.2 ? 0.78 : 1;
+    const maxTurnRate = (2.15 + agility * 1.25) * speedPenalty;
+    player.facing += clamp(facingDelta, -maxTurnRate * dt, maxTurnRate * dt);
+
     const targetYaw = Math.atan2(Math.cos(player.facing), Math.sin(player.facing));
     let angleDiff = targetYaw - player.visualYaw;
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-    player.visualYaw += angleDiff * (1 - Math.exp(-13 * dt));
-    const desiredTurnRate = clamp(angleDiff * 0.42 * (movingSpeed / 7.5), -0.26, 0.26);
-    player.turnRate = damp(player.turnRate, desiredTurnRate, 10, dt);
+    player.visualYaw += angleDiff * (1 - Math.exp(-6.2 * dt));
+    const desiredTurnRate = clamp(angleDiff * 0.24 * (movingSpeed / 6.5), -0.20, 0.20);
+    player.turnRate = damp(player.turnRate, desiredTurnRate, 5.8, dt);
     player.entity.__turnRate = player.turnRate;
     player.entity.setEulerAngles(0, player.visualYaw * (180 / Math.PI), 0);
   }
@@ -1072,46 +1131,67 @@ export class PlayCanvasMatchEngine {
     const sprinting = sprint && player.stamina > 8;
 
     const rapidMultiplier =
-      rapidTier === 'gold_plus' ? 1.22 :
-      rapidTier === 'gold' ? 1.14 :
-      rapidTier === 'silver' ? 1.07 : 1;
+      rapidTier === 'gold_plus' ? 1.12 :
+      rapidTier === 'gold' ? 1.08 :
+      rapidTier === 'silver' ? 1.04 : 1;
     const quickstepMultiplier =
-      sprinting && quickstepTier === 'gold_plus' ? 1.18 :
-      sprinting && quickstepTier === 'gold' ? 1.12 :
-      sprinting && quickstepTier === 'silver' ? 1.07 : 1;
+      sprinting && quickstepTier === 'gold_plus' ? 1.09 :
+      sprinting && quickstepTier === 'gold' ? 1.06 :
+      sprinting && quickstepTier === 'silver' ? 1.03 : 1;
     const fatigueMultiplier = player.stamina < 15 ? 0.86 : player.stamina < 35 ? 0.93 : 1;
+    const paceFactor = clamp(pace / 100, 0.45, 1.05);
 
-    let maxSpeed = (6.2 + (pace / 100) * 3.3) *
-      (sprinting ? 1.32 * rapidMultiplier * quickstepMultiplier : 1) *
+    // Realistic football running speeds: a controlled jog first, then a meaningful
+    // sprint gear. Acceleration and braking below stop players reaching top speed instantly.
+    let maxSpeed = (4.10 + paceFactor * 1.45) *
+      (sprinting ? 1.40 * rapidMultiplier * quickstepMultiplier : 1) *
       fatigueMultiplier;
-    if (player === this.currentUser() && this.shielding) maxSpeed *= 0.68;
-    if (player.index === 0) {
-      maxSpeed = Math.min(maxSpeed * 0.72, 6.2 + Math.max(0, player.card.ovr - 95) * 0.08);
-    }
-    if (player.stumbleTimer > 0) maxSpeed *= 0.35;
+    if (player === this.currentUser() && this.shielding) maxSpeed *= 0.72;
+    if (player.index === 0) maxSpeed = Math.min(maxSpeed * 0.78, 5.35);
+    if (player.stumbleTimer > 0) maxSpeed *= 0.34;
     if (player.skillTimer > 0 && player.skillKind) {
-      const skillMultiplier = player.skillKind === 'roulette' ? 1.42
-        : player.skillKind === 'elastico' ? 1.28
-          : player.skillKind === 'stepover' ? 1.20 : 1.12;
+      const skillMultiplier = player.skillKind === 'roulette' ? 1.16
+        : player.skillKind === 'elastico' ? 1.12
+          : player.skillKind === 'stepover' ? 1.08 : 1.04;
       maxSpeed *= skillMultiplier;
     }
 
-    const speed = distance < 0.12 ? 0 : Math.min(maxSpeed, distance * 3.8);
-    const desiredX = distance > 0.001 ? (dx / distance) * speed : 0;
-    const desiredZ = distance > 0.001 ? (dz / distance) * speed : 0;
-    const turnResponsiveness = 11.5 + ((player.card.stats.dri || 70) / 100) * 3.5 +
-      (quickstepTier === 'gold_plus' ? 10 : quickstepTier === 'gold' ? 6.5 : quickstepTier === 'silver' ? 3.5 : 0);
-    player.vx = damp(player.vx, desiredX, turnResponsiveness, dt);
-    player.vz = damp(player.vz, desiredZ, turnResponsiveness, dt);
+    // Stop inside the remaining distance using a kinematic braking envelope rather
+    // than the old distance*3.8 shortcut which made direction changes arcade-snappy.
+    const brakingAcceleration = sprinting ? 6.3 : 7.1;
+    const targetSpeed = distance < 0.08
+      ? 0
+      : Math.min(maxSpeed, Math.sqrt(2 * brakingAcceleration * distance));
+    const desiredX = distance > 0.001 ? (dx / distance) * targetSpeed : 0;
+    const desiredZ = distance > 0.001 ? (dz / distance) * targetSpeed : 0;
+
+    // Acceleration-limited velocity change preserves momentum and makes sharp turns
+    // require a plant/deceleration phase. Speed-up is slower than stopping.
+    const velocityDeltaX = desiredX - player.vx;
+    const velocityDeltaZ = desiredZ - player.vz;
+    const velocityDelta = Math.hypot(velocityDeltaX, velocityDeltaZ);
+    const currentSpeed = Math.hypot(player.vx, player.vz);
+    const isBraking = targetSpeed < currentSpeed - 0.08;
+    const maxAcceleration = isBraking ? 7.2 : sprinting ? 4.55 : 5.35;
+    const maxVelocityChange = maxAcceleration * dt;
+    if (velocityDelta > maxVelocityChange && velocityDelta > 0.0001) {
+      const scale = maxVelocityChange / velocityDelta;
+      player.vx += velocityDeltaX * scale;
+      player.vz += velocityDeltaZ * scale;
+    } else {
+      player.vx = desiredX;
+      player.vz = desiredZ;
+    }
+
     player.x = clamp(player.x + player.vx * dt, -HALF_LENGTH - 2.5, HALF_LENGTH + 2.5);
     player.z = clamp(player.z + player.vz * dt, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
 
     const moving = Math.hypot(player.vx, player.vz);
     this.updatePlayerFacing(player, faceTarget, dt, moving);
 
-    player.stride += moving * dt * (2.05 + (sprinting && moving > 5.8 ? 0.62 : 0));
-    const strideLift = moving > 1.2
-      ? Math.pow(Math.max(0, Math.sin(player.stride * 2)), 1.65) * Math.min(0.078, moving * 0.0067)
+    player.stride += moving * dt * (1.65 + (sprinting && moving > 5.8 ? 0.18 : 0));
+    const strideLift = moving > 1.4
+      ? Math.pow(Math.max(0, Math.sin(player.stride * 2)), 1.6) * Math.min(0.047, moving * 0.0046)
       : 0;
     let visualX = player.x;
     let visualY = strideLift;
@@ -1130,6 +1210,10 @@ export class PlayCanvasMatchEngine {
       visualY = 0.025 + envelope * 0.12;
     }
     player.entity.setPosition(visualX, visualY, visualZ);
+    const locomotionAction = moving < 0.35 ? 'idle'
+      : moving < 2.8 ? 'walk'
+        : moving < 5.9 ? 'jog'
+          : 'sprint';
     const action = player.diveTimer > 0
       ? 'dive'
       : player.stumbleTimer > 0
@@ -1140,7 +1224,7 @@ export class PlayCanvasMatchEngine {
             ? 'kick'
             : player.skillTimer > 0
               ? 'skill'
-              : 'run';
+              : locomotionAction;
     const actionPhase = player.diveTimer > 0
       ? clamp(1 - player.diveTimer / Math.max(0.01, player.diveDuration), 0, 1)
       : player.kickTimer > 0
@@ -1174,7 +1258,7 @@ export class PlayCanvasMatchEngine {
       rapidTier === 'gold' ? 0.55 :
       rapidTier === 'silver' ? 0.72 : 1;
     if (sprinting && moving > 4) {
-      player.stamina = Math.max(0, player.stamina - dt * 15 * rapidDrain * relentlessDrain);
+      player.stamina = Math.max(0, player.stamina - dt * 9.2 * rapidDrain * relentlessDrain);
     } else {
       const recovery = 8.5 + ((player.card.stats.phy || 60) / 100) * 3.5;
       player.stamina = Math.min(100, player.stamina + dt * recovery * relentlessRecovery);
@@ -1222,12 +1306,12 @@ export class PlayCanvasMatchEngine {
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const distance = Math.hypot(dx, dz);
-        if (distance < 0.001 || distance >= 1.02) continue;
+        if (distance < 0.001 || distance >= 0.84) continue;
 
         const strengthA = Math.max(30, a.card.stats.phy || 60);
         const strengthB = Math.max(30, b.card.stats.phy || 60);
         const total = strengthA + strengthB;
-        const penetration = 1.02 - distance;
+        const penetration = 0.84 - distance;
         const nx = dx / distance;
         const nz = dz / distance;
         const shareA = strengthB / total;
