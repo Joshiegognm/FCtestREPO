@@ -173,13 +173,18 @@ test('paused match loop keeps the stadium rendered without simulating', () => {
   assert.deepEqual(getMatchLoopPolicy('title'), { simulation: false, render: false });
 });
 
-test('Blitz Curler requires a 50% finesse charge within 35 metres', () => {
-  const blitz = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.5, 92, 'finesse', () => 0.5, [], 'right');
-  const underpowered = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.49, 92, 'finesse', () => 0.5, [], 'right');
-  const tooFar = computeShotVelocity(0, 8, HALF_LENGTH, 1, -0.3, 0.9, 92, 'finesse', () => 0.5, [], 'right');
+test('Blitz Curler is a separate PlayStyle and requires 50% finesse charge within 35 metres', () => {
+  const style = [{ id: 'blitz_curler' as const, tier: 'silver' as const }];
+  const finesseOnly = [{ id: 'finesse' as const, tier: 'gold_plus' as const }];
+  const blitz = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.5, 92, 'finesse', () => 0.5, style, 'right');
+  const regularFinesse = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.9, 92, 'finesse', () => 0.5, finesseOnly, 'right');
+  const underpowered = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.49, 92, 'finesse', () => 0.5, style, 'right');
+  const tooFar = computeShotVelocity(0, 8, HALF_LENGTH, 1, -0.3, 0.9, 92, 'finesse', () => 0.5, style, 'right');
   assert.equal(blitz.blitzCurler, true);
   assert.ok(Math.abs(blitz.spinY) > 75, 'signature side-spin should be far stronger than a standard finesse shot');
   assert.ok(blitz.topSpin > 60, 'signature shot should include forward topspin');
+  assert.equal(regularFinesse.blitzCurler, false, 'Finesse alone must not unlock Blitz Curler');
+  assert.equal(regularFinesse.topSpin, 0, 'standard finesse does not receive signature topspin');
   assert.equal(underpowered.blitzCurler, false);
   assert.equal(tooFar.blitzCurler, false);
 });
@@ -833,20 +838,35 @@ test('Player leveling trains stats & OVR past 100 up to Lv 40 and increases OVR 
 });
 
 test('15 Outfield and goalkeeper PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
-  assert.equal(PLAYSTYLE_LIST.length, 15, 'Catalog includes 11 outfield / shared styles and 4 goalkeeper styles');
+  assert.equal(PLAYSTYLE_LIST.length, 16, 'Catalog includes 12 outfield / shared styles and 4 goalkeeper styles');
 
   const plainCard = { ...ALL_PLAYER_CARDS[0], playstyles: [] };
   let owned = createStarterOwnedPlayer(plainCard, 'test_ps_1');
   let tp = 60;
 
-  // Below Lv 15 cannot unlock PlayStyle
+  // Below Lv 15 cannot unlock any PlayStyle.
   assert.equal(trainOwnedPlayerPlayStyle(owned, 'trivela', tp), null);
+  assert.equal(trainOwnedPlayerPlayStyle(owned, 'blitz_curler', tp), null);
 
   for (let i = 0; i < PLAYSTYLE_UNLOCK_LEVEL; i++) {
     const res = trainOwnedPlayerLevel(owned, 'balanced', tp)!;
     owned = res.updated;
     tp = res.remainingTp;
   }
+
+  // Blitz Curler is outfield-only. A trained goalkeeper cannot learn it.
+  const keeperCard = ALL_PLAYER_CARDS.find((card) => card.position === 'GK')!;
+  const keeperOwned = { ...createStarterOwnedPlayer(keeperCard, 'test_ps_gk'), level: PLAYSTYLE_UNLOCK_LEVEL };
+  assert.equal(trainOwnedPlayerPlayStyle(keeperOwned, 'blitz_curler', tp), null);
+  const outfieldOwned = {
+    ...owned,
+    card: { ...owned.card, position: 'ST' as const, posGroup: 'FWD' as const },
+  };
+  const blitzRes = trainOwnedPlayerPlayStyle(outfieldOwned, 'blitz_curler', tp);
+  assert.ok(blitzRes !== null);
+  assert.equal(blitzRes.grantedTier, 'silver');
+  owned = blitzRes.updated;
+  tp = blitzRes.remainingTp;
 
   // Unlock Silver Trivela
   const silverRes = trainOwnedPlayerPlayStyle(owned, 'trivela', tp);
