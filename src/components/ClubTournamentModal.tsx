@@ -71,6 +71,7 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
   const [difficulty, setDifficulty] = useState<MatchConfig['difficulty']>('professional');
   const [overdriveAway, setOverdriveAway] = useState<boolean>(false);
   const [halfDurationSec, setHalfDurationSec] = useState<number>(90);
+  const [stadiumId, setStadiumId] = useState<'classic' | 'allianz_arena'>('classic');
   const [selectedTournName, setSelectedTournName] = useState<string>(TOURNAMENT_PRESETS[0].name);
   const [selectedTournClubId, setSelectedTournClubId] = useState<string>(RETRO_CLUBS[0].id);
 
@@ -381,6 +382,27 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                   </div>
                 </div>
 
+                <div className="mt-3 mb-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Match venue</span>
+                    <span className="text-[10px] font-mono-tabular text-amber-300">STADIUM SELECT</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Choose match stadium">
+                    <button type="button" role="radio" aria-checked={stadiumId === 'classic'} onClick={() => setStadiumId('classic')}
+                      className={`rounded-lg border p-3 text-left transition-colors ${stadiumId === 'classic' ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-slate-900 hover:border-slate-500'}`}>
+                      <div className="text-sm font-extrabold text-white">FC Stadium</div>
+                      <div className="mt-1 text-[10px] text-slate-400">Classic generated venue</div>
+                      <div className={`mt-2 text-[10px] font-bold uppercase ${stadiumId === 'classic' ? 'text-amber-300' : 'text-slate-500'}`}>{stadiumId === 'classic' ? 'Selected' : 'Select venue'}</div>
+                    </button>
+                    <button type="button" role="radio" aria-checked={stadiumId === 'allianz_arena'} onClick={() => setStadiumId('allianz_arena')}
+                      className={`rounded-lg border p-3 text-left transition-colors ${stadiumId === 'allianz_arena' ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-slate-900 hover:border-slate-500'}`}>
+                      <div className="text-sm font-extrabold text-white">Allianz Arena</div>
+                      <div className="mt-1 text-[10px] text-slate-400">Imported stadium model · Munich</div>
+                      <div className={`mt-2 text-[10px] font-bold uppercase ${stadiumId === 'allianz_arena' ? 'text-amber-300' : 'text-slate-500'}`}>{stadiumId === 'allianz_arena' ? 'Selected' : 'Select venue'}</div>
+                    </button>
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setOverdriveAway((v) => !v)}
@@ -410,6 +432,7 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                     difficulty: overdriveAway ? 'world-class' : difficulty,
                     halfDurationSec,
                     weather,
+                    stadiumId,
                   })
                 }
                 className="w-full py-3.5 px-6 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-2xl font-extrabold uppercase tracking-wider cursor-pointer transition-transform hover:-translate-y-0.5"
