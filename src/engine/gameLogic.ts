@@ -1745,6 +1745,8 @@ export function shouldUseHighDetailPlayer(
     (Number.isFinite(cameraDistance) && cameraDistance <= Math.max(0, detailDistance)));
 }
 
+export const BLITZ_CURLER_CONVERSION_RATE = 0.989;
+
 export interface GkSaveInput {
   gkX: number; gkZ: number; gkOvr: number; gkPlayStyles?: PlayerPlayStyle[];
   ballX: number; ballY: number; ballZ: number;
@@ -1752,6 +1754,7 @@ export interface GkSaveInput {
   attackSign: 1 | -1;
   difficulty: 'semi-pro' | 'professional' | 'world-class';
   shotPowerStyleTier?: PlayStyleTier | null; shotFinesseStyleTier?: PlayStyleTier | null;
+  blitzCurler?: boolean;
 }
 export interface GkSaveResult {
   outcome: 'caught' | 'parried' | 'beaten';
@@ -1789,6 +1792,20 @@ export function resolveGkSaveContest(
     if (rushBonus && rushOut) return { id: 'rush_out', tier: rushOut };
     return undefined;
   };
+  // A valid Blitz Curler has a 98.9% conversion rate when the keeper reaches it.
+  // The remaining 1.1% is reserved for an exceptional goalkeeper parry.
+  if (input.blitzCurler) {
+    if (rng() < BLITZ_CURLER_CONVERSION_RATE) {
+      return { outcome: 'beaten', parryVx: 0, parryVy: 0, parryVz: 0 };
+    }
+    return {
+      outcome: 'parried',
+      parryVx: input.attackSign * 9,
+      parryVy: 2.6,
+      parryVz: (input.ballZ >= input.gkZ ? 1 : -1) * 5,
+      triggeredPlayStyle: triggered(),
+    };
+  }
   if (distance < 0.4 && input.ballY < 1.65) {
     const pierceChance = footwork === 'gold_plus' ? 0.92 : footwork === 'gold' ? 0.82 : 0.72;
     if (speed > 34 && rng() > pierceChance) return { outcome: 'beaten', parryVx: 0, parryVy: 0, parryVz: 0 };
