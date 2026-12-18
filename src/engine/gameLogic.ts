@@ -12,6 +12,7 @@ import {
   PlayerStats,
   PlayStyleId,
   PlayStyleTier,
+  PreferredFoot,
   RetroClub,
   SkillMoveType,
   SpecificPosition,
@@ -31,7 +32,9 @@ export const HALF_GOAL_WIDTH = GOAL_WIDTH / 2;
 export const GOAL_HEIGHT = 2.44; // Regulation crossbar height (metres)
 export const GOAL_DEPTH = 2.4;
 export const GOAL_FRAME_RADIUS = 0.06; // 120mm goal frame diameter
-export const BALL_RADIUS = 0.11; // Regulation-size size-5 football (220mm diameter)
+export const BALL_RADIUS = 0.125; // Slightly enlarged game-visible match ball (250mm diameter)
+export const BALL_AIR_DRAG = 0.08;
+export const BALL_GROUND_DECELERATION = 3.0;
 
 /**
  * Move a 2D velocity vector toward a desired velocity without exceeding the
@@ -634,6 +637,8 @@ export interface BallState {
   vy: number;
   vz: number;
   spinY: number; // Magnus lateral curve spin
+  rollingDeceleration?: number;
+  landingRetention?: number;
   lastTouchTeam: 'home' | 'away' | null;
   lastTouchPlayerName: string;
 }
@@ -658,13 +663,13 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
 
     // A restrained Magnus force creates visible but physically plausible swerve.
     if (Math.abs(ball.spinY) > 0.01 && speedXZ > 1.5) {
-      const curveAccel = Math.max(-2.2, Math.min(2.2, ball.spinY * 0.06)) *
-        (airborne ? 1 : 0.28);
+      const curveAccel = Math.max(-4.0, Math.min(4.0, ball.spinY * 0.08)) *
+        (airborne ? 1 : 0.55);
       const nx = -ball.vz / speedXZ;
       const nz = ball.vx / speedXZ;
       ball.vx += nx * curveAccel * stepDt;
       ball.vz += nz * curveAccel * stepDt;
-      ball.spinY *= Math.exp(-(airborne ? 0.48 : 1.9) * stepDt);
+      ball.spinY *= Math.exp(-(airborne ? 0.36 : 0.72) * stepDt);
     } else {
       ball.spinY *= Math.exp(-1.9 * stepDt);
     }
@@ -677,7 +682,7 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
 
     if (airborne) {
       ball.vy -= gravity * stepDt;
-      const airDrag = Math.exp(-0.035 * stepDt);
+      const airDrag = Math.exp(-BALL_AIR_DRAG * stepDt);
       ball.vx *= airDrag;
       ball.vz *= airDrag;
     }
@@ -690,13 +695,17 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
     if (ball.y <= BALL_RADIUS) {
       ball.y = BALL_RADIUS;
       if (ball.vy < -1.25) {
-        ball.vy = -ball.vy * 0.42;
+        const impactSpeed = Math.abs(ball.vy);
+        ball.vy = impactSpeed * 0.30;
+        const landingRetention = Math.max(0.20, Math.min(0.72, ball.landingRetention ?? 0.48));
+        ball.vx *= landingRetention;
+        ball.vz *= landingRetention;
         ball.spinY *= 0.78;
       } else {
         ball.vy = 0;
       }
       const groundSpeed = Math.hypot(ball.vx, ball.vz);
-      const rollingDeceleration = groundSpeed > 15 ? 0.78 : 0.38;
+      const rollingDeceleration = Math.max(0.8, Math.min(6.0, ball.rollingDeceleration ?? BALL_GROUND_DECELERATION));
       const nextSpeed = Math.max(0, groundSpeed - rollingDeceleration * stepDt);
       const frictionScale = groundSpeed > 0.0001 ? nextSpeed / groundSpeed : 0;
       ball.vx *= frictionScale;
@@ -822,6 +831,90 @@ export interface PassCandidate {
 
 export type PassTrajectoryType = 'pass' | 'through' | 'lob' | 'keeper';
 
+/**
+ * Creates a distance-aware launch. Ground deliveries are sized for a controlled
+ * roll-out at the intended zone; aerial deliveries are solved against gravity
+ * and air drag so goal kicks do not carry full speed after landing.
+ */
+export function computePassVelocity(
+  dx: number,
+  dz: number,
+  power01: number,
+  passingStat: number,
+  type: PassTrajectoryType = 'pass',
+  curveSpin = 0,
+  speedMultiplier = 1,
+): {
+  vx: number;
+  vy: number;
+  vz: number;
+  spinY: number;
+  flightTime: number;
+  rollingDeceleration: number;
+  landingRetention: number;
+} {
+  const distance = Math.max(0.1, Math.hypot(dx, dz));
+  const power = Math.max(0.12, Math.min(1, power01));
+  const statFactor = 0.93 + Math.max(35, Math.min(120, passingStat)) / 100 * 0.10;
+  const styleFactor = Math.max(0.94, Math.min(1.08, speedMultiplier));
+  const dirX = dx / distance;
+  const dirZ = dz / distance;
+  const normalX = -dirZ;
+  const normalZ = dirX;
+  const spinY = Math.max(-16, Math.min(16, curveSpin));
+
+  let speed = 0;
+  let vy = 0;
+  let flightTime = 0;
+  let rollingDeceleration = BALL_GROUND_DECELERATION;
+  let landingRetention = 0.48;
+
+  if (type === 'lob' || type === 'keeper') {
+    // Solve the horizontal speed against the same exponential air drag as the physics step.
+    flightTime = Math.min(2.9, Math.max(1.05, 0.82 + distance / 28));
+    const effectiveAirTime = (1 - Math.exp(-BALL_AIR_DRAG * flightTime)) / BALL_AIR_DRAG;
+    speed = distance / Math.max(0.1, effectiveAirTime);
+    speed *= (0.93 + power * 0.07) * statFactor * styleFactor;
+    speed = Math.max(11, Math.min(type === 'keeper' ? 22 : 20.5, speed));
+    // The high point and landing time are set by a real ballistic arc.
+    vy = 9.81 * flightTime * 0.5;
+    rollingDeceleration = 3.4;
+    landingRetention = type === 'keeper' ? 0.24 : 0.30;
+  } else {
+    rollingDeceleration = type === 'through' ? 2.65 : 2.9;
+    const arrivalSpeed = (type === 'through' ? 5.2 : 3.6) *
+      (0.90 + power * 0.10) * statFactor * styleFactor;
+    speed = Math.sqrt(arrivalSpeed * arrivalSpeed + 2 * rollingDeceleration * distance);
+    speed = Math.max(6.4, Math.min(type === 'through' ? 19.5 : 18.0, speed));
+    flightTime = Math.max(0.1, (speed - arrivalSpeed) / rollingDeceleration);
+    vy = type === 'through' ? 0.58 + power * 0.36 : 0.02;
+    landingRetention = 0.48;
+  }
+
+  // Compensate for the small Magnus displacement in the initial direction, not by steering later.
+  const curveAcceleration = Math.max(-1.28, Math.min(1.28, spinY * 0.08)) *
+    (type === 'lob' || type === 'keeper' ? 1 : 0.55);
+  const curveDecay = type === 'lob' || type === 'keeper' ? 0.36 : 0.72;
+  const t = Math.min(flightTime, 2.9);
+  const compensation = curveDecay > 0
+    ? curveAcceleration / (curveDecay * curveDecay) *
+      (curveDecay * t - (1 - Math.exp(-curveDecay * t)))
+    : 0;
+  const launchX = dx - normalX * compensation;
+  const launchZ = dz - normalZ * compensation;
+  const launchLength = Math.hypot(launchX, launchZ) || 1;
+
+  return {
+    vx: (launchX / launchLength) * speed,
+    vy,
+    vz: (launchZ / launchLength) * speed,
+    spinY,
+    flightTime,
+    rollingDeceleration,
+    landingRetention,
+  };
+}
+
 export interface PassReceiverMotion {
   x: number;
   z: number;
@@ -875,7 +968,12 @@ export function computePassAimPoint(
  * Selects the natural inside-foot strike for a player relative to their direction of attack:
  * the left foot on the attacker's right flank, and the right foot on the left flank.
  */
-export function chooseStrikeFoot(attackSign: number, shooterZ: number): 'left' | 'right' {
+export function chooseStrikeFoot(
+  attackSign: number,
+  shooterZ: number,
+  preferredFoot: PreferredFoot = 'both',
+): 'left' | 'right' {
+  if (preferredFoot === 'left' || preferredFoot === 'right') return preferredFoot;
   return shooterZ * (attackSign >= 0 ? 1 : -1) >= 0 ? 'left' : 'right';
 }
 
@@ -1732,11 +1830,11 @@ export function computeShotVelocity(
 
   const clampedPower = Math.max(0.15, Math.min(1, power01));
   const statFactor = 0.86 + (shootingStat / 100) * 0.28; // Scales naturally above 100 SHO too!
-  let modeSpeedMult = mode === 'power' ? 1.10 : mode === 'finesse' ? 0.96 : 1.0;
+  let modeSpeedMult = mode === 'power' ? 1.04 : mode === 'finesse' ? 0.96 : 1.0;
   if (mode === 'power' || mode === 'normal') {
-    if (powerTier === 'gold_plus') modeSpeedMult *= 1.10;
-    else if (powerTier === 'gold') modeSpeedMult *= 1.07;
-    else if (powerTier === 'silver') modeSpeedMult *= 1.04;
+    if (powerTier === 'gold_plus') modeSpeedMult *= 1.08;
+    else if (powerTier === 'gold') modeSpeedMult *= 1.05;
+    else if (powerTier === 'silver') modeSpeedMult *= 1.025;
   } else if (mode === 'finesse') {
     if (finesseTier === 'gold_plus') modeSpeedMult *= 1.06;
     else if (finesseTier === 'gold') modeSpeedMult *= 1.04;
@@ -1746,79 +1844,65 @@ export function computeShotVelocity(
     modeSpeedMult *=
       trivelaTier === 'gold_plus' ? 1.06 : trivelaTier === 'gold' ? 1.04 : 1.02;
   }
-  const baseSpeed = (15 + clampedPower * 14.5) * statFactor * modeSpeedMult;
+  const baseSpeed = (13.5 + clampedPower * 12.5) * statFactor * modeSpeedMult;
 
   const aimLen = Math.hypot(aimDirX, aimDirZ) || 1;
   const ax = aimDirX / aimLen;
   const az = aimDirZ / aimLen;
 
-  // Finesse & Trivela curve shots visibly around GK; PlayStyle++ dramatically boosts Magnus bend!
-  const finesseSpinMult =
-    finesseTier === 'gold_plus'
-      ? 2.42
-      : finesseTier === 'gold'
-        ? 1.92
-        : finesseTier === 'silver'
-          ? 1.48
-          : 1.0;
-  const trivelaSpinMult =
-    trivelaTier === 'gold_plus'
-      ? 2.15
-      : trivelaTier === 'gold'
-        ? 1.65
-        : trivelaTier === 'silver'
-          ? 1.25
-          : 0;
+  // Finesse without the PlayStyle remains a subtle bend. Silver, Gold and ++
+  // unlock progressively stronger Magnus curl for the signature outside-to-inside strike.
+  const finesseMultiplier =
+    finesseTier === 'gold_plus' ? 2.35 :
+    finesseTier === 'gold' ? 1.62 :
+    finesseTier === 'silver' ? 1.0 : 0.24;
+  const trivelaMultiplier =
+    trivelaTier === 'gold_plus' ? 2.0 :
+    trivelaTier === 'gold' ? 1.48 :
+    trivelaTier === 'silver' ? 1.0 : 0;
   const goalDirSign = targetGoalX > 0 ? 1 : -1;
-  // The inside of the boot bends the ball back toward the centre from either flank.
-  // This is deliberately foot-dependent: left-footed right-flank strikes and vice versa.
   const footCurveSign = strikingFoot === 'left' ? 1 : -1;
   const inwardSpinSign = -goalDirSign * footCurveSign;
-
   const spinY =
     mode === 'finesse'
-      ? inwardSpinSign * (10 + clampedPower * 6) * Math.max(finesseSpinMult, trivelaSpinMult * 0.92)
+      ? inwardSpinSign * (13 + clampedPower * 5.5) * finesseMultiplier
       : mode === 'power'
-        ? (rng() - 0.5) * 0.8
+        ? (rng() - 0.5) * 0.55
         : trivelaTier
-          ? -inwardSpinSign * (8 + clampedPower * 4) * trivelaSpinMult
-          : (rng() - 0.5) * 1.8;
+          ? -inwardSpinSign * (12 + clampedPower * 5) * trivelaMultiplier
+          : (rng() - 0.5) * 1.2;
 
-  // Project player's aim ray onto the goal line so aiming at corners genuinely beats the GK
+  // Project the cursor aim onto the goal line, then calculate how far the
+  // selected curl tier will move the ball before it reaches that plane.
   const toGoalX = targetGoalX - shooterX;
   const facingGoal = toGoalX * ax > 0 && Math.abs(ax) > 0.15;
   const projectedZ = facingGoal
     ? shooterZ + (az / ax) * toGoalX
-    : aimDirZ * 5.2;
+    : shooterZ + az * 8.0;
+  const desiredGoalZ = Math.max(
+    -HALF_GOAL_WIDTH * 0.94,
+    Math.min(HALF_GOAL_WIDTH * 0.94, projectedZ),
+  );
 
-  // Bias pre-curl line outside-to-inside so whip visibly bends past GK into corner
-  const finesseCompMult =
-    finesseTier === 'gold_plus'
-      ? 2.5
-      : finesseTier === 'gold'
-        ? 2.05
-        : finesseTier === 'silver'
-          ? 1.55
-          : 1.0;
-  const curveComp =
-    mode === 'finesse' || (trivelaTier && mode === 'normal')
-      ? -goalDirSign * Math.sign(spinY || 1) * 1.12 * (mode === 'finesse' ? finesseCompMult : trivelaSpinMult * 0.85)
-      : 0;
+  const goalDist = Math.hypot(toGoalX, desiredGoalZ - shooterZ) || 1;
+  const estimatedFlightTime = Math.max(0.35, Math.min(2.2, goalDist / baseSpeed));
+  const curveAcceleration = Math.max(-4.0, Math.min(4.0, spinY * 0.08));
+  const curveDecay = 0.36;
+  const curveDisplacement = curveAcceleration / (curveDecay * curveDecay) *
+    (curveDecay * estimatedFlightTime -
+      (1 - Math.exp(-curveDecay * estimatedFlightTime)));
+  const launchGoalZ = Math.max(
+    -HALF_GOAL_WIDTH * 1.35,
+    Math.min(HALF_GOAL_WIDTH * 1.35, desiredGoalZ - curveDisplacement),
+  );
 
-  const assistedGoalZ =
-    Math.abs(projectedZ) <= HALF_GOAL_WIDTH * 1.55
-      ? Math.max(-HALF_GOAL_WIDTH * 0.96, Math.min(HALF_GOAL_WIDTH * 0.96, projectedZ + curveComp))
-      : Math.max(-HALF_GOAL_WIDTH * 0.94, Math.min(HALF_GOAL_WIDTH * 0.94, projectedZ * 0.72 + curveComp * 0.65));
-
-  const toGoalZ = assistedGoalZ - shooterZ;
-  const goalDist = Math.hypot(toGoalX, toGoalZ) || 1;
-  const gx = toGoalX / goalDist;
-  const gz = toGoalZ / goalDist;
-
-  // 84% corner-assisted vector + 16% raw aim when facing roughly toward goal
+  const toGoalZ = launchGoalZ - shooterZ;
+  const launchDistance = Math.hypot(toGoalX, toGoalZ) || 1;
+  const gx = toGoalX / launchDistance;
+  const gz = toGoalZ / launchDistance;
   const forwardDot = gx * ax + gz * az;
-  let dirX = forwardDot > 0.2 ? gx * 0.84 + ax * 0.16 : ax;
-  let dirZ = forwardDot > 0.2 ? gz * 0.84 + az * 0.16 : az;
+  let dirX = forwardDot > 0.15 ? gx * 0.94 + ax * 0.06 : ax;
+  let dirZ = forwardDot > 0.15 ? gz * 0.94 + az * 0.06 : az;
 
   // Slight human variance reduced by shooting stat (safe for 100+ shooting) & Finesse/Trivela tier
   const precisionMult =
@@ -1838,10 +1922,10 @@ export function computeShotVelocity(
 
   const loft =
     mode === 'finesse'
-      ? 2.6 + clampedPower * 2.6
+      ? 6.2 + clampedPower * 2.2
       : mode === 'power'
-        ? 1.4 + clampedPower * 2.0
-        : 1.8 + clampedPower * 3.0;
+        ? 5.2 + clampedPower * 1.9
+        : 4.6 + clampedPower * 1.7;
 
   return {
     vx: dirX * baseSpeed,
