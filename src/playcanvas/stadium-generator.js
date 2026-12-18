@@ -263,6 +263,8 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     sphere(headPivot, name + ' hair', [0, 0.25, -0.035], [0.38, 0.19, 0.34], mats.hair);
     sphere(headPivot, name + ' left ear', [-0.35, -0.02, 0], [0.075, 0.13, 0.10], mats.skin);
     sphere(headPivot, name + ' right ear', [0.35, -0.02, 0], [0.075, 0.13, 0.10], mats.skin);
+    sphere(headPivot, name + ' left cheek', [-0.16, -0.09, 0.22], [0.12, 0.15, 0.12], mats.skin);
+    sphere(headPivot, name + ' right cheek', [0.16, -0.09, 0.22], [0.12, 0.15, 0.12], mats.skin);
     sphere(headPivot, name + ' left eye socket', [-0.13, 0.05, 0.285], [0.085, 0.07, 0.035], mats.skin);
     sphere(headPivot, name + ' right eye socket', [0.13, 0.05, 0.285], [0.085, 0.07, 0.035], mats.skin);
     sphere(headPivot, name + ' left eye', [-0.13, 0.05, 0.315], [0.04, 0.045, 0.025], mats.eye);
@@ -271,12 +273,20 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     box(headPivot, name + ' right eyebrow', [0.13, 0.145, 0.31], [0.15, 0.035, 0.04], mats.hair);
     sphere(headPivot, name + ' nose bridge', [0, -0.035, 0.315], [0.065, 0.105, 0.075], mats.skin);
     sphere(headPivot, name + ' nose tip', [0, -0.09, 0.365], [0.085, 0.055, 0.065], mats.skin);
+    sphere(headPivot, name + ' left nostril', [-0.045, -0.115, 0.402], [0.022, 0.018, 0.018], mats.eye);
+    sphere(headPivot, name + ' right nostril', [0.045, -0.115, 0.402], [0.022, 0.018, 0.018], mats.eye);
     box(headPivot, name + ' mouth', [0, -0.205, 0.325], [0.13, 0.022, 0.025], mats.eye);
+    sphere(headPivot, name + ' upper lip', [0, -0.18, 0.347], [0.105, 0.025, 0.022], mats.skin);
+    sphere(headPivot, name + ' chin detail', [0, -0.285, 0.24], [0.12, 0.07, 0.06], mats.skin);
     sphere(headPivot, name + ' hair fringe', [0, 0.15, 0.245], [0.24, 0.085, 0.13], mats.hair);
     sphere(headPivot, name + ' hair volume', [0, 0.27, -0.045], [0.42, 0.27, 0.40], mats.hair);
     capsule(headPivot, name + ' long hair back', [0, -0.10, -0.30], [0.29, 0.44, 0.20], mats.hair);
     sphere(headPivot, name + ' left sideburn', [-0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
     sphere(headPivot, name + ' right sideburn', [0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
+    // Facial-hair detail is part of the main-branch likeness pass; individual
+    // player presets may enable or hide these without changing the shared rig.
+    capsule(headPivot, name + ' moustache', [0, -0.15, 0.34], [0.12, 0.045, 0.035], mats.hair);
+    capsule(headPivot, name + ' chin beard', [0, -0.27, 0.29], [0.16, 0.11, 0.07], mats.hair);
 
     // Retain the existing name-based kit overlays so club recolouring still works.
     box(torso, name + ' kit vertical stripe left', [-0.24, 0.47, 0.333], [0.13, 0.78, 0.035], mats.kitPattern);
@@ -392,10 +402,12 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         unit.rig.leftFoot?.setLocalEulerAngles(0, 0, 0);
         unit.rig.rightFoot?.setLocalEulerAngles(0, 0, 0);
     }
-    const swing = Math.sin(phase) * amount * 24;
+    // Main-branch style athletic gait: full hip extension, a visible recovery bend,
+    // opposite arm drive and ankle flex through toe-off / heel recovery.
+    const swing = Math.sin(phase) * amount * 32;
     const counterSwing = -swing;
-    const kneeLeft = Math.max(0, Math.sin(phase + 0.55)) * amount * 36;
-    const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.55)) * amount * 36;
+    const kneeLeft = Math.max(0, Math.sin(phase + 0.62)) * amount * 54;
+    const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.62)) * amount * 54;
 
     if (action === 'walkout') {
         const stride = Math.sin(phase) * amount * 13;
@@ -578,19 +590,26 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         return;
     }
 
-    unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2 + (unit.__turnRate || 0) * 24);
+    const runCycle = phase;
+    const leftFlight = Math.max(0, Math.sin(runCycle + 0.28));
+    const rightFlight = Math.max(0, Math.sin(runCycle + Math.PI + 0.28));
+    const bodyBob = Math.abs(Math.sin(runCycle * 2)) * amount * 0.065;
+    unit.rig.torso.setLocalEulerAngles(
+        -2.8 * amount,
+        0,
+        Math.sin(runCycle) * amount * 3.1 + (unit.__turnRate || 0) * 20
+    );
     unit.rig.leftLeg.setLocalEulerAngles(swing, 0, 0);
     unit.rig.rightLeg.setLocalEulerAngles(counterSwing, 0, 0);
     unit.rig.leftShin.setLocalEulerAngles(kneeLeft, 0, 0);
     unit.rig.rightShin.setLocalEulerAngles(kneeRight, 0, 0);
-    unit.rig.leftArm.setLocalEulerAngles(counterSwing * 0.72, 0, 0);
-    unit.rig.rightArm.setLocalEulerAngles(swing * 0.72, 0, 0);
-    unit.rig.leftForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
-    unit.rig.rightForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
-    unit.rig.leftFoot?.setLocalEulerAngles(Math.max(0, Math.sin(phase + 0.65)) * amount * 13, 0, 0);
-    unit.rig.rightFoot?.setLocalEulerAngles(Math.max(0, Math.sin(phase + Math.PI + 0.65)) * amount * 13, 0, 0);
-    unit.rig.torso.setLocalPosition(0, 1.30 + Math.abs(Math.sin(phase * 2)) * amount * 0.035, 0);
-    unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2 + (unit.__turnRate || 0) * 24);
+    unit.rig.leftArm.setLocalEulerAngles(-counterSwing * 0.82 - 7 * amount, 0, -5);
+    unit.rig.rightArm.setLocalEulerAngles(-swing * 0.82 - 7 * amount, 0, 5);
+    unit.rig.leftForearm.setLocalEulerAngles(-24 + amount * 12, 0, 0);
+    unit.rig.rightForearm.setLocalEulerAngles(-24 + amount * 12, 0, 0);
+    unit.rig.leftFoot?.setLocalEulerAngles(leftFlight * amount * 24 - amount * 8, 0, 0);
+    unit.rig.rightFoot?.setLocalEulerAngles(rightFlight * amount * 24 - amount * 8, 0, 0);
+    unit.rig.torso.setLocalPosition(0, 1.30 + bodyBob, 0);
 }
 
 function createWalkoutTunnel(root, mats) {
