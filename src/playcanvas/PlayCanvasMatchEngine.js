@@ -11,6 +11,7 @@ import {
   chooseStrikeFoot,
   computePassAimPoint,
   computePressureInterceptTarget,
+  computeMouseMoveIntent,
   computePassVelocity,
   computeAcceleratedVelocity,
   computeAiTacticalAction,
@@ -1232,7 +1233,7 @@ export class PlayCanvasMatchEngine {
     player.entity.setEulerAngles(0, player.visualYaw * (180 / Math.PI), 0);
   }
 
-  movePlayer(player, targetX, targetZ, sprint, dt, faceTarget = null) {
+  movePlayer(player, targetX, targetZ, sprint, dt, faceTarget = null, inputThrottle = 1) {
     const dx = targetX - player.x;
     const dz = targetZ - player.z;
     const distance = Math.hypot(dx, dz);
@@ -1257,7 +1258,7 @@ export class PlayCanvasMatchEngine {
     // decisive braking. The feet must keep pace with the body's ground speed.
     let maxSpeed = (4.10 + paceFactor * 1.45) *
       (sprinting ? 1.40 * rapidMultiplier * quickstepMultiplier : 1) *
-      fatigueMultiplier;
+      fatigueMultiplier * clamp(inputThrottle, 0, 1);
     if (player === this.currentUser() && this.shielding) maxSpeed *= 0.72;
     if (player.index === 0) {
       const rushTier = getPlayStyleTier(player.card.playstyles || [], 'rush_out');
@@ -2221,11 +2222,24 @@ export class PlayCanvasMatchEngine {
             z: clamp(this.ball.z + this.ball.vz * 0.24, -HALF_WIDTH + 1, HALF_WIDTH - 1),
           }
         : null;
-    // MMB press overrides normal keyboard steering and sends the selected defender
-    // directly to the predicted interception point. Without a press, movement remains
-    // keyboard-driven while the mouse is used for aiming/facing.
-    const targetX = pressureTarget?.x ?? (user.x + xInput * 8);
-    const targetZ = pressureTarget?.z ?? (user.z + zInput * 8);
+    // Mouse Move & Dribble is a separate setting from mouse aiming. Match the
+    // main-branch cursor steering: a 0.58m dead-zone and progressive throttle.
+    const mouseIntent = !keyboardActive && !pressureTarget
+      ? computeMouseMoveIntent(
+          user.x, user.z,
+          this.mouseTarget.x, this.mouseTarget.z,
+          this.keyBindings.mouseMoveEnabled,
+          this.mouseTarget.valid && this.mouseMoved,
+        )
+      : { ix: 0, iz: 0, len: 0, throttle: 0 };
+    const movementX = keyboardActive ? xInput : mouseIntent.ix;
+    const movementZ = keyboardActive ? zInput : mouseIntent.iz;
+    const inputThrottle = keyboardActive || pressureTarget ? 1 : mouseIntent.throttle;
+
+    // MMB pressing takes priority, keyboard overrides cursor steering, and otherwise
+    // the selected player runs in the direction of the pitch cursor.
+    const targetX = pressureTarget?.x ?? (user.x + movementX * 8);
+    const targetZ = pressureTarget?.z ?? (user.z + movementZ * 8);
     const sprint = (this.heldKeys.has(kb.sprint) || Boolean(pressureTarget)) && user.stamina > 8;
     const mouseFacingTarget = pressureTarget || (!keyboardActive && this.keyBindings.mouseAimEnabled &&
       this.mouseTarget.valid && this.mouseMoved ? { x: this.mouseTarget.x, z: this.mouseTarget.z } : null);
@@ -2246,7 +2260,7 @@ export class PlayCanvasMatchEngine {
       user.entity.setPosition(user.x, 0, user.z);
       animatePlayerUnit(user.entity, this.elapsed * 5, 0.04, 'shield');
     } else {
-      this.movePlayer(user, targetX, targetZ, sprint, dt, mouseFacingTarget);
+      this.movePlayer(user, targetX, targetZ, sprint, dt, mouseFacingTarget, inputThrottle);
     }
 
     const interceptTier = getPlayStyleTier(user.card.playstyles || [], 'intercept');
