@@ -175,6 +175,7 @@ export class PlayCanvasMatchEngine {
     this.runtimePhase = 'startup';
     this.frameCount = 0;
     this.onUpdateFrame = (dt) => this.runFrame(dt);
+    this.updateFrameHandle = null;
     this.ballBaseScale = 0.58;
     this.ballImpactTimer = 0;
     this.ballImpactStrength = 0;
@@ -325,7 +326,9 @@ export class PlayCanvasMatchEngine {
     this.ballBaseScale = initialBallScale.x;
     this.homeEntities = [...this.stadium.homePlayers, this.stadium.player];
     this.awayEntities = [...this.stadium.opponents];
-    this.app.on('update', this.onUpdateFrame);
+    this.updateFrameHandle = this.app.on('update', this.onUpdateFrame);
+    // AppBase owns one continuous RAF loop. Match modes pause/resume its renderer
+    // and this engine's update subscription instead of trying to stop/restart it.
     this.app.start();
     this.ready = true;
     this.container.dataset.engine = 'playcanvas';
@@ -333,6 +336,7 @@ export class PlayCanvasMatchEngine {
     this.container.dataset.engineError = '';
     const matchStateReady = this.safeResetMatch();
     if (matchStateReady && this.walkoutRequested) this.beginWalkout();
+    else this.setAppLoopActive(this.mode === 'playing' || this.mode === 'walkout');
     // Use the main-branch procedural player model by default. Imported GLB rigs remain
     // available as an explicit opt-in with ?playerModels=1, but must not replace it silently.
     if (new URLSearchParams(window.location.search).get('playerModels') === '1') {
@@ -742,6 +746,7 @@ export class PlayCanvasMatchEngine {
     this.pendingReset = true;
     if (this.ready) {
       if (this.safeResetMatch() && this.walkoutRequested) this.beginWalkout();
+      else this.setAppLoopActive(false);
     } else if (this.stadium?.walkout) {
       this.stadium.walkout.enabled = false;
     }
@@ -857,6 +862,7 @@ export class PlayCanvasMatchEngine {
 
   beginWalkout() {
     if (!this.ready || !this.stadium?.walkout || !this.home.length || !this.away.length) return;
+    this.setAppLoopActive(true);
     this.walkoutRequested = true;
     this.walkoutState = { elapsed: 0, duration: 17.5 };
     this.mode = 'walkout';
@@ -988,16 +994,35 @@ export class PlayCanvasMatchEngine {
     this.finishWalkout();
   }
 
+  setAppLoopActive(active) {
+    if (!this.app || !this.ready || this.disposed) return;
+
+    if (active) {
+      this.app.timeScale = 1;
+      this.app.autoRender = true;
+      if (!this.updateFrameHandle) {
+        this.updateFrameHandle = this.app.on('update', this.onUpdateFrame);
+      }
+      return;
+    }
+
+    // AppBase has no stop() method. Detach match updates and disable rendering;
+    // the one engine-owned RAF loop remains alive for a later resume.
+    this.app.autoRender = false;
+    this.app.timeScale = 0;
+    this.updateFrameHandle?.off();
+    this.updateFrameHandle = null;
+  }
+
   setMode(mode) {
     this.mode = mode;
     if (mode === 'playing' && this.pendingReset && this.ready) this.safeResetMatch();
     if (!this.app || !this.ready || this.disposed) return;
     if (mode === 'playing' || mode === 'walkout') {
       this.onResize();
-      this.app.start();
+      this.setAppLoopActive(true);
     } else {
-      // Keep the most recent frame frozen on title, pause and game-over screens.
-      this.app.stop();
+      this.setAppLoopActive(false);
     }
   }
 
@@ -2928,7 +2953,7 @@ export class PlayCanvasMatchEngine {
     }
     this.updatePitchIndicators();
     this.pushHud(false);
-    if (this.mode === 'gameover' && this.app) this.app.stop();
+    if (this.mode === 'gameover' && this.app) this.setAppLoopActive(false);
   }
 
   buildWeatherSystem() {
@@ -3292,6 +3317,8 @@ export class PlayCanvasMatchEngine {
     this.canvas.removeEventListener('pointercancel', this.onPointerUp);
     window.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
+    this.updateFrameHandle?.off();
+    this.updateFrameHandle = null;
     this.errorOverlay?.remove();
     this.playStyleBadgeLayer?.remove();
     for (const particle of this.particles) particle.entity.destroy();
