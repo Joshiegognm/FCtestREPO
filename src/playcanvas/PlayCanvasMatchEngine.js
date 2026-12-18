@@ -13,6 +13,7 @@ import {
   computePressureInterceptTarget,
   computeMouseMoveIntent,
   computeAdaptiveRenderScale,
+  shouldUseHighDetailPlayer,
   computePassVelocity,
   computeAcceleratedVelocity,
   computeAiTacticalAction,
@@ -166,6 +167,10 @@ export class PlayCanvasMatchEngine {
     this.particles = [];
     this.particlePool = [];
     this.particleMaterials = new Map();
+    // Reuse player material variants across cards with matching appearance colours.
+    this.playerMaterialVariantCache = new WeakMap();
+    this.playerMaterialVariantCount = 0;
+    this.playerLodTimer = 0;
     this.runtimeFaulted = false;
     this.runtimePhase = 'startup';
     this.frameCount = 0;
@@ -403,6 +408,7 @@ export class PlayCanvasMatchEngine {
       this.applyPlayerCardAppearance(player, club);
     }
     if (this.characterModelCatalog.length) this.applyCharacterModels();
+    this.updatePlayerDetailLevels(true);
   }
 
   async loadCharacterModels() {
@@ -444,6 +450,28 @@ export class PlayCanvasMatchEngine {
     }
   }
 
+  getPlayerMaterialVariant(source, diffuseColor, emissiveColor = null) {
+    if (!source || typeof source.clone !== 'function') return source;
+    const diffuseKey = String(diffuseColor || '').toLowerCase();
+    const emissiveKey = String(emissiveColor || '').toLowerCase();
+    const key = diffuseKey + '|' + emissiveKey;
+    let variants = this.playerMaterialVariantCache.get(source);
+    if (!variants) {
+      variants = new Map();
+      this.playerMaterialVariantCache.set(source, variants);
+    }
+    const cached = variants.get(key);
+    if (cached) return cached;
+
+    const material = source.clone();
+    if (diffuseColor) material.diffuse = hexColor(diffuseColor);
+    if (emissiveColor !== null) material.emissive = hexColor(emissiveColor);
+    material.update();
+    variants.set(key, material);
+    this.playerMaterialVariantCount += 1;
+    return material;
+  }
+
   applyPlayerCardAppearance(player, club) {
     const unit = player.entity;
     const name = unit.name;
@@ -456,14 +484,9 @@ export class PlayCanvasMatchEngine {
     const tintChild = (suffix, color) => {
       const child = unit.findByName(name + suffix);
       if (!child?.render?.material || !color) return;
-      const previous = child.render.material;
-      const source = child.__fcBaseMaterial || previous;
+      const source = child.__fcBaseMaterial || child.render.material;
       child.__fcBaseMaterial = source;
-      const material = source.clone();
-      material.diffuse = hexColor(color);
-      material.update();
-      child.render.material = material;
-      if (previous !== source) previous.destroy();
+      child.render.material = this.getPlayerMaterialVariant(source, color);
     };
     tintChild(' torso / jersey', kitColour);
     tintChild(' waist / lower torso', kitColour);
@@ -541,16 +564,12 @@ export class PlayCanvasMatchEngine {
       if (part) part.enabled = style === pattern || style === 'badge';
       if (part) {
         const trimColor = isKeeper ? (player.team === 'home' ? '#facc15' : '#38bdf8') : (club.secondaryColor || '#ffffff');
-        const previous = part.render?.material;
-        const source = part.__fcBaseMaterial || previous;
+        const source = part.__fcBaseMaterial || part.render?.material;
         if (source && part.render) {
           part.__fcBaseMaterial = source;
-          const material = source.clone();
-          material.diffuse = hexColor(style === 'badge' ? (isKeeper ? '#ffffff' : trimColor) : trimColor);
-          material.emissive = isKeeper && style !== 'badge' ? hexColor(trimColor) : new pc.Color(0, 0, 0);
-          material.update();
-          part.render.material = material;
-          if (previous && previous !== source) previous.destroy();
+          const diffuseColor = style === 'badge' ? (isKeeper ? '#ffffff' : trimColor) : trimColor;
+          const emissiveColor = isKeeper && style !== 'badge' ? trimColor : '#000000';
+          part.render.material = this.getPlayerMaterialVariant(source, diffuseColor, emissiveColor);
         }
       }
     }
@@ -581,10 +600,25 @@ export class PlayCanvasMatchEngine {
     const facialHairStyle = faceSeed % 5;
     if (moustache) moustache.enabled = facialHairStyle === 1 || facialHairStyle === 3;
     if (chinBeard) chinBeard.enabled = facialHairStyle === 2 || facialHairStyle === 4;
-    const afroCurls = unit.children.flatMap((child) => child.children || [])
-      .flatMap((child) => child.children || [])
-      .filter((child) => child.name.startsWith(name + ' afro curl '));
-    for (const curl of afroCurls) curl.enabled = hairStyle === 'afro';
+    const headPivot = unit.findByName(name + ' head pivot');
+    if (hairStyle === 'afro' && headPivot && !unit.__fcAfroCurls && hair?.render?.material) {
+      unit.__fcAfroCurls = [];
+      for (let curl = 0; curl < 18; curl += 1) {
+        const angle = (curl / 18) * Math.PI * 2;
+        const radius = curl % 3 === 0 ? 0.105 : 0.078;
+        const curlEntity = new pc.Entity(name + ' afro curl ' + curl);
+        curlEntity.addComponent('render', { type: 'sphere', material: hair.render.material });
+        curlEntity.setLocalPosition(
+          Math.cos(angle) * radius,
+          0.13 + (curl % 4) * 0.012,
+          -0.012 + Math.sin(angle) * radius * 0.82,
+        );
+        curlEntity.setLocalScale(0.078, 0.078, 0.078);
+        headPivot.addChild(curlEntity);
+        unit.__fcAfroCurls.push(curlEntity);
+      }
+    }
+    for (const curl of unit.__fcAfroCurls || []) curl.enabled = hairStyle === 'afro';
     if (hairFringe) hairFringe.enabled = hairStyle !== 'buzz';
     if (hairVolume) hairVolume.enabled = hairStyle === 'afro';
     if (longHair) longHair.enabled = hairStyle === 'long';
@@ -609,6 +643,59 @@ export class PlayCanvasMatchEngine {
         baseScale[1] * styleScale[1],
         baseScale[2] * styleScale[2]
       );
+    }
+    this.preparePlayerDetailLod(player);
+  }
+
+  preparePlayerDetailLod(player) {
+    const unit = player.entity;
+    if (!unit) return;
+    const fineDetailTokens = [
+      ' eye socket', ' eye white', ' left eye', ' right eye', ' pupil',
+      ' eyebrow', ' nose bridge', ' nose tip', ' nostril', ' mouth',
+      ' upper lip', ' chin detail', ' left cheek', ' right cheek',
+      ' left ear', ' right ear', ' afro curl ', ' hair fringe',
+      ' hair volume', ' sideburn', ' moustache', ' chin beard',
+      ' kit vertical stripe', ' kit centre stripe', ' kit chest band',
+      ' kit sash', ' kit shoulder', ' kit side panel', ' kit sleeve cuff',
+      ' kit badge', ' finger ', ' thumb', ' wrist', ' boot stripe',
+      ' boot sole', ' boot stud', ' quadriceps', ' knee cap', ' calf',
+    ];
+    const details = [];
+    const visit = (parent) => {
+      for (const child of parent.children || []) {
+        if (child.render && fineDetailTokens.some((token) => child.name.includes(token))) {
+          child.__fcLodBaseEnabled = child.enabled !== false;
+          details.push(child);
+        }
+        visit(child);
+      }
+    };
+    visit(unit);
+    unit.__fcLodParts = details;
+    unit.__fcHighDetail = null;
+  }
+
+  updatePlayerDetailLevels(force = false) {
+    if (!this.cameraEntity || !this.players.length) return;
+    const cameraPosition = this.cameraEntity.getPosition();
+    for (const player of this.players) {
+      const unit = player.entity;
+      const details = unit?.__fcLodParts;
+      if (!details?.length) continue;
+      const position = unit.getPosition();
+      const distance = Math.hypot(
+        position.x - cameraPosition.x,
+        position.y - cameraPosition.y,
+        position.z - cameraPosition.z,
+      );
+      const selected = player.team === 'home' && player.index === this.activeIndex;
+      const highDetail = shouldUseHighDetailPlayer(distance, selected, this.owner === player, 34);
+      if (!force && unit.__fcHighDetail === highDetail) continue;
+      unit.__fcHighDetail = highDetail;
+      for (const part of details) {
+        part.enabled = highDetail && part.__fcLodBaseEnabled;
+      }
     }
   }
 
@@ -1372,6 +1459,7 @@ export class PlayCanvasMatchEngine {
         style: player.kickStyle,
         diveForward: player.diveForward,
         diveReach: player.diveReach,
+        speed: moving,
       }
     );
 
@@ -2826,6 +2914,11 @@ export class PlayCanvasMatchEngine {
       }
     }
     this.updateCamera(dt);
+    this.playerLodTimer += dt;
+    if (this.playerLodTimer >= 0.25) {
+      this.playerLodTimer = 0;
+      this.updatePlayerDetailLevels();
+    }
     this.updatePitchIndicators();
     this.pushHud(false);
     if (this.mode === 'gameover' && this.app) this.app.stop();
