@@ -19,6 +19,21 @@ const APPEARANCE_PRESETS: Record<string, PlayerAppearance> = {
   afroTall: { skinTone: '#7a4b2c', hairColor: '#121212', hairStyle: 'afro', bootColor: '#38bdf8' },
 };
 
+const LEFT_FOOTED_NAMES = new Set([
+  'angel di maria', 'arjen robben', 'david silva', 'diego maradona',
+  'edinson cavani', 'gareth bale', 'hiroshi nakata', 'james rodriguez',
+  'lionel messi', 'marcelo', 'mesut ozil', 'mohamed salah',
+  'robin van persie', 'roberto carlos', 'ryan giggs', 'rivaldo',
+  'stoichkov', 'alessandro del piero', 'recoba',
+]);
+const TWO_FOOTED_NAMES = new Set(['santi cazorla', 'ousmane dembele']);
+
+function preferredFootFor(name: string): PlayerCard['preferredFoot'] {
+  const normalized = name.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
+  if (TWO_FOOTED_NAMES.has(normalized)) return 'both';
+  return LEFT_FOOTED_NAMES.has(normalized) ? 'left' : 'right';
+}
+
 function posGroupOf(pos: SpecificPosition): PositionGroup {
   if (pos === 'GK') return 'GK';
   if (pos === 'LB' || pos === 'CB' || pos === 'RB') return 'DEF';
@@ -94,6 +109,7 @@ function makePlayer(
     rarity,
     skillMoves,
     weakFoot: ovr >= 90 ? 5 : ovr >= 86 ? 4 : 3,
+    preferredFoot: preferredFootFor(name),
     basePrice,
     jerseyNumber,
     appearance: APPEARANCE_PRESETS[appearanceKey] || APPEARANCE_PRESETS.euroLight,
