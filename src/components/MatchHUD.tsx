@@ -119,8 +119,8 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
         </div>
       </div>
 
-      {/* Transient Goal / Kickoff / Skill / PlayStyle Broadcast Banner */}
-      {(hud.bannerText || hud.activeSkillLabel || hud.activePlayStyleFlash) && (
+      {/* Transient Goal / Kickoff / Skill Banner */}
+      {(hud.bannerText || hud.activeSkillLabel) && (
         <div className="self-center flex flex-col items-center gap-1.5 my-auto">
           {hud.bannerText && (
             <div className="anim-banner-pop bg-[#090d16]/92 border-2 border-amber-400 px-8 py-3 rounded-md text-center shadow-2xl">
@@ -132,25 +132,6 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
                   {hud.bannerSubtext}
                 </div>
               )}
-            </div>
-          )}
-          {hud.activePlayStyleFlash && !hud.bannerText && (
-            <div
-              className={`anim-banner-pop px-4 py-1 rounded border text-xs font-extrabold uppercase tracking-wider shadow-lg ${
-                hud.activePlayStyleFlash.tier === 'gold_plus'
-                  ? 'bg-gradient-to-r from-amber-300 via-fuchsia-400 to-amber-300 text-slate-950 border-white'
-                  : hud.activePlayStyleFlash.tier === 'gold'
-                    ? 'bg-amber-400 text-slate-950 border-amber-200'
-                    : 'bg-slate-200 text-slate-950 border-white'
-              }`}
-            >
-              {hud.activePlayStyleFlash.label}
-              {hud.activePlayStyleFlash.tier === 'gold_plus'
-                ? '++'
-                : hud.activePlayStyleFlash.tier === 'gold'
-                  ? '+'
-                  : ''}{' '}
-              ACTIVATED
             </div>
           )}
           {hud.activeSkillLabel && !hud.bannerText && (
