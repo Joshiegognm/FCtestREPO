@@ -819,8 +819,10 @@ export function buildStadium(app) {
         type: 'directional',
         color: new pc.Color(1.0, 0.92, 0.78),
         intensity: 1.55,
-        castShadows: true,
-        shadowResolution: 1024,
+        // The pitch already has soft contact-shadow meshes. A full 1024px
+        // directional shadow map is a disproportionate cost on integrated GPUs.
+        castShadows: false,
+        shadowResolution: 512,
         shadowBias: 0.08
     });
     sun.setEulerAngles(48, 32, 0);
