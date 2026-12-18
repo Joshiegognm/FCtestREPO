@@ -177,10 +177,12 @@ test('Blitz Curler is a separate PlayStyle and requires 50% finesse charge withi
   const style = [{ id: 'blitz_curler' as const, tier: 'silver' as const }];
   const finesseOnly = [{ id: 'finesse' as const, tier: 'gold_plus' as const }];
   const blitz = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.5, 92, 'finesse', () => 0.5, style, 'right');
+  const centerAimedBlitz = computeShotVelocity(30, 0, HALF_LENGTH, 1, 0, 0.65, 95, 'finesse', () => 0.5, style, 'right');
   const regularFinesse = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.9, 92, 'finesse', () => 0.5, finesseOnly, 'right');
   const underpowered = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.49, 92, 'finesse', () => 0.5, style, 'right');
   const tooFar = computeShotVelocity(0, 8, HALF_LENGTH, 1, -0.3, 0.9, 92, 'finesse', () => 0.5, style, 'right');
   assert.equal(blitz.blitzCurler, true);
+  assert.equal(centerAimedBlitz.blitzCurler, true, 'an accurately aimed central target must still activate Blitz Curler');
   assert.ok(Math.abs(blitz.spinY) > 75, 'signature side-spin should be far stronger than a standard finesse shot');
   assert.ok(blitz.topSpin > 60, 'signature shot should include forward topspin');
   assert.equal(regularFinesse.blitzCurler, false, 'Finesse alone must not unlock Blitz Curler');
@@ -366,6 +368,28 @@ test('computeDribbleTouch pushes ball via velocity rather than teleporting and r
   });
   assert.ok(slowTouch.vx > 1, 'Dribble touch accelerates ball forward');
   assert.ok(sprintTouch.vx > slowTouch.vx, 'Sprint dribble gives a longer knock-on touch');
+});
+
+test('dribble touch carries the ball across the inside foot on hard turns and cut-ins', () => {
+  const base = {
+    playerX: 0,
+    playerZ: 0,
+    playerVx: 5.5,
+    playerVz: 0,
+    facing: 0,
+    ballX: 0.42,
+    ballZ: 0,
+    ballVx: 4.5,
+    ballVz: 0,
+    driStat: 94,
+    isSprinting: true,
+    lateralOffset: 0,
+    dt: 1 / 60,
+  };
+  const straight = computeDribbleTouch({ ...base, turnRate: 0 });
+  const hardCut = computeDribbleTouch({ ...base, turnRate: 2.6 });
+  assert.ok(hardCut.vz > straight.vz + 1.0, 'left cut must move the next touch onto the inside foot');
+  assert.ok(hardCut.vx < straight.vx, 'hard cut must shorten the forward touch rather than knock the ball away');
 });
 
 test('resolveTackleContest protects against behind-back steals and knocks ball loose on clean frontal tackle', () => {
