@@ -841,6 +841,7 @@ export class PlayCanvasMatchEngine {
     player.facing = teamSideSign > 0 ? 0 : Math.PI;
     player.visualYaw = teamSideSign > 0 ? Math.PI / 2 : -Math.PI / 2;
     player.turnRate = 0;
+    player.dribbleTurnRate = 0;
     player.stamina = 100;
     player.decisionTimer = 0.12 + Math.random() * 0.25;
     player.aiDecisionTimer = 0.12 + Math.random() * 0.18;
@@ -1345,7 +1346,15 @@ export class PlayCanvasMatchEngine {
     const agility = clamp((player.card.stats.dri || 70) / 100, 0.45, 1.05);
     const speedPenalty = movingSpeed > 6 ? 0.62 : movingSpeed > 4.2 ? 0.78 : 1;
     const maxTurnRate = (2.15 + agility * 1.25) * speedPenalty;
-    player.facing += clamp(facingDelta, -maxTurnRate * dt, maxTurnRate * dt);
+    const appliedFacingStep = clamp(facingDelta, -maxTurnRate * dt, maxTurnRate * dt);
+    player.facing += appliedFacingStep;
+    // Keep a smoothed physical yaw rate for the inside-foot dribble controller.
+    player.dribbleTurnRate = damp(
+      player.dribbleTurnRate || 0,
+      appliedFacingStep / Math.max(0.001, dt),
+      9.5,
+      dt
+    );
 
     const targetYaw = Math.atan2(Math.cos(player.facing), Math.sin(player.facing));
     let angleDiff = targetYaw - player.visualYaw;
@@ -1467,7 +1476,9 @@ export class PlayCanvasMatchEngine {
             ? 'kick'
             : player.skillTimer > 0
               ? 'skill'
-              : locomotionAction;
+              : this.owner === player && moving > 0.35
+                ? 'dribble'
+                : locomotionAction;
     const actionPhase = player.diveTimer > 0
       ? clamp(1 - player.diveTimer / Math.max(0.01, player.diveDuration), 0, 1)
       : player.kickTimer > 0
@@ -1752,22 +1763,26 @@ export class PlayCanvasMatchEngine {
     if (!this.owner && !this.canUserPlayBall(shooter)) return;
     this.owner = shooter;
     const attackSign = this.teamAttackSign(shooter.team);
+    const shotOriginX = shooter.x + Math.cos(shooter.facing) * 0.75;
+    const shotOriginZ = shooter.z + Math.sin(shooter.facing) * 0.75;
     let aimX = attackSign;
     let aimZ = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
-      ? this.mouseTarget.z - this.ball.z
+      ? this.mouseTarget.z - shotOriginZ
       : (this.ball.z > 0 ? -0.65 : 0.65);
     if (this.mouseTarget.valid && this.keyBindings.mouseAimEnabled) {
-      const dx = this.mouseTarget.x - this.ball.x;
-      const dz = this.mouseTarget.z - this.ball.z;
-      if (Math.abs(dx) > 0.2) aimX = dx;
-      if (Math.abs(dz) > 0.2) aimZ = dz;
+      const dx = this.mouseTarget.x - shotOriginX;
+      const dz = this.mouseTarget.z - shotOriginZ;
+      if (Math.hypot(dx, dz) > 0.25) {
+        aimX = dx;
+        aimZ = dz;
+      }
     }
     const finesseTier = getPlayStyleTier(shooter.card.playstyles || [], 'finesse');
     const powerTier = getPlayStyleTier(shooter.card.playstyles || [], 'powershot');
     const trivelaTier = getPlayStyleTier(shooter.card.playstyles || [], 'trivela');
     const strikingFoot = chooseStrikeFoot(attackSign, shooter.z, shooter.card.preferredFoot || 'right');
     const velocity = computeShotVelocity(
-      shooter.x, shooter.z, attackSign * HALF_LENGTH, aimX, aimZ,
+      shotOriginX, shotOriginZ, attackSign * HALF_LENGTH, aimX, aimZ,
       clamp(power01, 0.15, 1), shooter.card.stats.sho, mode,
       Math.random, shooter.card.playstyles, strikingFoot
     );
@@ -1796,9 +1811,9 @@ export class PlayCanvasMatchEngine {
       this.ballTrailColor = 0xfacc15;
     }
     this.ballTrailAccum = 0;
-    this.ball.x = shooter.x + Math.cos(shooter.facing) * 0.75;
+    this.ball.x = shotOriginX;
     this.ball.y = BALL_RADIUS + 0.08;
-    this.ball.z = shooter.z + Math.sin(shooter.facing) * 0.75;
+    this.ball.z = shotOriginZ;
     this.ball.vx = velocity.vx;
     this.ball.vy = velocity.vy;
     this.ball.vz = velocity.vz;
@@ -2132,10 +2147,11 @@ export class PlayCanvasMatchEngine {
           const aimDx = goalX - player.x;
           const aimDz = decision.aimCornerZ - player.z;
           const finesseTier = getPlayStyleTier(player.card.playstyles || [], 'finesse');
+          const blitzCurlerTier = getPlayStyleTier(player.card.playstyles || [], 'blitz_curler');
           const powerTier = getPlayStyleTier(player.card.playstyles || [], 'powershot');
           const shotMode = powerTier
             ? 'power'
-            : (finesseTier || Math.random() > 0.5) ? 'finesse' : 'normal';
+            : blitzCurlerTier || finesseTier || Math.random() > 0.5 ? 'finesse' : 'normal';
           const shot = computeShotVelocity(
             player.x, player.z, goalX, aimDx, aimDz,
             0.72 + Math.random() * 0.24,
@@ -2148,7 +2164,12 @@ export class PlayCanvasMatchEngine {
           this.lastShotFinesseTier = shotMode === 'finesse'
             ? (finesseTier || getPlayStyleTier(player.card.playstyles || [], 'trivela'))
             : null;
+          this.lastShotWasBlitzCurler = Boolean(shot.blitzCurler);
+          this.lastShotPlayerName = player.card.shortName;
           this.owner = null;
+          this.ball.x = player.x + Math.cos(player.facing) * 0.75;
+          this.ball.y = BALL_RADIUS + 0.08;
+          this.ball.z = player.z + Math.sin(player.facing) * 0.75;
           this.ball.vx = shot.vx;
           this.ball.vy = shot.vy;
           this.ball.vz = shot.vz;
@@ -2232,30 +2253,6 @@ export class PlayCanvasMatchEngine {
           soundEngine.playKick(0.42);
           this.spawnParticles(this.ball.x, 0.1, this.ball.z, 6, 0xfca5a5, 3.2);
         }
-      }
-
-      if (this.owner === player && player.kickTimer <= 0 && player.stumbleTimer <= 0) {
-        const touch = computeDribbleTouch({
-          playerX: player.x,
-          playerZ: player.z,
-          playerVx: player.vx,
-          playerVz: player.vz,
-          facing: player.facing,
-          ballX: this.ball.x,
-          ballZ: this.ball.z,
-          ballVx: this.ball.vx,
-          ballVz: this.ball.vz,
-          driStat: player.card.stats.dri,
-          isSprinting: aiSprint,
-          lateralOffset: 0,
-          dt,
-          technicalTier: getPlayStyleTier(player.card.playstyles || [], 'technical'),
-          rapidTier: getPlayStyleTier(player.card.playstyles || [], 'rapid'),
-        });
-        this.ball.vx = touch.vx;
-        this.ball.vz = touch.vz;
-        this.ball.lastTouchTeam = player.team;
-        this.ball.lastTouchPlayerName = player.card.shortName;
       }
 
       if (decisionDue && player.aiDecisionTimer <= 0) {
@@ -2386,6 +2383,7 @@ export class PlayCanvasMatchEngine {
     const targetX = pressureTarget?.x ?? (user.x + movementX * 8);
     const targetZ = pressureTarget?.z ?? (user.z + movementZ * 8);
     const sprint = (this.heldKeys.has(kb.sprint) || Boolean(pressureTarget)) && user.stamina > 8;
+    user.aiSprint = sprint;
     const mouseFacingTarget = pressureTarget || (!keyboardActive && this.keyBindings.mouseAimEnabled &&
       this.mouseTarget.valid && this.mouseMoved ? { x: this.mouseTarget.x, z: this.mouseTarget.z } : null);
 
@@ -2442,33 +2440,6 @@ export class PlayCanvasMatchEngine {
       this.tryTackle(user, user.tackleTimer > 0);
     }
 
-    if (this.owner === user) {
-      const touch = computeDribbleTouch({
-        playerX: user.x, playerZ: user.z, playerVx: user.vx, playerVz: user.vz,
-        facing: user.facing, ballX: this.ball.x, ballZ: this.ball.z,
-        ballVx: this.ball.vx, ballVz: this.ball.vz,
-        driStat: user.card.stats.dri, isSprinting: sprint,
-        lateralOffset: user.skillTimer > 0 && user.skillKind
-          ? Math.sin((user.skillTimer / getSkillMoveProfile(user.skillKind).duration) * Math.PI) *
-            getSkillMoveProfile(user.skillKind).lateralShift *
-            (getPlayStyleTier(user.card.playstyles || [], 'technical') === 'gold_plus' ? 1.45 :
-             getPlayStyleTier(user.card.playstyles || [], 'technical') === 'gold' ? 1.3 :
-             getPlayStyleTier(user.card.playstyles || [], 'technical') === 'silver' ? 1.15 : 1) *
-            (user.skillDir || 1)
-          : 0,
-        dt,
-        technicalTier: getPlayStyleTier(user.card.playstyles || [], 'technical'),
-        rapidTier: getPlayStyleTier(user.card.playstyles || [], 'rapid'),
-      });
-      this.ball.vx = touch.vx;
-      this.ball.vz = touch.vz;
-      const lead = sprint ? 0.82 : 0.58;
-      this.ball.x = user.x + Math.cos(user.facing) * lead;
-      this.ball.z = user.z + Math.sin(user.facing) * lead;
-      this.ball.y = BALL_RADIUS;
-      this.ball.vy = 0;
-    }
-
     if (this.owner !== user && this.owner?.team === 'away') {
       const gap = Math.hypot(this.owner.x - user.x, this.owner.z - user.z);
       if (gap < 2.45 && user.actionCooldown <= 0 && (user.tackleTimer > 0 || this.middlePressing)) {
@@ -2522,13 +2493,49 @@ export class PlayCanvasMatchEngine {
     if (this.owner) {
       const player = this.owner;
       if (player.team === 'home' && player.index !== this.activeIndex) this.activeIndex = player.index;
-      const offset = player === this.currentUser() && this.shielding ? 0.52 : 0.64;
-      this.ball.x = player.x + Math.cos(player.facing) * offset;
-      this.ball.z = player.z + Math.sin(player.facing) * offset;
+
+      const technicalTier = getPlayStyleTier(player.card.playstyles || [], 'technical');
+      const skillProfile = player.skillTimer > 0 && player.skillKind
+        ? getSkillMoveProfile(player.skillKind)
+        : null;
+      const skillOffset = skillProfile
+        ? Math.sin((player.skillTimer / skillProfile.duration) * Math.PI) *
+          skillProfile.lateralShift *
+          (technicalTier === 'gold_plus' ? 1.45 : technicalTier === 'gold' ? 1.3 : technicalTier === 'silver' ? 1.15 : 1) *
+          (player.skillDir || 1)
+        : 0;
+      const isUser = player === this.currentUser();
+      const sprinting = isUser
+        ? this.heldKeys.has(this.keyBindings.sprint) && player.stamina > 8
+        : Boolean(player.aiSprint) && player.stamina > 8;
+
+      // One shared touch controller handles human and AI possession. The ball is
+      // allowed to roll from its velocity; it is no longer teleported to a fixed
+      // position in front of the carrier every frame.
+      const touch = computeDribbleTouch({
+        playerX: player.x,
+        playerZ: player.z,
+        playerVx: player.vx,
+        playerVz: player.vz,
+        facing: player.facing,
+        ballX: this.ball.x,
+        ballZ: this.ball.z,
+        ballVx: this.ball.vx,
+        ballVz: this.ball.vz,
+        driStat: player.card.stats.dri,
+        isSprinting: sprinting,
+        lateralOffset: skillOffset,
+        turnRate: player.dribbleTurnRate || 0,
+        dt,
+        technicalTier,
+        rapidTier: getPlayStyleTier(player.card.playstyles || [], 'rapid'),
+      });
+      this.ball.vx = touch.vx;
+      this.ball.vz = touch.vz;
+      this.ball.x += this.ball.vx * dt;
+      this.ball.z += this.ball.vz * dt;
       this.ball.y = BALL_RADIUS;
-      this.ball.vx = player.vx;
       this.ball.vy = 0;
-      this.ball.vz = player.vz;
       this.ball.spinY *= Math.exp(-3 * dt);
       this.ball.topSpin = (this.ball.topSpin || 0) * Math.exp(-3 * dt);
       this.ball.lastTouchTeam = player.team;
