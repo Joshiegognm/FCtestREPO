@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
+  CloudRain,
   Coins,
   Dumbbell,
   Flame,
@@ -8,6 +9,8 @@ import {
   PackageOpen,
   Search,
   ShoppingBag,
+  Snowflake,
+  Sun,
   Sparkles,
   Users,
   X,
@@ -44,6 +47,7 @@ import {
   FormationName,
   MarketListing,
   MatchConfig,
+  MatchWeather,
   OwnedPlayer,
   PackType,
   PlayerCard,
@@ -60,6 +64,8 @@ interface UltimateTeamHubProps {
   ut: UltimateTeamState;
   onUpdateUt: (next: UltimateTeamState) => void;
   onStartFutMatch: (config: MatchConfig) => void;
+  weather: MatchWeather;
+  onChangeWeather: (weather: MatchWeather) => void;
   onClose: () => void;
 }
 
@@ -95,6 +101,8 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
   ut,
   onUpdateUt,
   onStartFutMatch,
+  weather,
+  onChangeWeather,
   onClose,
 }) => {
   const [tab, setTab] = useState<UtTab>('squad');
@@ -653,6 +661,38 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                     <Flame className="w-3 h-3 inline mr-1" />
                     Bot 100+ {overdriveBot ? 'ON' : 'OFF'}
                   </button>
+
+                  <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-700 rounded-lg p-0.5" role="radiogroup" aria-label="FUT match weather">
+                    {(['sunny', 'rain', 'snow'] as const).map((weatherId) => {
+                      const active = weather === weatherId;
+                      const Icon = weatherId === 'rain' ? CloudRain : weatherId === 'snow' ? Snowflake : Sun;
+                      return (
+                        <button
+                          key={weatherId}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          aria-label={`Weather ${weatherId}`}
+                          title={`Weather: ${weatherId[0].toUpperCase()}${weatherId.slice(1)}`}
+                          onClick={() => {
+                            soundEngine.playMenuClick();
+                            onChangeWeather(weatherId);
+                          }}
+                          className={`p-1.5 rounded cursor-pointer transition-colors ${
+                            active
+                              ? weatherId === 'sunny'
+                                ? 'bg-amber-400/20 text-amber-200'
+                                : weatherId === 'rain'
+                                  ? 'bg-sky-500/25 text-sky-200'
+                                  : 'bg-cyan-100/20 text-cyan-100'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                        </button>
+                      );
+                    })}
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -666,6 +706,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                         awayClub: opp,
                         difficulty: overdriveBot ? 'world-class' : 'professional',
                         halfDurationSec: 75,
+                        weather,
                       });
                     }}
                     className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg font-extrabold uppercase tracking-wider cursor-pointer transition-transform hover:-translate-y-0.5"
@@ -917,7 +958,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
           </div>
         )}
 
-        {/* TAB 2: TRAINING LAB & 11 PLAYSTYLES (++ UPGRADES + 100+ UNCAPPED RATINGS) */}
+        {/* TAB 2: TRAINING LAB & 15 OUTFIELD / GK PLAYSTYLES (++ UPGRADES + 100+ UNCAPPED RATINGS) */}
         {tab === 'train' && (
           <div className="anim-tab flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
             {/* Roster List */}
@@ -925,7 +966,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
               <div className="px-4 py-3 border-b border-white/10">
                 <div className="text-sm font-bold text-white">Select Club Player to Train</div>
                 <div className="text-xs text-slate-400">
-                  Uncapped Over-100 OVR · +1 OVR / 5 Lv · 11 PlayStyles (Silver / Gold+ / ++)
+                  Uncapped Over-100 OVR · +1 OVR / 5 Lv · 15 Outfield & GK PlayStyles (Silver / Gold+ / ++)
                 </div>
               </div>
               <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
@@ -1158,13 +1199,13 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                         </div>
                       </div>
 
-                      {/* 11 PlayStyles + PlayStyle++ Foundry (Lv 15+) */}
+                      {/* 15 Outfield & Goalkeeper PlayStyles + PlayStyle++ Foundry (Lv 15+) */}
                       <div className="bg-slate-950/85 border border-white/10 rounded-xl p-4 space-y-3">
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <div className="flex items-center gap-2">
                             <Sparkles className="w-4 h-4 text-amber-400" />
                             <h3 className="font-display text-2xl font-extrabold uppercase text-white">
-                              PlayStyle++ Foundry ({PLAYSTYLE_LIST.length} Styles · Silver → Gold+ → ++)
+                              PlayStyle++ Foundry ({PLAYSTYLE_LIST.length} Outfield &amp; GK · Silver → Gold+ → ++)
                             </h3>
                           </div>
                           <div
@@ -1184,7 +1225,14 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                          {PLAYSTYLE_LIST.map((ps) => {
+                          {[...PLAYSTYLE_LIST]
+                            .sort((a, b) => {
+                              const isGkSelected = selectedEffectiveCard.posGroup === 'GK';
+                              const aMatch = isGkSelected ? (a.roleHint === 'gk' ? 0 : 1) : a.roleHint === 'gk' ? 1 : 0;
+                              const bMatch = isGkSelected ? (b.roleHint === 'gk' ? 0 : 1) : b.roleHint === 'gk' ? 1 : 0;
+                              return aMatch - bMatch;
+                            })
+                            .map((ps) => {
                             const tier = getPlayStyleTier(selectedEffectiveCard.playstyles, ps.id);
                             const isPlusPlus = tier === 'gold_plus';
                             const isGold = tier === 'gold';
@@ -1208,17 +1256,26 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                                       ? '#f59e0b'
                                       : isSilver
                                         ? '#cbd5e1'
-                                        : '#1e293b',
+                                        : ps.roleHint === 'gk' && selectedEffectiveCard.posGroup === 'GK'
+                                          ? '#1e3a5f'
+                                          : '#1e293b',
                                 }}
                               >
                                 <div>
                                   <div className="flex items-center justify-between gap-2">
-                                    <span
-                                      className="text-xs font-extrabold uppercase tracking-wider"
-                                      style={{ color: ps.accentColor }}
-                                    >
-                                      {ps.name}
-                                    </span>
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span
+                                        className="text-xs font-extrabold uppercase tracking-wider truncate"
+                                        style={{ color: ps.accentColor }}
+                                      >
+                                        {ps.name}
+                                      </span>
+                                      {ps.roleHint === 'gk' && (
+                                        <span className="px-1 py-0.5 rounded bg-sky-950 border border-sky-500/50 text-sky-300 text-[9px] font-black uppercase">
+                                          GK
+                                        </span>
+                                      )}
+                                    </div>
                                     {isPlusPlus ? (
                                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-300 via-fuchsia-400 to-amber-300 text-slate-950 text-[10px] font-black uppercase">
                                         <Zap className="w-3 h-3" />
