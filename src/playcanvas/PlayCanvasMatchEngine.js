@@ -1201,7 +1201,7 @@ export class PlayCanvasMatchEngine {
         ? 'power'
         : this.heldKeys.has(kb.finesseMod) ? 'finesse' : 'shoot';
       this.beginCharge(mode, 'key');
-    } else if (code === kb.finesseMod && this.chargingAction === 'shoot' && this.chargeSource === 'key') {
+    } else if (code === kb.finesseMod && this.chargingAction === 'shoot' && ['key', 'mouse-right'].includes(this.chargeSource)) {
       this.chargingAction = 'finesse';
     } else if (code === kb.finesseMod && ['pass', 'through', 'lob'].includes(this.chargingAction)) {
       this.chargingAction = 'finesse-' + this.chargingAction;
