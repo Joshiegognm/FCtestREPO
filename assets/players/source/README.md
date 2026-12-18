@@ -2,10 +2,12 @@
 
 Put **one humanoid source model per file** in this folder, then commit and push it to your working branch.
 
-Supported source formats:
+Supported **unrigged mesh** source formats:
 - `.glb` / `.gltf`
 - `.fbx`
 - `.obj`
+
+Do not put an already-rigged model in this folder. Upload existing skinned GLBs directly to `public/assets/players/`, then register them with `python3 tools/rigging/register_player.py --id MODEL_ID --role outfield`.
 
 The GitHub Actions workflow will:
 1. Import the source mesh with Blender.
