@@ -1862,6 +1862,7 @@ export interface DribbleTouchInput {
   isSprinting: boolean;
   lateralOffset: number;
   dt: number;
+  turnRate?: number;
   technicalTier?: PlayStyleTier | null;
   rapidTier?: PlayStyleTier | null;
 }
@@ -1892,26 +1893,34 @@ export function computeDribbleTouch(input: DribbleTouchInput): { vx: number; vz:
         : input.rapidTier === 'silver'
           ? 0.08
           : 0;
-  const leadDist = input.isSprinting
+  // Turn rate is the player's real yaw velocity in radians per second. During a cut,
+  // shift the next touch toward the inside foot and pull the ball slightly closer.
+  const turnRate = Math.max(-3.4, Math.min(3.4, input.turnRate || 0));
+  const turnIntensity = Math.min(1, Math.abs(turnRate) / 2.35);
+  const turnSign = Math.sign(turnRate);
+  const baseLeadDist = input.isSprinting
     ? Math.max(0.68, 0.92 + (1 - Math.min(1.15, driNorm)) * 0.22 - rapidTighten)
     : Math.min(0.68, 0.48 + playerSpeed * 0.025);
+  const leadDist = Math.max(0.38, baseLeadDist - turnIntensity * (0.10 + Math.min(0.06, playerSpeed * 0.008)));
+  const insideFootOffset = turnSign * turnIntensity * (0.16 + Math.min(0.12, playerSpeed * 0.018));
+  const lateralTouchOffset = input.lateralOffset + insideFootOffset;
 
-  const targetX = input.playerX + fX * leadDist + pX * input.lateralOffset;
-  const targetZ = input.playerZ + fZ * leadDist + pZ * input.lateralOffset;
+  const targetX = input.playerX + fX * leadDist + pX * lateralTouchOffset;
+  const targetZ = input.playerZ + fZ * leadDist + pZ * lateralTouchOffset;
 
   const errX = targetX - input.ballX;
   const errZ = targetZ - input.ballZ;
 
   // Responsive touch spring (velocity-driven so ball rolls naturally across turf instead of teleporting)
-  const stiffness = 10 + driNorm * 9.5 + (techBonus > 0 ? 4 : 0);
-  const desiredVx = input.playerVx * 1.03 + errX * stiffness;
-  const desiredVz = input.playerVz * 1.03 + errZ * stiffness;
+  const stiffness = 12 + driNorm * 8.5 + (techBonus > 0 ? 3 : 0);
+  const desiredVx = input.playerVx * 1.02 + errX * stiffness;
+  const desiredVz = input.playerVz * 1.02 + errZ * stiffness;
 
-  const maxTouchSpeed = Math.max(8, playerSpeed * 1.45 + 6);
+  const maxTouchSpeed = Math.max(7.2, playerSpeed * 1.48 + 4.8);
   const desiredSpd = Math.hypot(desiredVx, desiredVz);
   const clampScale = desiredSpd > maxTouchSpeed ? maxTouchSpeed / desiredSpd : 1;
 
-  const blend = 1 - Math.exp(-(14 + driNorm * 10) * input.dt);
+  const blend = 1 - Math.exp(-(12 + driNorm * 8) * input.dt);
   return {
     vx: input.ballVx + (desiredVx * clampScale - input.ballVx) * blend,
     vz: input.ballVz + (desiredVz * clampScale - input.ballVz) * blend,
@@ -2102,7 +2111,7 @@ export function computeShotVelocity(
   // Blitz Curler is a separate PlayStyle: Finesse input alone cannot grant it.
   const blitzCurler = Boolean(blitzCurlerTier) &&
     mode === 'finesse' && clampedPower >= 0.5 &&
-    goalDist <= 35 && facingGoal && Math.abs(lateralTarget) >= 1;
+    goalDist <= 35 && facingGoal;
   const finesseMultiplier = finesseTier === 'gold_plus' ? 2.35 :
     finesseTier === 'gold' ? 1.62 : finesseTier === 'silver' ? 1 : 0.24;
   const trivelaMultiplier = trivelaTier === 'gold_plus' ? 2 :
@@ -2136,7 +2145,8 @@ export function computeShotVelocity(
   let dirX = blitzCurler ? gx : forwardDot > 0.15 ? gx * 0.58 + ax * 0.42 : ax;
   let dirZ = blitzCurler ? gz : forwardDot > 0.15 ? gz * 0.58 + az * 0.42 : az;
 
-  const precisionMult = mode === 'finesse' && finesseTier === 'gold_plus' ? 0.22 :
+  const precisionMult = blitzCurler ? 0.04 :
+    mode === 'finesse' && finesseTier === 'gold_plus' ? 0.22 :
     mode === 'finesse' && finesseTier === 'gold' ? 0.4 :
     mode === 'finesse' && finesseTier === 'silver' ? 0.68 : 1;
   const clampedStatSpread = Math.max(4, 100 - Math.min(96, shootingStat));
