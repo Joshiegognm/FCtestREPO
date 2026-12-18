@@ -711,12 +711,12 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
     // Posts are treated as rounded cylinders; the crossbar as a rounded horizontal cylinder.
     for (const goalSign of [-1, 1]) {
       const goalX = goalSign * HALF_LENGTH;
-      for (const postZ of [-HALF_GOAL_WIDTH, HALF_GOAL_WIDTH]) {
+      for (const postZ of [-(HALF_GOAL_WIDTH + GOAL_FRAME_RADIUS), HALF_GOAL_WIDTH + GOAL_FRAME_RADIUS]) {
         const dx = ball.x - goalX;
         const dz = ball.z - postZ;
         const dist = Math.hypot(dx, dz);
         const minDist = BALL_RADIUS + GOAL_FRAME_RADIUS;
-        if (dist < minDist && ball.y < GOAL_HEIGHT + minDist && dist > 0.0001) {
+        if (dist < minDist && ball.y < GOAL_HEIGHT + GOAL_FRAME_RADIUS + BALL_RADIUS && dist > 0.0001) {
           const nx = dx / dist;
           const nz = dz / dist;
           ball.x = goalX + nx * minDist;
@@ -732,14 +732,14 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
 
       if (Math.abs(ball.z) <= HALF_GOAL_WIDTH + GOAL_FRAME_RADIUS) {
         const dx = ball.x - goalX;
-        const dy = ball.y - GOAL_HEIGHT;
+        const dy = ball.y - (GOAL_HEIGHT + GOAL_FRAME_RADIUS);
         const dist = Math.hypot(dx, dy);
         const minDist = BALL_RADIUS + GOAL_FRAME_RADIUS;
         if (dist < minDist && dist > 0.0001) {
           const nx = dx / dist;
           const ny = dy / dist;
           ball.x = goalX + nx * minDist;
-          ball.y = GOAL_HEIGHT + ny * minDist;
+          ball.y = GOAL_HEIGHT + GOAL_FRAME_RADIUS + ny * minDist;
           const dot = ball.vx * nx + ball.vy * ny;
           if (dot < 0) {
             ball.vx -= 1.55 * dot * nx;
@@ -751,8 +751,8 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
     }
 
     // The whole ball must clear the frame before a goal counts.
-    const clearHalfWidth = HALF_GOAL_WIDTH - BALL_RADIUS - GOAL_FRAME_RADIUS;
-    const clearHeight = GOAL_HEIGHT - BALL_RADIUS - GOAL_FRAME_RADIUS;
+    const clearHalfWidth = HALF_GOAL_WIDTH - BALL_RADIUS;
+    const clearHeight = GOAL_HEIGHT - BALL_RADIUS;
     if (Math.abs(ball.z) < clearHalfWidth && ball.y < clearHeight) {
       if (ball.x > HALF_LENGTH + BALL_RADIUS) {
         ball.vx *= 0.22;
