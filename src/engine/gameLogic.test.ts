@@ -174,8 +174,8 @@ test('paused match loop keeps the stadium rendered without simulating', () => {
 });
 
 test('Blitz Curler requires a 50% finesse charge within 35 metres', () => {
-  const blitz = computeShotVelocity(25, 8, HALF_LENGTH, 1, -0.3, 0.5, 92, 'finesse', () => 0.5, [], 'right');
-  const underpowered = computeShotVelocity(25, 8, HALF_LENGTH, 1, -0.3, 0.49, 92, 'finesse', () => 0.5, [], 'right');
+  const blitz = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.5, 92, 'finesse', () => 0.5, [], 'right');
+  const underpowered = computeShotVelocity(30, 8, HALF_LENGTH, 1, -0.3, 0.49, 92, 'finesse', () => 0.5, [], 'right');
   const tooFar = computeShotVelocity(0, 8, HALF_LENGTH, 1, -0.3, 0.9, 92, 'finesse', () => 0.5, [], 'right');
   assert.equal(blitz.blitzCurler, true);
   assert.ok(Math.abs(blitz.spinY) > 75, 'signature side-spin should be far stronger than a standard finesse shot');
