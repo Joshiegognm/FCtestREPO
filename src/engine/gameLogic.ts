@@ -887,7 +887,7 @@ export function computePassVelocity(
     speed = Math.sqrt(arrivalSpeed * arrivalSpeed + 2 * rollingDeceleration * distance);
     speed = Math.max(6.4, Math.min(type === 'through' ? 19.5 : 18.0, speed));
     flightTime = Math.max(0.1, (speed - arrivalSpeed) / rollingDeceleration);
-    vy = type === 'through' ? 0.58 + power * 0.36 : 0.02;
+    vy = type === 'through' ? 0.58 + power * 0.36 : 0;
     landingRetention = 0.48;
   }
 
@@ -1846,8 +1846,10 @@ export function computeShotVelocity(
   const gx = toGoalX / launchDistance;
   const gz = toGoalZ / launchDistance;
   const forwardDot = gx * ax + gz * az;
-  let dirX = forwardDot > 0.15 ? gx * 0.94 + ax * 0.06 : ax;
-  let dirZ = forwardDot > 0.15 ? gz * 0.94 + az * 0.06 : az;
+  // Preserve deliberate far-post aim instead of pulling every shot back toward
+  // the centre of the goal; the goal-plane vector remains the stronger guide.
+  let dirX = forwardDot > 0.15 ? gx * 0.58 + ax * 0.42 : ax;
+  let dirZ = forwardDot > 0.15 ? gz * 0.58 + az * 0.42 : az;
 
   // Slight human variance reduced by shooting stat (safe for 100+ shooting) & Finesse/Trivela tier
   const precisionMult =
