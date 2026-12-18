@@ -85,7 +85,9 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
       }, delay),
     );
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [packName, cards, tier]);
+  // The modal is mounted once for each newly opened pack. Do not restart the cinematic when a card is quick-sold from the summary.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
