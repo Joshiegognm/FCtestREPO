@@ -29,7 +29,7 @@ const LEFT_FOOTED_NAMES = new Set([
 const TWO_FOOTED_NAMES = new Set(['santi cazorla', 'ousmane dembele']);
 
 function preferredFootFor(name: string): PlayerCard['preferredFoot'] {
-  const normalized = name.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
+  const normalized = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (TWO_FOOTED_NAMES.has(normalized)) return 'both';
   return LEFT_FOOTED_NAMES.has(normalized) ? 'left' : 'right';
 }
