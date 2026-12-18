@@ -23,6 +23,7 @@ import {
   computeGkTarget,
   computePassTarget,
   computeShotVelocity,
+  getMatchLoopPolicy,
   computeSmoothCameraTarget,
   getPlayStyleTier,
   getWeatherProfile,
@@ -44,7 +45,7 @@ const freshStats = () => ({
 });
 const emptyBall = () => ({
   x: 0, y: BALL_RADIUS, z: 0, vx: 0, vy: 0, vz: 0,
-  spinY: 0, rollingDeceleration: 3.0, landingRetention: 0.48,
+  spinY: 0, topSpin: 0, rollingDeceleration: 3.0, landingRetention: 0.48,
   lastTouchTeam: null, lastTouchPlayerName: '',
 });
 const hexColor = (value) => {
@@ -63,6 +64,7 @@ const hexColor = (value) => {
  */
 const PLAYSTYLE_BADGE_MARKS = {
   finesse: { short: 'FIN', path: 'M3 16c4-8 8-10 18-10M15 3l6 3-4 5' },
+  blitz_curler: { short: 'BLITZ', path: 'M3 18c5-11 10-14 18-12M15 3l6 3-3 6M4 21h16' },
   powershot: { short: 'PWR', path: 'M13 2L5 14h6l-1 8 9-12h-6l1-8z' },
   tikitaka: { short: 'TIKI', path: 'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3' },
   technical: { short: 'TEC', path: 'M12 2l7 7-7 13L5 9zM5 9h14' },
@@ -182,6 +184,7 @@ export class PlayCanvasMatchEngine {
     this.ballTrailTimer = 0;
     this.ballTrailAccum = 0;
     this.ballTrailColor = 0xfacc15;
+    this.ballTrailStyle = 'normal';
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'pc-match-canvas';
     this.canvas.setAttribute('aria-label', 'PlayCanvas 3D football match');
@@ -336,7 +339,7 @@ export class PlayCanvasMatchEngine {
     this.container.dataset.engineError = '';
     const matchStateReady = this.safeResetMatch();
     if (matchStateReady && this.walkoutRequested) this.beginWalkout();
-    else this.setAppLoopActive(this.mode === 'playing' || this.mode === 'walkout');
+    else this.setAppLoopActive();
     // Use the main-branch procedural player model by default. Imported GLB rigs remain
     // available as an explicit opt-in with ?playerModels=1, but must not replace it silently.
     if (new URLSearchParams(window.location.search).get('playerModels') === '1') {
@@ -746,7 +749,7 @@ export class PlayCanvasMatchEngine {
     this.pendingReset = true;
     if (this.ready) {
       if (this.safeResetMatch() && this.walkoutRequested) this.beginWalkout();
-      else this.setAppLoopActive(false);
+      else this.setAppLoopActive();
     } else if (this.stadium?.walkout) {
       this.stadium.walkout.enabled = false;
     }
@@ -862,10 +865,10 @@ export class PlayCanvasMatchEngine {
 
   beginWalkout() {
     if (!this.ready || !this.stadium?.walkout || !this.home.length || !this.away.length) return;
-    this.setAppLoopActive(true);
+    this.mode = 'walkout';
+    this.setAppLoopActive();
     this.walkoutRequested = true;
     this.walkoutState = { elapsed: 0, duration: 17.5 };
-    this.mode = 'walkout';
     this.stadium.walkout.enabled = true;
     if (this.stadium?.aimMarker) this.stadium.aimMarker.enabled = false;
     for (const player of this.players) {
@@ -994,36 +997,20 @@ export class PlayCanvasMatchEngine {
     this.finishWalkout();
   }
 
-  setAppLoopActive(active) {
+  setAppLoopActive() {
     if (!this.app || !this.ready || this.disposed) return;
-
-    if (active) {
-      this.app.timeScale = 1;
-      this.app.autoRender = true;
-      if (!this.updateFrameHandle) {
-        this.updateFrameHandle = this.app.on('update', this.onUpdateFrame);
-      }
-      return;
-    }
-
-    // AppBase has no stop() method. Detach match updates and disable rendering;
-    // the one engine-owned RAF loop remains alive for a later resume.
-    this.app.autoRender = false;
-    this.app.timeScale = 0;
-    this.updateFrameHandle?.off();
-    this.updateFrameHandle = null;
+    const policy = getMatchLoopPolicy(this.mode);
+    this.app.timeScale = policy.simulation ? 1 : 0;
+    // Keep the frozen stadium visible while the pause menu is open.
+    this.app.autoRender = policy.render;
   }
 
   setMode(mode) {
     this.mode = mode;
     if (mode === 'playing' && this.pendingReset && this.ready) this.safeResetMatch();
     if (!this.app || !this.ready || this.disposed) return;
-    if (mode === 'playing' || mode === 'walkout') {
-      this.onResize();
-      this.setAppLoopActive(true);
-    } else {
-      this.setAppLoopActive(false);
-    }
+    if (mode === 'playing' || mode === 'walkout') this.onResize();
+    this.setAppLoopActive();
   }
 
   setCameraPreset(preset) {
@@ -1213,6 +1200,8 @@ export class PlayCanvasMatchEngine {
         ? 'power'
         : this.heldKeys.has(kb.finesseMod) ? 'finesse' : 'shoot';
       this.beginCharge(mode, 'key');
+    } else if (code === kb.finesseMod && this.chargingAction === 'shoot' && this.chargeSource === 'key') {
+      this.chargingAction = 'finesse';
     } else if (code === kb.finesseMod && ['pass', 'through', 'lob'].includes(this.chargingAction)) {
       this.chargingAction = 'finesse-' + this.chargingAction;
     } else if (code === kb.finesseMod && user && (this.owner === user || this.canUserPlayBall(user))) {
@@ -1711,6 +1700,8 @@ export class PlayCanvasMatchEngine {
     this.ball.vy = velocity.vy;
     this.ball.vz = velocity.vz;
     this.ball.spinY = velocity.spinY;
+    this.ball.topSpin = 0;
+    this.ballTrailStyle = 'normal';
     this.ball.rollingDeceleration = velocity.rollingDeceleration;
     this.ball.landingRetention = velocity.landingRetention;
     this.ball.lastTouchTeam = passer.team;
@@ -1775,9 +1766,17 @@ export class PlayCanvasMatchEngine {
     );
     this.lastShotPowerTier = powerTier;
     this.lastShotFinesseTier = finesseTier;
+    this.ballTrailStyle = velocity.blitzCurler ? 'blitz' : 'normal';
     if (mode === 'power' && powerTier) this.triggerPlayStyleFlash('POWER SHOT', powerTier, '#f97316', 'powershot', shooter);
     if (mode === 'finesse' && finesseTier) this.triggerPlayStyleFlash('FINESSE', finesseTier, '#a78bfa', 'finesse', shooter);
-    if (mode === 'finesse') {
+    if (mode === 'finesse' && velocity.blitzCurler) {
+      this.ballTrailTimer = 1.55;
+      this.ballTrailColor = 0x22d3ee;
+      this.triggerPlayStyleFlash('BLITZ CURLER', 'signature', '#22d3ee', 'blitz_curler', shooter);
+      this.bannerText = 'BLITZ CURLER';
+      this.bannerSubtext = 'SHOWTIME CONTROLLED SHOT';
+      this.bannerTimer = 0.85;
+    } else if (mode === 'finesse') {
       this.ballTrailTimer = finesseTier === 'gold_plus' ? 1.45 : finesseTier ? 1.15 : 0.72;
       this.ballTrailColor = finesseTier ? 0xc084fc : trivelaTier ? 0x38bdf8 : 0xfacc15;
     } else if (mode === 'power') {
@@ -1798,6 +1797,7 @@ export class PlayCanvasMatchEngine {
     this.ball.vy = velocity.vy;
     this.ball.vz = velocity.vz;
     this.ball.spinY = velocity.spinY;
+    this.ball.topSpin = velocity.topSpin || 0;
     this.ball.rollingDeceleration = mode === 'power' ? 3.5 : 3.1;
     this.ball.landingRetention = mode === 'power' ? 0.34 : mode === 'finesse' ? 0.46 : 0.42;
     this.ball.lastTouchTeam = shooter.team;
@@ -2147,6 +2147,12 @@ export class PlayCanvasMatchEngine {
           this.ball.vy = shot.vy;
           this.ball.vz = shot.vz;
           this.ball.spinY = shot.spinY;
+          this.ball.topSpin = shot.topSpin || 0;
+          this.ballTrailStyle = shot.blitzCurler ? 'blitz' : 'normal';
+          if (shot.blitzCurler) {
+            this.ballTrailTimer = 1.4;
+            this.ballTrailColor = 0x22d3ee;
+          }
           this.ball.lastTouchTeam = player.team;
           this.ball.lastTouchPlayerName = player.card.shortName;
           this.triggerKickAnimation(player, 0.42, 'shot');
@@ -2497,10 +2503,14 @@ export class PlayCanvasMatchEngine {
     if (this.ballTrailTimer > 0) {
       this.ballTrailTimer = Math.max(0, this.ballTrailTimer - dt);
       this.ballTrailAccum += dt;
-      if (this.ballTrailAccum >= 0.04 && Math.hypot(this.ball.vx, this.ball.vz) > 10) {
-        this.ballTrailAccum = 0;
-        this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 2, this.ballTrailColor, 1.4);
+      const blitzTrail = this.ballTrailStyle === 'blitz';
+      const interval = blitzTrail ? 0.022 : 0.04;
+      if (this.ballTrailAccum >= interval && Math.hypot(this.ball.vx, this.ball.vz) > 10) {
+        this.ballTrailAccum = blitzTrail ? this.ballTrailAccum % interval : 0;
+        if (blitzTrail) this.spawnBallTrailPoint();
+        else this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 2, this.ballTrailColor, 1.4);
       }
+      if (this.ballTrailTimer <= 0) this.ballTrailStyle = 'normal';
     }
     if (this.owner) {
       const player = this.owner;
@@ -2513,6 +2523,7 @@ export class PlayCanvasMatchEngine {
       this.ball.vy = 0;
       this.ball.vz = player.vz;
       this.ball.spinY *= Math.exp(-3 * dt);
+      this.ball.topSpin = (this.ball.topSpin || 0) * Math.exp(-3 * dt);
       this.ball.lastTouchTeam = player.team;
       this.ball.lastTouchPlayerName = player.card.name;
       this.stats[player.team === 'home' ? 'homePossessionTicks' : 'awayPossessionTicks'] += dt;
@@ -2540,6 +2551,8 @@ export class PlayCanvasMatchEngine {
         this.ball.vy = 0;
         this.ball.vz = 0;
         this.ball.spinY = 0;
+        this.ball.topSpin = 0;
+        this.ballTrailStyle = 'normal';
         this.ball.y = BALL_RADIUS;
         this.ball.rollingDeceleration = 3.2;
         this.ball.landingRetention = 0.46;
@@ -2577,7 +2590,7 @@ export class PlayCanvasMatchEngine {
       this.stadium.ball.rotate(
         this.ball.vz * dt * spinRate,
         this.ball.spinY * dt * 0.65,
-        -this.ball.vx * dt * spinRate
+        -this.ball.vx * dt * spinRate + (this.ball.topSpin || 0) * dt * 0.06
       );
     }
     if (this.stadium?.ballShadow) {
@@ -2814,6 +2827,7 @@ export class PlayCanvasMatchEngine {
 
   runFrame(dt) {
     if (this.disposed || !this.ready || this.runtimeFaulted) return;
+    if (!getMatchLoopPolicy(this.mode).simulation) return;
     this.runtimePhase = 'match update';
     try {
       this.update(dt);
@@ -2953,7 +2967,7 @@ export class PlayCanvasMatchEngine {
     }
     this.updatePitchIndicators();
     this.pushHud(false);
-    if (this.mode === 'gameover' && this.app) this.setAppLoopActive(false);
+    if (this.mode === 'gameover' && this.app) this.setAppLoopActive();
   }
 
   buildWeatherSystem() {
@@ -3108,6 +3122,39 @@ export class PlayCanvasMatchEngine {
     return material;
   }
 
+  spawnBallTrailPoint() {
+    if (!this.app || this.disposed) return;
+    const maxActive = 64;
+    if (this.particles.length >= maxActive) {
+      const oldest = this.particles.shift();
+      oldest.entity.enabled = false;
+      this.particlePool.push(oldest);
+    }
+    let particle = this.particlePool.pop();
+    const material = this.particleMaterial(this.ballTrailColor);
+    if (!particle) {
+      const entity = new pc.Entity('Blitz Curler trail point');
+      entity.addComponent('render', { type: 'sphere', material });
+      this.app.root.addChild(entity);
+      particle = { entity, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.28, baseSize: 0.06 };
+    }
+    const size = 0.055 + Math.random() * 0.012;
+    particle.entity.render.material = material;
+    particle.entity.enabled = true;
+    particle.entity.setLocalScale(size, size, size);
+    particle.x = this.ball.x;
+    particle.y = this.ball.y;
+    particle.z = this.ball.z;
+    particle.vx = 0;
+    particle.vy = 0;
+    particle.vz = 0;
+    particle.life = 0.28;
+    particle.maxLife = 0.28;
+    particle.baseSize = size;
+    particle.entity.setPosition(particle.x, particle.y, particle.z);
+    this.particles.push(particle);
+  }
+
   spawnParticles(x, y, z, count = 8, color = 0xfacc15, speed = 3.5) {
     if (!this.app || this.disposed) return;
     const maxActive = 64;
@@ -3196,7 +3243,7 @@ export class PlayCanvasMatchEngine {
       const name = document.createElement('span');
       name.textContent = icon.short;
       const tierMark = document.createElement('span');
-      tierMark.textContent = tier === 'gold_plus' ? '++' : tier === 'gold' ? '+' : 'S';
+      tierMark.textContent = tier === 'signature' ? 'SHOWTIME' : tier === 'gold_plus' ? '++' : tier === 'gold' ? '+' : 'S';
       tierMark.style.cssText = 'font-size:9px;color:' + (tier === 'gold_plus' ? '#fbbf24' : tier === 'gold' ? '#fcd34d' : '#cbd5e1') + ';';
       badge.append(mark, name, tierMark);
       this.playStyleBadgeElement = badge;
