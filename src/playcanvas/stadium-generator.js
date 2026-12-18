@@ -283,9 +283,12 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     box(torso, name + ' kit vertical stripe right', [0.24, 0.47, 0.333], [0.13, 0.78, 0.035], mats.kitPattern);
     box(torso, name + ' kit centre stripe', [0, 0.47, 0.338], [0.15, 0.78, 0.036], mats.kitPattern);
     box(torso, name + ' kit chest band', [0, 0.58, 0.345], [0.72, 0.20, 0.035], mats.kitPattern);
+    box(torso, name + ' kit shoulder left', [-0.31, 0.74, 0.16], [0.20, 0.27, 0.22], mats.kitPattern);
+    box(torso, name + ' kit shoulder right', [0.31, 0.74, 0.16], [0.20, 0.27, 0.22], mats.kitPattern);
     box(torso, name + ' kit sash', [0, 0.46, 0.35], [0.16, 1.10, 0.038], mats.kitPattern, [0, 0, -24]);
     box(torso, name + ' kit side panel left', [-0.33, 0.12, 0.02], [0.065, 0.68, 0.42], mats.kitPattern);
     box(torso, name + ' kit side panel right', [0.33, 0.12, 0.02], [0.065, 0.68, 0.42], mats.kitPattern);
+    sphere(torso, name + ' kit badge', [-0.23, 0.66, 0.34], [0.085, 0.11, 0.045], mats.kitPattern);
 
     box(unit, name + ' shorts', [0, 0.72, 0], [0.69, 0.42, 0.60], shorts);
     box(unit, name + ' shorts waistband', [0, 0.94, 0], [0.66, 0.09, 0.58], mats.trim);
@@ -299,6 +302,7 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
         sphere(pivot, name + sideName + ' shoulder cap', [0, 0.015, 0.015], [0.25, 0.26, 0.27], shirt);
         capsule(pivot, name + sideName + ' upper arm', [0, -0.29, 0], [0.20, 0.58, 0.21], shirt);
         box(pivot, name + sideName + ' sleeve cuff', [0, -0.52, 0], [0.22, 0.10, 0.23], mats.trim);
+        box(pivot, name + (side < 0 ? ' kit sleeve cuff left' : ' kit sleeve cuff right'), [0, -0.52, 0.125], [0.22, 0.10, 0.04], mats.kitPattern);
         sphere(pivot, name + sideName + ' elbow', [0, -0.59, 0], [0.145, 0.15, 0.15], mats.skin);
 
         const forearm = new pc.Entity(name + sideName + ' forearm / elbow pivot');
@@ -384,6 +388,10 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     if (animateImportedCharacter(unit, phase, intensity, action, direction, kickData)) return;
     if (!unit?.rig) return;
     const amount = Math.max(0, Math.min(1, intensity));
+    if (action !== 'kick') {
+        unit.rig.leftFoot?.setLocalEulerAngles(0, 0, 0);
+        unit.rig.rightFoot?.setLocalEulerAngles(0, 0, 0);
+    }
     const swing = Math.sin(phase) * amount * 24;
     const counterSwing = -swing;
     const kneeLeft = Math.max(0, Math.sin(phase + 0.55)) * amount * 36;
@@ -505,6 +513,10 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         swingLeg.setLocalEulerAngles(kickAngle, 0, 0);
         plantShin.setLocalEulerAngles(8 + windUp * 10, 0, 0);
         swingShin.setLocalEulerAngles(kickKnee, 0, 0);
+        const swingFoot = kickingFoot > 0 ? unit.rig.rightFoot : unit.rig.leftFoot;
+        const plantFoot = kickingFoot > 0 ? unit.rig.leftFoot : unit.rig.rightFoot;
+        swingFoot?.setLocalEulerAngles(-10 - followThrough * 28 + windUp * 12, 0, 0);
+        plantFoot?.setLocalEulerAngles(5, 0, 0);
         unit.rig.leftArm.setLocalEulerAngles(-28 - windUp * 12, 0, -24);
         unit.rig.rightArm.setLocalEulerAngles(-28 - windUp * 12, 0, 24);
         unit.rig.leftForearm.setLocalEulerAngles(-14, 0, 0);
@@ -575,6 +587,8 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     unit.rig.rightArm.setLocalEulerAngles(swing * 0.72, 0, 0);
     unit.rig.leftForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
     unit.rig.rightForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
+    unit.rig.leftFoot?.setLocalEulerAngles(Math.max(0, Math.sin(phase + 0.65)) * amount * 13, 0, 0);
+    unit.rig.rightFoot?.setLocalEulerAngles(Math.max(0, Math.sin(phase + Math.PI + 0.65)) * amount * 13, 0, 0);
     unit.rig.torso.setLocalPosition(0, 1.30 + Math.abs(Math.sin(phase * 2)) * amount * 0.035, 0);
     unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2 + (unit.__turnRate || 0) * 24);
 }
