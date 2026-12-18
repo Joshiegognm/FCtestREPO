@@ -8,6 +8,8 @@ import {
   HALF_GOAL_WIDTH,
   HALF_LENGTH,
   HALF_WIDTH,
+  chooseStrikeFoot,
+  computePassVelocity,
   computeAcceleratedVelocity,
   computeAiTacticalAction,
   computeBestSwitchTarget,
@@ -52,6 +54,20 @@ const hexColor = (value) => {
  * It deliberately reuses the original football rules, player database,
  * formations, card attributes, and React HUD callbacks.
  */
+const PLAYSTYLE_BADGE_MARKS = {
+  finesse: { short: 'FIN', path: 'M3 16c4-8 8-10 18-10M15 3l6 3-4 5' },
+  powershot: { short: 'PWR', path: 'M13 2L5 14h6l-1 8 9-12h-6l1-8z' },
+  tikitaka: { short: 'TIKI', path: 'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3' },
+  technical: { short: 'TEC', path: 'M12 2l7 7-7 13L5 9zM5 9h14' },
+  bruiser: { short: 'BRU', path: 'M12 2l8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5zM8 12h8' },
+  trivela: { short: 'TRI', path: 'M4 17c2-9 9-13 16-10M15 4l5 3-4 4' },
+  deadball: { short: 'DB', path: 'M4 18c4-12 11-14 16-9M15 5l5 4-5 3M4 21h16' },
+  intercept: { short: 'INT', path: 'M3 12h18M12 3l-5 9 5 9 5-9z' },
+  rapid: { short: 'RPD', path: 'M2 8h12M5 12h13M2 16h12M16 5l5 7-5 7' },
+  quickstep: { short: 'QK', path: 'M5 19l4-8 3 4 7-11M14 4h5v5' },
+  relentless: { short: 'REL', path: 'M12 3a9 9 0 1 0 9 9M12 7v5l4 2M17 3h4v4' },
+};
+
 export class PlayCanvasMatchEngine {
   constructor(container, callbacks, initialKeyBindings, initialCamera) {
     this.container = container;
@@ -98,6 +114,9 @@ export class PlayCanvasMatchEngine {
     this.ballTrailAccum = 0;
     this.playStyleFlash = null;
     this.playStyleFlashTimer = 0;
+    this.playStyleBadgePlayer = null;
+    this.playStyleBadgeTimer = 0;
+    this.playStyleBadgeElement = null;
     this.shielding = false;
     this.elapsed = 0;
     this.matchElapsed = 0;
@@ -147,6 +166,12 @@ export class PlayCanvasMatchEngine {
     });
     this.container.style.position = 'relative';
     this.container.appendChild(this.canvas);
+    this.playStyleBadgeLayer = document.createElement('div');
+    Object.assign(this.playStyleBadgeLayer.style, {
+      position: 'absolute', inset: '0', overflow: 'hidden',
+      pointerEvents: 'none', zIndex: '6',
+    });
+    this.container.appendChild(this.playStyleBadgeLayer);
     this.errorOverlay = document.createElement('pre');
     this.errorOverlay.setAttribute('role', 'alert');
     Object.assign(this.errorOverlay.style, {
@@ -874,7 +899,7 @@ export class PlayCanvasMatchEngine {
     const mode = this.chargingAction;
     const power = this.shotCharge;
     const user = this.currentUser();
-    if (['pass', 'through', 'lob'].includes(mode)) {
+    if (['pass', 'through', 'lob', 'finesse-pass', 'finesse-through', 'finesse-lob'].includes(mode)) {
       if (user && (this.owner === user || this.canUserPlayBall(user))) this.executePass(user, mode, power);
     } else if (user && (this.owner === user || this.canUserPlayBall(user))) {
       this.executeShot(user, power, mode === 'shoot' ? 'normal' : mode);
@@ -911,9 +936,10 @@ export class PlayCanvasMatchEngine {
         this.justPressed.add('__MOUSE_LUNGE__');
         return;
       }
-      const type = this.heldKeys.has(this.keyBindings.lobCross)
+      const baseType = this.heldKeys.has(this.keyBindings.lobCross)
         ? 'lob'
         : this.heldKeys.has(this.keyBindings.throughBall) ? 'through' : 'pass';
+      const type = this.heldKeys.has(this.keyBindings.finesseMod) ? 'finesse-' + baseType : baseType;
       if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'mouse-left');
       else this.requestPass(type);
       return;
@@ -971,12 +997,14 @@ export class PlayCanvasMatchEngine {
 
     if (code === kb.switchPlayer || code === 'Tab') this.switchPlayer();
     if (code === kb.pass) {
-      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge('pass', 'key');
-      else this.requestPass('pass');
+      const type = this.heldKeys.has(kb.finesseMod) ? 'finesse-pass' : 'pass';
+      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'key');
+      else this.requestPass(type);
     }
     if (code === kb.throughBall) {
-      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge('through', 'key');
-      else this.requestPass('through');
+      const type = this.heldKeys.has(kb.finesseMod) ? 'finesse-through' : 'through';
+      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'key');
+      else this.requestPass(type);
     }
 
     if (code === kb.shoot) {
@@ -984,12 +1012,15 @@ export class PlayCanvasMatchEngine {
         ? 'power'
         : this.heldKeys.has(kb.finesseMod) ? 'finesse' : 'shoot';
       this.beginCharge(mode, 'key');
+    } else if (code === kb.finesseMod && ['pass', 'through', 'lob'].includes(this.chargingAction)) {
+      this.chargingAction = 'finesse-' + this.chargingAction;
     } else if (code === kb.finesseMod && user && (this.owner === user || this.canUserPlayBall(user))) {
       this.beginCharge('finesse', 'key');
     } else if (code === kb.powerShotMod && user && (this.owner === user || this.canUserPlayBall(user))) {
       this.beginCharge('power', 'key');
     } else if (code === kb.lobCross) {
-      this.beginCharge('lob', 'key');
+      const type = this.heldKeys.has(kb.finesseMod) ? 'finesse-lob' : 'lob';
+      this.beginCharge(type, 'key');
     }
 
     if (code === kb.tackle) {
@@ -1009,23 +1040,32 @@ export class PlayCanvasMatchEngine {
       this.shielding = false;
       this.justPressed.add('__SHIELD_RELEASE__');
     }
-    if (this.mode !== 'playing') return;
-    const source = this.chargeSource;
-    if (source === 'key' && (
-      code === this.keyBindings.shoot || code === this.keyBindings.finesseMod ||
-      code === this.keyBindings.powerShotMod || code === this.keyBindings.lobCross ||
-      code === this.keyBindings.pass || code === this.keyBindings.throughBall
-    )) {
-      const mode = this.chargingAction;
-      if (
-        (code === this.keyBindings.shoot && ['shoot', 'finesse', 'power'].includes(mode)) ||
-        (code === this.keyBindings.finesseMod && mode === 'finesse') ||
-        (code === this.keyBindings.powerShotMod && mode === 'power') ||
-        (code === this.keyBindings.lobCross && mode === 'lob') ||
-        (code === this.keyBindings.pass && mode === 'pass') ||
-        (code === this.keyBindings.throughBall && mode === 'through')
-      ) this.finishCharge('key');
+    if (this.mode !== 'playing' || this.chargeSource !== 'key') return;
+    const mode = this.chargingAction;
+    if (!mode) return;
+
+    // Releasing the finesse modifier while the pass key remains held changes it back
+    // to a standard delivery; releasing the pass key performs the charged action.
+    if (code === this.keyBindings.finesseMod && mode.startsWith('finesse-')) {
+      const baseType = mode.slice('finesse-'.length);
+      const keyForType = baseType === 'through'
+        ? this.keyBindings.throughBall
+        : baseType === 'lob' ? this.keyBindings.lobCross : this.keyBindings.pass;
+      if (this.heldKeys.has(keyForType)) this.chargingAction = baseType;
+      else this.finishCharge('key');
+      return;
     }
+
+    const isPass = ['pass', 'through', 'lob', 'finesse-pass', 'finesse-through', 'finesse-lob'].includes(mode);
+    const basePassType = mode.replace('finesse-', '');
+    const passKey = basePassType === 'through'
+      ? this.keyBindings.throughBall
+      : basePassType === 'lob' ? this.keyBindings.lobCross : this.keyBindings.pass;
+    const shouldFinishShot =
+      (code === this.keyBindings.shoot && ['shoot', 'finesse', 'power'].includes(mode)) ||
+      (code === this.keyBindings.finesseMod && mode === 'finesse') ||
+      (code === this.keyBindings.powerShotMod && mode === 'power');
+    if (shouldFinishShot || (isPass && code === passKey)) this.finishCharge('key');
   }
 
   shotMode() {
@@ -1086,7 +1126,7 @@ export class PlayCanvasMatchEngine {
     this.skillLabel = kind.toUpperCase();
     this.skillTimer = 0.8;
     const technicalTier = getPlayStyleTier(user.card.playstyles || [], 'technical');
-    if (technicalTier) this.triggerPlayStyleFlash('TECHNICAL', technicalTier, '#ec4899');
+    if (technicalTier) this.triggerPlayStyleFlash('TECHNICAL', technicalTier, '#ec4899', 'technical', user);
   }
 
   updatePlayerFacing(player, target, dt, movingSpeed = 0) {
@@ -1336,12 +1376,14 @@ export class PlayCanvasMatchEngine {
     }
   }
 
-  triggerKickAnimation(player, duration, style) {
+  triggerKickAnimation(player, duration, style, strikingFoot = null) {
     if (!player) return;
     player.kickTimer = duration;
     player.kickDuration = duration;
     player.kickStyle = style;
-    player.kickFoot = Math.sin(player.stride) >= 0 ? 1 : -1;
+    player.kickFoot = strikingFoot
+      ? (strikingFoot === 'left' ? -1 : 1)
+      : Math.sin(player.stride) >= 0 ? 1 : -1;
     const impactStrength = style === 'shot' ? 0.9 : style === 'clear' ? 0.82 : style === 'lob' ? 0.68 : 0.48;
     this.triggerBallImpact(impactStrength);
   }
@@ -1367,10 +1409,15 @@ export class PlayCanvasMatchEngine {
     if (!passer || (this.owner && this.owner !== passer)) return;
     if (!this.owner && !this.canUserPlayBall(passer)) return;
     this.owner = passer;
+
     const team = passer.team === 'home' ? this.home : this.away;
     const attackSign = this.teamAttackSign(passer.team);
+    const finessePass = String(type).startsWith('finesse-');
+    const rawType = finessePass ? String(type).slice('finesse-'.length) : type;
+    const passType = ['through', 'lob', 'keeper'].includes(rawType) ? rawType : 'pass';
     const userAiming = passer.team === 'home' && passer.index === this.activeIndex &&
       passer.index !== 0 && this.keyBindings.mouseAimEnabled && this.mouseTarget.valid;
+
     let aimX = attackSign;
     let aimZ = 0;
     if (userAiming) {
@@ -1386,38 +1433,77 @@ export class PlayCanvasMatchEngine {
 
     let targetX = aimPoint?.x ?? passer.x + aimX;
     let targetZ = aimPoint?.z ?? passer.z + aimZ;
+    let receiver = null;
     if (target) {
-      const receiver = team.find((player) => player.index === target.targetIndex);
-      const rawDistance = Math.hypot(target.targetX - passer.x, target.targetZ - passer.z);
-      const nominalSpeed = type === 'keeper' ? 29 : type === 'through' ? 27 : type === 'lob' ? 18.5 : 21.5;
-      const leadTime = clamp(rawDistance / nominalSpeed * 0.55, 0, 0.72);
-      targetX = target.targetX + (receiver?.vx || 0) * leadTime;
-      targetZ = target.targetZ + (receiver?.vz || 0) * leadTime;
+      receiver = team.find((player) => player.index === target.targetIndex) || null;
+      const cursorDistance = aimPoint
+        ? Math.hypot(target.targetX - aimPoint.x, target.targetZ - aimPoint.z)
+        : 0;
+      // A cursor near a player means "pass to him"; a cursor in open grass means
+      // "play into that space". Through balls intentionally use the larger receiver window.
+      const receiverIntent = !aimPoint || cursorDistance <= (passType === 'through' ? 5.5 : 3.8);
+      if (receiver && receiverIntent) {
+        const runDistance = Math.hypot(receiver.x - passer.x, receiver.z - passer.z);
+        const nominalSpeed = passType === 'lob' ? 18 : passType === 'through' ? 21 : 16;
+        const leadTime = clamp(runDistance / nominalSpeed * 0.72, 0, passType === 'through' ? 1.15 : 0.72);
+        targetX = receiver.x + receiver.vx * leadTime;
+        targetZ = receiver.z + receiver.vz * leadTime;
+        if (passType === 'through') {
+          targetX += attackSign * Math.min(2.2, leadTime * 1.8);
+        }
+      }
+    } else if (!aimPoint) {
+      const aimLength = Math.hypot(aimX, aimZ) || 1;
+      targetX = passer.x + (aimX / aimLength) * 18;
+      targetZ = passer.z + (aimZ / aimLength) * 18;
     }
+
     targetX = clamp(targetX, -HALF_LENGTH + 1, HALF_LENGTH - 1);
     targetZ = clamp(targetZ, -HALF_WIDTH + 1, HALF_WIDTH - 1);
-    let dx = targetX - passer.x;
-    let dz = targetZ - passer.z;
-    let distance = Math.hypot(dx, dz);
-    if (distance < 0.1) { dx = attackSign; dz = 0; distance = 1; }
+    const startX = passer.x + Math.cos(passer.facing) * 0.62;
+    const startZ = passer.z + Math.sin(passer.facing) * 0.62;
+    const dx = targetX - startX;
+    const dz = targetZ - startZ;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.1) {
+      targetX = startX + attackSign * 8;
+      targetZ = startZ;
+    }
 
-    const chargeScale = 0.62 + clamp(power01, 0.12, 1) * 0.80;
-    const passStat = 0.88 + (passer.card.stats.pas / 100) * 0.26;
     const tikiTier = getPlayStyleTier(passer.card.playstyles || [], 'tikitaka');
-    const tikiSpeed = tikiTier === 'gold_plus' ? 1.38 : tikiTier === 'gold' ? 1.24 : tikiTier === 'silver' ? 1.12 : 1;
-    const baseSpeed = (type === 'keeper' ? 29 : type === 'through' ? 27 : type === 'lob' ? 18.5 : 21.5) *
-      passStat * tikiSpeed * chargeScale;
-    this.ball.x = passer.x + Math.cos(passer.facing) * 0.7;
+    const deadballTier = getPlayStyleTier(passer.card.playstyles || [], 'deadball');
+    const tikiSpeed = tikiTier === 'gold_plus' ? 1.08
+      : tikiTier === 'gold' ? 1.05 : tikiTier === 'silver' ? 1.02 : 1;
+    const deadballSpeed = passType === 'lob' || passType === 'keeper'
+      ? deadballTier === 'gold_plus' ? 1.06 : deadballTier === 'gold' ? 1.04
+        : deadballTier === 'silver' ? 1.02 : 1
+      : 1;
+    const styleSpeed = tikiSpeed * deadballSpeed;
+    const lateralDirection = Math.sign((targetZ - passer.z) || -Math.sign(passer.z || 1));
+    const curveDirection = Math.sign(lateralDirection * Math.sign(dx || attackSign));
+    const curveSpin = finessePass
+      ? curveDirection * (5.8 + clamp(power01, 0.12, 1) * 1.6)
+      : deadballTier && (passType === 'lob' || passType === 'keeper')
+        ? curveDirection * (deadballTier === 'gold_plus' ? 5.2 : deadballTier === 'gold' ? 4.2 : 3.2)
+        : 0;
+
+    const velocity = computePassVelocity(
+      targetX - startX,
+      targetZ - startZ,
+      power01,
+      passer.card.stats.pas,
+      passType,
+      curveSpin,
+      styleSpeed,
+    );
+
+    this.ball.x = startX;
     this.ball.y = BALL_RADIUS;
-    this.ball.z = passer.z + Math.sin(passer.facing) * 0.7;
-    const maxSpeed = type === 'keeper' || type === 'through' ? 38 : type === 'lob' ? 31 : 34;
-    const passSpeed = Math.min(maxSpeed, Math.max(13, baseSpeed + distance * 0.14));
-    this.ball.vx = (dx / distance) * passSpeed;
-    this.ball.vz = (dz / distance) * passSpeed;
-    this.ball.vy = type === 'keeper' ? 8.5 + clamp(power01, 0.12, 1) * 1.8
-      : type === 'lob' ? 4.8 + clamp(power01, 0.12, 1) * 3.8
-        : type === 'through' ? 1.4 : 0.18;
-    this.ball.spinY = 0;
+    this.ball.z = startZ;
+    this.ball.vx = velocity.vx;
+    this.ball.vy = velocity.vy;
+    this.ball.vz = velocity.vz;
+    this.ball.spinY = velocity.spinY;
     this.ball.lastTouchTeam = passer.team;
     this.ball.lastTouchPlayerName = passer.card.name;
     this.owner = null;
@@ -1426,15 +1512,31 @@ export class PlayCanvasMatchEngine {
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
     this.keeperHoldElapsed = 0;
-    this.triggerKickAnimation(passer, type === 'lob' || type === 'keeper' ? 0.42 : 0.30,
-      type === 'lob' ? 'lob' : type === 'keeper' ? 'clear' : 'pass');
-    if (tikiTier && type !== 'keeper') {
-      this.triggerPlayStyleFlash('TIKI-TAKA', tikiTier, '#10b981');
-      this.ballTrailTimer = tikiTier === 'gold_plus' ? 0.8 : 0.55;
-      this.ballTrailColor = 0x10b981;
-      this.ballTrailAccum = 0;
+
+    const strikingFoot = chooseStrikeFoot(attackSign, passer.z);
+    const kickAnimation = passType === 'lob' || passType === 'keeper' ? 'lob' : 'pass';
+    this.triggerKickAnimation(
+      passer,
+      passType === 'lob' || passType === 'keeper' ? 0.42 : 0.30,
+      passType === 'keeper' ? 'clear' : kickAnimation,
+      strikingFoot,
+    );
+    if (tikiTier && passType !== 'keeper') {
+      this.triggerPlayStyleFlash('TIKI-TAKA', tikiTier, '#10b981', 'tikitaka', passer);
+    } else if (deadballTier && (passType === 'lob' || passType === 'keeper')) {
+      this.triggerPlayStyleFlash('DEAD BALL', deadballTier, '#eab308', 'deadball', passer);
     }
-    soundEngine.playKick(type === 'lob' || type === 'keeper' ? 0.72 : 0.56);
+    if (finessePass) {
+      this.ballTrailTimer = 0.72;
+      this.ballTrailColor = 0xa78bfa;
+    } else if (curveSpin !== 0) {
+      this.ballTrailTimer = 0.60;
+      this.ballTrailColor = 0xeab308;
+    } else {
+      this.ballTrailTimer = 0;
+    }
+    this.ballTrailAccum = 0;
+    soundEngine.playKick(passType === 'lob' || passType === 'keeper' ? 0.72 : 0.56);
     this.syncBall();
   }
 
@@ -1456,15 +1558,16 @@ export class PlayCanvasMatchEngine {
     const finesseTier = getPlayStyleTier(shooter.card.playstyles || [], 'finesse');
     const powerTier = getPlayStyleTier(shooter.card.playstyles || [], 'powershot');
     const trivelaTier = getPlayStyleTier(shooter.card.playstyles || [], 'trivela');
+    const strikingFoot = chooseStrikeFoot(attackSign, shooter.z);
     const velocity = computeShotVelocity(
       shooter.x, shooter.z, attackSign * HALF_LENGTH, aimX, aimZ,
       clamp(power01, 0.15, 1), shooter.card.stats.sho, mode,
-      Math.random, shooter.card.playstyles
+      Math.random, shooter.card.playstyles, strikingFoot
     );
     this.lastShotPowerTier = powerTier;
     this.lastShotFinesseTier = finesseTier;
-    if (mode === 'power' && powerTier) this.triggerPlayStyleFlash('POWER SHOT', powerTier, '#f97316');
-    if (mode === 'finesse' && finesseTier) this.triggerPlayStyleFlash('FINESSE', finesseTier, '#a78bfa');
+    if (mode === 'power' && powerTier) this.triggerPlayStyleFlash('POWER SHOT', powerTier, '#f97316', 'powershot', shooter);
+    if (mode === 'finesse' && finesseTier) this.triggerPlayStyleFlash('FINESSE', finesseTier, '#a78bfa', 'finesse', shooter);
     if (mode === 'finesse') {
       this.ballTrailTimer = finesseTier === 'gold_plus' ? 1.45 : finesseTier ? 1.15 : 0.72;
       this.ballTrailColor = finesseTier ? 0xc084fc : trivelaTier ? 0x38bdf8 : 0xfacc15;
@@ -1491,7 +1594,7 @@ export class PlayCanvasMatchEngine {
     this.owner = null;
     this.passBufferTimer = 0;
     this.passBufferMode = null;
-    this.triggerKickAnimation(shooter, mode === 'power' ? 0.48 : 0.42, 'shot');
+    this.triggerKickAnimation(shooter, mode === 'power' ? 0.48 : 0.42, 'shot', strikingFoot);
     soundEngine.playKick(mode === 'power' ? 0.9 : 0.82);
     if (shooter.team === 'home') {
       this.stats.homeShots += 1;
@@ -1544,7 +1647,7 @@ export class PlayCanvasMatchEngine {
 
     if (result.outcome === 'won') {
       if (tackler.team === 'home' && tacklerBruiser) {
-        this.triggerPlayStyleFlash('BRUISER', tacklerBruiser, '#ef4444');
+        this.triggerPlayStyleFlash('BRUISER', tacklerBruiser, '#ef4444', 'bruiser', tackler);
       }
       carrier.stumbleTimer = Math.max(carrier.stumbleTimer, result.carrierStumble);
       carrier.touchCooldown = 0.45;
@@ -1575,7 +1678,7 @@ export class PlayCanvasMatchEngine {
       );
     } else if (result.outcome === 'shielded') {
       if (carrier.team === 'home' && carrierBruiser) {
-        this.triggerPlayStyleFlash('BRUISER', carrierBruiser, '#ef4444');
+        this.triggerPlayStyleFlash('BRUISER', carrierBruiser, '#ef4444', 'bruiser', carrier);
       }
       tackler.touchCooldown = 0.36;
       tackler.stumbleTimer = Math.max(tackler.stumbleTimer, result.tacklerStumble);
@@ -2474,6 +2577,14 @@ export class PlayCanvasMatchEngine {
       this.playStyleFlashTimer = Math.max(0, this.playStyleFlashTimer - dt);
       if (this.playStyleFlashTimer === 0) this.playStyleFlash = null;
     }
+    if (this.playStyleBadgeTimer > 0) {
+      this.playStyleBadgeTimer = Math.max(0, this.playStyleBadgeTimer - dt);
+      if (this.playStyleBadgeTimer === 0) {
+        this.playStyleBadgePlayer = null;
+        this.playStyleBadgeElement?.remove();
+        this.playStyleBadgeElement = null;
+      }
+    }
 
     if (this.mode === 'walkout') {
       this.updateWalkout(dt);
@@ -2615,11 +2726,41 @@ export class PlayCanvasMatchEngine {
     }
   }
 
-  triggerPlayStyleFlash(label, tier, color) {
+  triggerPlayStyleFlash(label, tier, color, styleId = 'technical', player = this.currentUser()) {
     this.playStyleFlash = { label, tier, color };
     this.playStyleFlashTimer = 1.15;
-    const player = this.currentUser();
-    if (player) this.spawnParticles(player.x, 0.42, player.z, tier === 'gold_plus' ? 12 : tier === 'gold' ? 9 : 6, color, 3.7);
+    this.playStyleBadgePlayer = player || null;
+    this.playStyleBadgeTimer = 1.15;
+    if (player) {
+      const icon = PLAYSTYLE_BADGE_MARKS[styleId] || PLAYSTYLE_BADGE_MARKS.technical;
+      const badge = document.createElement('div');
+      Object.assign(badge.style, {
+        position: 'absolute', left: '0', top: '0',
+        display: 'flex', alignItems: 'center', gap: '6px',
+        padding: '5px 8px 5px 6px', minHeight: '34px',
+        border: '1px solid ' + color,
+        borderRadius: '9px',
+        background: 'linear-gradient(135deg, rgba(8,16,28,.96), rgba(22,32,48,.92))',
+        boxShadow: '0 0 16px ' + color + '66, 0 5px 18px rgba(0,0,0,.45)',
+        color: '#f8fafc', font: '800 10px/1 ui-sans-serif, system-ui',
+        letterSpacing: '.08em', whiteSpace: 'nowrap',
+        transform: 'translate(-50%, -100%)',
+        transition: 'opacity .12s ease',
+        willChange: 'left, top, opacity',
+      });
+      const mark = document.createElement('span');
+      mark.style.cssText = 'width:24px;height:24px;display:grid;place-items:center;border-radius:6px;background:' + color + '22;color:' + color + ';';
+      mark.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + icon.path + '"/></svg>';
+      const name = document.createElement('span');
+      name.textContent = icon.short;
+      const tierMark = document.createElement('span');
+      tierMark.textContent = tier === 'gold_plus' ? '++' : tier === 'gold' ? '+' : 'S';
+      tierMark.style.cssText = 'font-size:9px;color:' + (tier === 'gold_plus' ? '#fbbf24' : tier === 'gold' ? '#fcd34d' : '#cbd5e1') + ';';
+      badge.append(mark, name, tierMark);
+      this.playStyleBadgeElement = badge;
+      this.playStyleBadgeLayer.replaceChildren(badge);
+      this.spawnParticles(player.x, 2.05, player.z, tier === 'gold_plus' ? 8 : tier === 'gold' ? 6 : 4, color, 2.4);
+    }
   }
 
   updatePitchIndicators() {
@@ -2637,6 +2778,38 @@ export class PlayCanvasMatchEngine {
       indicators.possession.enabled = this.owner === player;
       indicators.next.enabled = player.team === 'home' &&
         player.index === this.nextSelectionIndex && player.index !== this.activeIndex;
+    }
+    this.updatePlayStyleBadgePosition();
+  }
+
+  updatePlayStyleBadgePosition() {
+    const badge = this.playStyleBadgeElement;
+    const player = this.playStyleBadgePlayer;
+    if (!badge || !player || this.playStyleBadgeTimer <= 0 || this.mode !== 'playing') {
+      if (badge) badge.style.display = 'none';
+      return;
+    }
+    const camera = this.cameraEntity?.camera;
+    if (!camera || typeof camera.worldToScreen !== 'function') {
+      badge.style.display = 'none';
+      return;
+    }
+    const bounds = this.canvas.getBoundingClientRect();
+    const worldPosition = player.entity.getPosition().clone();
+    worldPosition.y += 2.28;
+    const screenPosition = new pc.Vec3();
+    camera.worldToScreen(worldPosition, screenPosition);
+    const scaleX = bounds.width / Math.max(1, this.canvas.width);
+    const scaleY = bounds.height / Math.max(1, this.canvas.height);
+    const left = screenPosition.x * scaleX;
+    const top = screenPosition.y * scaleY;
+    const visible = Number.isFinite(left) && Number.isFinite(top) &&
+      left >= -80 && left <= bounds.width + 80 && top >= -70 && top <= bounds.height + 30;
+    badge.style.display = visible ? 'flex' : 'none';
+    if (visible) {
+      badge.style.left = left + 'px';
+      badge.style.top = top + 'px';
+      badge.style.opacity = String(Math.min(1, this.playStyleBadgeTimer / 0.18));
     }
   }
 
@@ -2660,12 +2833,10 @@ export class PlayCanvasMatchEngine {
       activePlayerOvr: user?.card.ovr || 85,
       activePlayerLevel: user?.card.level || 0,
       activePlayStyles: user?.card.playstyles || [],
-      activePlayStyleFlash: this.playStyleFlashTimer > 0
-        ? this.playStyleFlash
-        : this.skillTimer > 0 ? { label: this.skillLabel || 'SKILL', tier: 'gold', color: '#facc15' } : null,
+      activePlayStyleFlash: null,
       activeStamina: Math.round(user?.stamina ?? 100),
       shotPower: this.shotCharge,
-      chargingPass: ['pass', 'through', 'lob'].includes(this.chargingAction),
+      chargingPass: ['pass', 'through', 'lob', 'finesse-pass', 'finesse-through', 'finesse-lob'].includes(this.chargingAction),
       ballCarrierName: this.owner?.card.shortName || null,
       ballCarrierNumber: this.owner?.card.jerseyNumber ?? null,
       nextPlayerName: nextPlayer?.card.shortName || null,
@@ -2704,6 +2875,7 @@ export class PlayCanvasMatchEngine {
     window.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
     this.errorOverlay?.remove();
+    this.playStyleBadgeLayer?.remove();
     for (const particle of this.particles) particle.entity.destroy();
     this.particles = [];
     for (const material of this.particleMaterials.values()) material.destroy();
