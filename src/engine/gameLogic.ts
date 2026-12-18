@@ -26,11 +26,12 @@ export const PITCH_LENGTH = 120; // X: -60 to +60
 export const PITCH_WIDTH = 80; // Z: -40 to +40
 export const HALF_LENGTH = PITCH_LENGTH / 2; // 60
 export const HALF_WIDTH = PITCH_WIDTH / 2; // 40
-export const GOAL_WIDTH = 7.6; // slightly generous for crisp arcade-sim satisfaction
+export const GOAL_WIDTH = 7.32; // Regulation goal-mouth width (metres)
 export const HALF_GOAL_WIDTH = GOAL_WIDTH / 2;
-export const GOAL_HEIGHT = 2.6;
+export const GOAL_HEIGHT = 2.44; // Regulation crossbar height (metres)
 export const GOAL_DEPTH = 2.4;
-export const BALL_RADIUS = 0.23;
+export const GOAL_FRAME_RADIUS = 0.06; // 120mm goal frame diameter
+export const BALL_RADIUS = 0.11; // Regulation-size size-5 football (220mm diameter)
 
 /**
  * Move a 2D velocity vector toward a desired velocity without exceeding the
@@ -644,155 +645,150 @@ export interface BallStepResult {
 }
 
 export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
-  const gravity = -19.6; // slightly crisp 2008-2017 arcade-sim gravity
+  // Substep fast-moving balls so the posts and crossbar cannot be skipped between frames.
+  const frameDt = Math.max(0, dt);
+  const steps = Math.max(1, Math.ceil(frameDt / 0.008));
+  const stepDt = frameDt / steps;
+  const gravity = 9.81;
   let hitPost = false;
 
-  // Apply Magnus lateral curve proportional to spinY when airborne or fast
-  const speedXZPre = Math.hypot(ball.vx, ball.vz);
-  if (Math.abs(ball.spinY) > 0.01) {
-    if (speedXZPre > 2) {
-      const curveAccel = ball.spinY * 0.62;
-      const nx = -ball.vz / speedXZPre;
-      const nz = ball.vx / speedXZPre;
-      ball.vx += nx * curveAccel * dt;
-      ball.vz += nz * curveAccel * dt;
-    }
-    ball.spinY *= Math.exp(-0.56 * dt);
-  }
+  for (let step = 0; step < steps; step += 1) {
+    const speedXZ = Math.hypot(ball.vx, ball.vz);
+    const airborne = ball.y > BALL_RADIUS + 0.025;
 
-  // Aerodynamic topspin dip on fast driven shots so strikes dip under the crossbar
-  if (ball.y > BALL_RADIUS + 0.14 && speedXZPre > 16) {
-    const dipAccel = Math.min(4.2, (speedXZPre - 16) * 0.16);
-    ball.vy -= dipAccel * dt;
-  }
-
-  // Gravity & air drag
-  ball.vy += gravity * dt;
-  const airDrag = Math.exp(-0.14 * dt);
-  ball.vx *= airDrag;
-  ball.vz *= airDrag;
-
-  // Integrate
-  ball.x += ball.vx * dt;
-  ball.y += ball.vy * dt;
-  ball.z += ball.vz * dt;
-
-  // Turf bounce & velocity-dependent rolling vs skidding friction
-  if (ball.y <= BALL_RADIUS) {
-    ball.y = BALL_RADIUS;
-    if (ball.vy < -1.6) {
-      ball.vy = -ball.vy * 0.54;
-      ball.spinY *= 0.72;
+    // A restrained Magnus force creates visible but physically plausible swerve.
+    if (Math.abs(ball.spinY) > 0.01 && speedXZ > 1.5) {
+      const curveAccel = Math.max(-2.2, Math.min(2.2, ball.spinY * 0.06)) *
+        (airborne ? 1 : 0.28);
+      const nx = -ball.vz / speedXZ;
+      const nz = ball.vx / speedXZ;
+      ball.vx += nx * curveAccel * stepDt;
+      ball.vz += nz * curveAccel * stepDt;
+      ball.spinY *= Math.exp(-(airborne ? 0.48 : 1.9) * stepDt);
     } else {
-      ball.vy = 0;
+      ball.spinY *= Math.exp(-1.9 * stepDt);
     }
-    const groundSpeed = Math.hypot(ball.vx, ball.vz);
-    const dragRate = groundSpeed > 15 ? 1.08 : 1.42;
-    const turfFriction = Math.exp(-dragRate * dt);
-    ball.vx *= turfFriction;
-    ball.vz *= turfFriction;
-    if (groundSpeed < 0.09 && ball.vy === 0) {
-      ball.vx = 0;
-      ball.vz = 0;
-    }
-  }
 
-  // Goalpost & crossbar collisions at both ends (+/- HALF_LENGTH)
-  for (const goalSign of [-1, 1]) {
-    const goalX = goalSign * HALF_LENGTH;
-    // Left and right vertical posts
-    for (const postZ of [-HALF_GOAL_WIDTH, HALF_GOAL_WIDTH]) {
-      const dx = ball.x - goalX;
-      const dz = ball.z - postZ;
-      const dist = Math.hypot(dx, dz);
-      const minDist = BALL_RADIUS + 0.12;
-      if (dist < minDist && ball.y < GOAL_HEIGHT + 0.12 && dist > 0.0001) {
-        const nx = dx / dist;
-        const nz = dz / dist;
-        ball.x = goalX + nx * minDist;
-        ball.z = postZ + nz * minDist;
-        const dot = ball.vx * nx + ball.vz * nz;
-        if (dot < 0) {
-          ball.vx -= 1.7 * dot * nx;
-          ball.vz -= 1.7 * dot * nz;
-          hitPost = true;
+    // A small speed-dependent dip represents topspin without pulling ordinary shots down unnaturally.
+    if (airborne && speedXZ > 22) {
+      const dipAccel = Math.min(1.15, (speedXZ - 22) * 0.045);
+      ball.vy -= dipAccel * stepDt;
+    }
+
+    if (airborne) {
+      ball.vy -= gravity * stepDt;
+      const airDrag = Math.exp(-0.035 * stepDt);
+      ball.vx *= airDrag;
+      ball.vz *= airDrag;
+    }
+
+    ball.x += ball.vx * stepDt;
+    ball.y += ball.vy * stepDt;
+    ball.z += ball.vz * stepDt;
+
+    // Short grass: gentle rolling resistance and a little extra loss while skidding.
+    if (ball.y <= BALL_RADIUS) {
+      ball.y = BALL_RADIUS;
+      if (ball.vy < -1.25) {
+        ball.vy = -ball.vy * 0.42;
+        ball.spinY *= 0.78;
+      } else {
+        ball.vy = 0;
+      }
+      const groundSpeed = Math.hypot(ball.vx, ball.vz);
+      const rollingDeceleration = groundSpeed > 15 ? 0.78 : 0.38;
+      const nextSpeed = Math.max(0, groundSpeed - rollingDeceleration * stepDt);
+      const frictionScale = groundSpeed > 0.0001 ? nextSpeed / groundSpeed : 0;
+      ball.vx *= frictionScale;
+      ball.vz *= frictionScale;
+      ball.spinY *= Math.exp(-1.7 * stepDt);
+      if (nextSpeed < 0.035 && ball.vy === 0) {
+        ball.vx = 0;
+        ball.vz = 0;
+      }
+    }
+
+    // Posts are treated as rounded cylinders; the crossbar as a rounded horizontal cylinder.
+    for (const goalSign of [-1, 1]) {
+      const goalX = goalSign * HALF_LENGTH;
+      for (const postZ of [-HALF_GOAL_WIDTH, HALF_GOAL_WIDTH]) {
+        const dx = ball.x - goalX;
+        const dz = ball.z - postZ;
+        const dist = Math.hypot(dx, dz);
+        const minDist = BALL_RADIUS + GOAL_FRAME_RADIUS;
+        if (dist < minDist && ball.y < GOAL_HEIGHT + minDist && dist > 0.0001) {
+          const nx = dx / dist;
+          const nz = dz / dist;
+          ball.x = goalX + nx * minDist;
+          ball.z = postZ + nz * minDist;
+          const dot = ball.vx * nx + ball.vz * nz;
+          if (dot < 0) {
+            ball.vx -= 1.55 * dot * nx;
+            ball.vz -= 1.55 * dot * nz;
+            hitPost = true;
+          }
+        }
+      }
+
+      if (Math.abs(ball.z) <= HALF_GOAL_WIDTH + GOAL_FRAME_RADIUS) {
+        const dx = ball.x - goalX;
+        const dy = ball.y - GOAL_HEIGHT;
+        const dist = Math.hypot(dx, dy);
+        const minDist = BALL_RADIUS + GOAL_FRAME_RADIUS;
+        if (dist < minDist && dist > 0.0001) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          ball.x = goalX + nx * minDist;
+          ball.y = GOAL_HEIGHT + ny * minDist;
+          const dot = ball.vx * nx + ball.vy * ny;
+          if (dot < 0) {
+            ball.vx -= 1.55 * dot * nx;
+            ball.vy -= 1.55 * dot * ny;
+            hitPost = true;
+          }
         }
       }
     }
-    // Crossbar
-    if (Math.abs(ball.z) <= HALF_GOAL_WIDTH + 0.12) {
-      const dx = ball.x - goalX;
-      const dy = ball.y - GOAL_HEIGHT;
-      const dist = Math.hypot(dx, dy);
-      const minDist = BALL_RADIUS + 0.12;
-      if (dist < minDist && dist > 0.0001) {
-        const nx = dx / dist;
-        const ny = dy / dist;
-        ball.x = goalX + nx * minDist;
-        ball.y = GOAL_HEIGHT + ny * minDist;
-        const dot = ball.vx * nx + ball.vy * ny;
-        if (dot < 0) {
-          ball.vx -= 1.65 * dot * nx;
-          ball.vy -= 1.65 * dot * ny;
-          hitPost = true;
+
+    // The whole ball must clear the frame before a goal counts.
+    const clearHalfWidth = HALF_GOAL_WIDTH - BALL_RADIUS - GOAL_FRAME_RADIUS;
+    const clearHeight = GOAL_HEIGHT - BALL_RADIUS - GOAL_FRAME_RADIUS;
+    if (Math.abs(ball.z) < clearHalfWidth && ball.y < clearHeight) {
+      if (ball.x > HALF_LENGTH + BALL_RADIUS) {
+        ball.vx *= 0.22;
+        ball.vz *= 0.3;
+        if (ball.x > HALF_LENGTH + GOAL_DEPTH - BALL_RADIUS) {
+          ball.x = HALF_LENGTH + GOAL_DEPTH - BALL_RADIUS;
+          ball.vx = -Math.abs(ball.vx) * 0.15;
         }
+        ball.z = Math.max(-clearHalfWidth, Math.min(clearHalfWidth, ball.z));
+        return { goalScored: 'home', outOfBounds: null, hitPost };
+      }
+      if (ball.x < -HALF_LENGTH - BALL_RADIUS) {
+        ball.vx *= 0.22;
+        ball.vz *= 0.3;
+        if (ball.x < -HALF_LENGTH - GOAL_DEPTH + BALL_RADIUS) {
+          ball.x = -HALF_LENGTH - GOAL_DEPTH + BALL_RADIUS;
+          ball.vx = Math.abs(ball.vx) * 0.15;
+        }
+        ball.z = Math.max(-clearHalfWidth, Math.min(clearHalfWidth, ball.z));
+        return { goalScored: 'away', outOfBounds: null, hitPost };
       }
     }
-  }
 
-  // Goal detection: ball crosses goal line inside goal mouth
-  if (Math.abs(ball.z) < HALF_GOAL_WIDTH - 0.04 && ball.y < GOAL_HEIGHT + 0.08) {
-    if (ball.x > HALF_LENGTH + BALL_RADIUS) {
-      // Catch inside net and keep bounded so it cannot clip out of bounds during celebration
-      ball.vx *= 0.22;
-      ball.vz *= 0.3;
-      if (ball.x > HALF_LENGTH + GOAL_DEPTH - BALL_RADIUS) {
-        ball.x = HALF_LENGTH + GOAL_DEPTH - BALL_RADIUS;
-        ball.vx = -Math.abs(ball.vx) * 0.15;
-      }
-      ball.z = Math.max(
-        -HALF_GOAL_WIDTH + BALL_RADIUS + 0.06,
-        Math.min(HALF_GOAL_WIDTH - BALL_RADIUS - 0.06, ball.z),
-      );
-      if (ball.y > GOAL_HEIGHT - BALL_RADIUS) {
-        ball.y = GOAL_HEIGHT - BALL_RADIUS;
-        ball.vy = Math.min(0, ball.vy);
-      }
-      return { goalScored: 'home', outOfBounds: null, hitPost };
+    if (Math.abs(ball.z) > HALF_WIDTH + 0.6) {
+      return { goalScored: null, outOfBounds: 'touchline', hitPost };
     }
-    if (ball.x < -HALF_LENGTH - BALL_RADIUS) {
-      ball.vx *= 0.22;
-      ball.vz *= 0.3;
-      if (ball.x < -HALF_LENGTH - GOAL_DEPTH + BALL_RADIUS) {
-        ball.x = -HALF_LENGTH - GOAL_DEPTH + BALL_RADIUS;
-        ball.vx = Math.abs(ball.vx) * 0.15;
-      }
-      ball.z = Math.max(
-        -HALF_GOAL_WIDTH + BALL_RADIUS + 0.06,
-        Math.min(HALF_GOAL_WIDTH - BALL_RADIUS - 0.06, ball.z),
-      );
-      if (ball.y > GOAL_HEIGHT - BALL_RADIUS) {
-        ball.y = GOAL_HEIGHT - BALL_RADIUS;
-        ball.vy = Math.min(0, ball.vy);
-      }
-      return { goalScored: 'away', outOfBounds: null, hitPost };
+    if (ball.x > HALF_LENGTH + 0.6) {
+      return { goalScored: null, outOfBounds: 'corner_home', hitPost };
     }
-  }
-
-  // Out of bounds checks
-  if (Math.abs(ball.z) > HALF_WIDTH + 0.6) {
-    return { goalScored: null, outOfBounds: 'touchline', hitPost };
-  }
-  if (ball.x > HALF_LENGTH + 0.6) {
-    return { goalScored: null, outOfBounds: 'corner_home', hitPost };
-  }
-  if (ball.x < -HALF_LENGTH - 0.6) {
-    return { goalScored: null, outOfBounds: 'corner_away', hitPost };
+    if (ball.x < -HALF_LENGTH - 0.6) {
+      return { goalScored: null, outOfBounds: 'corner_away', hitPost };
+    }
   }
 
   return { goalScored: null, outOfBounds: null, hitPost };
 }
-
 export interface CelebrationStepResult {
   nextTimer: number;
   shouldResetToKickoff: boolean;
@@ -822,6 +818,75 @@ export interface PassCandidate {
   z: number;
   vx: number;
   vz: number;
+}
+
+export type PassTrajectoryType = 'pass' | 'through' | 'lob' | 'keeper';
+
+/**
+ * Selects the natural inside-foot strike for a player relative to their direction of attack:
+ * the left foot on the attacker's right flank, and the right foot on the left flank.
+ */
+export function chooseStrikeFoot(attackSign: number, shooterZ: number): 'left' | 'right' {
+  return shooterZ * (attackSign >= 0 ? 1 : -1) >= 0 ? 'left' : 'right';
+}
+
+/**
+ * Builds a target-seeking pass velocity. Lofted passes use a ballistic vertical component;
+ * finesse passes add a small, pre-compensated Magnus curve rather than a homing correction.
+ */
+export function computePassVelocity(
+  dx: number,
+  dz: number,
+  power01: number,
+  passingStat: number,
+  type: PassTrajectoryType = 'pass',
+  curveSpin = 0,
+  speedMultiplier = 1,
+): { vx: number; vy: number; vz: number; spinY: number; flightTime: number } {
+  const distance = Math.max(0.1, Math.hypot(dx, dz));
+  const power = Math.max(0.12, Math.min(1, power01));
+  const statFactor = 0.9 + Math.max(35, Math.min(120, passingStat)) / 100 * 0.18;
+  const styleFactor = Math.max(0.94, Math.min(1.10, speedMultiplier));
+  let speed: number;
+
+  if (type === 'through') {
+    speed = Math.min(25, (10 + distance * 0.26 + power * 3.2) * statFactor * styleFactor);
+  } else if (type === 'lob') {
+    speed = Math.min(24, (10.8 + distance * 0.22 + power * 2.6) * statFactor * styleFactor);
+  } else if (type === 'keeper') {
+    speed = Math.min(25, (13 + distance * 0.18 + power * 2.4) * statFactor * styleFactor);
+  } else {
+    speed = Math.min(22, (8.2 + distance * 0.24 + power * 3.6) * statFactor * styleFactor);
+  }
+  speed = Math.max(7.5, speed);
+
+  const flightTime = distance / speed;
+  let vy = type === 'lob' || type === 'keeper'
+    ? 9.81 * Math.min(3.0, flightTime) / 2
+    : type === 'through'
+      ? 0.45 + power * 0.42
+      : 0.035;
+
+  const spinY = Math.max(-14, Math.min(14, curveSpin));
+  const dirX = dx / distance;
+  const dirZ = dz / distance;
+  const normalX = -dirZ;
+  const normalZ = dirX;
+  const curveAccel = Math.max(-1.8, Math.min(1.8, spinY * 0.06)) *
+    (type === 'lob' || type === 'keeper' ? 1 : 0.28);
+  const curveTime = Math.min(flightTime, 1.8);
+  const compensation = 0.5 * curveAccel * curveTime * curveTime;
+  const launchX = dx - normalX * compensation;
+  const launchZ = dz - normalZ * compensation;
+  const launchLength = Math.hypot(launchX, launchZ) || 1;
+
+  return {
+    vx: (launchX / launchLength) * speed,
+    vy,
+    vz: (launchZ / launchLength) * speed,
+    spinY,
+    flightTime,
+  };
 }
 
 export function computePassTarget(
@@ -1603,6 +1668,7 @@ export function computeShotVelocity(
   shotModeOrFinesse: ShotMode | boolean,
   rng: () => number = Math.random,
   playstyles?: PlayerPlayStyle[],
+  strikingFoot: 'left' | 'right' = 'right',
 ): { vx: number; vy: number; vz: number; spinY: number } {
   const mode: ShotMode =
     typeof shotModeOrFinesse === 'boolean'
@@ -1617,21 +1683,21 @@ export function computeShotVelocity(
 
   const clampedPower = Math.max(0.15, Math.min(1, power01));
   const statFactor = 0.86 + (shootingStat / 100) * 0.28; // Scales naturally above 100 SHO too!
-  let modeSpeedMult = mode === 'power' ? 1.35 : mode === 'finesse' ? 1.02 : 1.04;
+  let modeSpeedMult = mode === 'power' ? 1.10 : mode === 'finesse' ? 0.96 : 1.0;
   if (mode === 'power' || mode === 'normal') {
-    if (powerTier === 'gold_plus') modeSpeedMult *= 1.34;
-    else if (powerTier === 'gold') modeSpeedMult *= 1.22;
-    else if (powerTier === 'silver') modeSpeedMult *= 1.12;
+    if (powerTier === 'gold_plus') modeSpeedMult *= 1.10;
+    else if (powerTier === 'gold') modeSpeedMult *= 1.07;
+    else if (powerTier === 'silver') modeSpeedMult *= 1.04;
   } else if (mode === 'finesse') {
-    if (finesseTier === 'gold_plus') modeSpeedMult *= 1.14;
-    else if (finesseTier === 'gold') modeSpeedMult *= 1.08;
-    else if (finesseTier === 'silver') modeSpeedMult *= 1.04;
+    if (finesseTier === 'gold_plus') modeSpeedMult *= 1.06;
+    else if (finesseTier === 'gold') modeSpeedMult *= 1.04;
+    else if (finesseTier === 'silver') modeSpeedMult *= 1.02;
   }
   if (trivelaTier && mode !== 'power') {
     modeSpeedMult *=
-      trivelaTier === 'gold_plus' ? 1.16 : trivelaTier === 'gold' ? 1.09 : 1.04;
+      trivelaTier === 'gold_plus' ? 1.06 : trivelaTier === 'gold' ? 1.04 : 1.02;
   }
-  const baseSpeed = (18.5 + clampedPower * 22) * statFactor * modeSpeedMult;
+  const baseSpeed = (15 + clampedPower * 14.5) * statFactor * modeSpeedMult;
 
   const aimLen = Math.hypot(aimDirX, aimDirZ) || 1;
   const ax = aimDirX / aimLen;
@@ -1655,16 +1721,19 @@ export function computeShotVelocity(
           ? 1.25
           : 0;
   const goalDirSign = targetGoalX > 0 ? 1 : -1;
-  const curveSign = shooterZ > 0 ? -1 : 1;
+  // The inside of the boot bends the ball back toward the centre from either flank.
+  // This is deliberately foot-dependent: left-footed right-flank strikes and vice versa.
+  const footCurveSign = strikingFoot === 'left' ? 1 : -1;
+  const inwardSpinSign = -goalDirSign * footCurveSign;
 
   const spinY =
     mode === 'finesse'
-      ? curveSign * goalDirSign * (13 + clampedPower * 7) * Math.max(finesseSpinMult, trivelaSpinMult * 0.92)
+      ? inwardSpinSign * (10 + clampedPower * 6) * Math.max(finesseSpinMult, trivelaSpinMult * 0.92)
       : mode === 'power'
-        ? (rng() - 0.5) * 1.4
+        ? (rng() - 0.5) * 0.8
         : trivelaTier
-          ? -curveSign * goalDirSign * (10.5 + clampedPower * 5.5) * trivelaSpinMult
-          : (rng() - 0.5) * 3.5;
+          ? -inwardSpinSign * (8 + clampedPower * 4) * trivelaSpinMult
+          : (rng() - 0.5) * 1.8;
 
   // Project player's aim ray onto the goal line so aiming at corners genuinely beats the GK
   const toGoalX = targetGoalX - shooterX;
@@ -1720,10 +1789,10 @@ export function computeShotVelocity(
 
   const loft =
     mode === 'finesse'
-      ? 4.3 + clampedPower * 4.5
+      ? 2.6 + clampedPower * 2.6
       : mode === 'power'
-        ? 2.1 + clampedPower * 3.8
-        : 2.5 + clampedPower * 6.0;
+        ? 1.4 + clampedPower * 2.0
+        : 1.8 + clampedPower * 3.0;
 
   return {
     vx: dirX * baseSpeed,
