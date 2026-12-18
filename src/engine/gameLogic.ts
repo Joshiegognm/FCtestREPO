@@ -1670,6 +1670,51 @@ export function computeAdaptiveRenderScale(
   return scale;
 }
 
+
+export interface PlayerGaitPose {
+  swingRadians: number;
+  leftKneeRadians: number;
+  rightKneeRadians: number;
+  strideLift: number;
+  sprintFactor: number;
+  torsoLeanRadians: number;
+}
+
+/** Speed-scaled gait matching the Three.js reference player's stride kinematics. */
+export function computePlayerGait(speed: number, phase: number): PlayerGaitPose {
+  const safeSpeed = Number.isFinite(speed) ? Math.max(0, speed) : 0;
+  const safePhase = Number.isFinite(phase) ? phase : 0;
+  const sprintFactor = Math.max(0, Math.min(1, (safeSpeed - 5.8) / 3.6));
+  const swingAmplitude = Math.min(0.94, safeSpeed * (0.084 + sprintFactor * 0.014));
+  const swingRadians = swingAmplitude * Math.sin(safePhase);
+  const leftKneeRadians =
+    Math.max(0.08, -swingRadians * 1.18) + Math.max(0, swingRadians) * 0.16;
+  const rightKneeRadians =
+    Math.max(0.08, swingRadians * 1.18) + Math.max(0, -swingRadians) * 0.16;
+  const strideLift = safeSpeed > 1.2
+    ? Math.pow(Math.max(0, Math.sin(safePhase * 2)), 1.65) * Math.min(0.078, safeSpeed * 0.0067)
+    : 0;
+  return {
+    swingRadians,
+    leftKneeRadians,
+    rightKneeRadians,
+    strideLift,
+    sprintFactor,
+    torsoLeanRadians: Math.min(0.34, safeSpeed * 0.028),
+  };
+}
+
+/** Keep detailed player features on selected/ball-carrying and nearby players only. */
+export function shouldUseHighDetailPlayer(
+  cameraDistance: number,
+  isSelected: boolean,
+  hasBall: boolean,
+  detailDistance = 34,
+): boolean {
+  return Boolean(isSelected || hasBall ||
+    (Number.isFinite(cameraDistance) && cameraDistance <= Math.max(0, detailDistance)));
+}
+
 export interface GkSaveInput {
   gkX: number; gkZ: number; gkOvr: number; gkPlayStyles?: PlayerPlayStyle[];
   ballX: number; ballY: number; ballZ: number;
