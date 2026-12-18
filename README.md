@@ -6,8 +6,9 @@ A browser-first 3D football game foundation built with the PlayCanvas Engine and
 
 ### 3D match prototype
 - Procedural stadium, pitch, markings, goals, stands, advertising boards and floodlights.
-- 22 procedural footballer models with articulated arm and leg pivots and a procedural locomotion cycle.
-- Controlled player movement, sprinting and possession-based dribbling.
+- 22 player entities with procedural fallback models and a standard humanoid rig/animation driver.
+- Optional imported, skinned GLB footballers with automatic role-based assignment and authored animation clips.
+- Player locomotion uses acceleration-limited movement, braking distance, inertia-aware turning and lower human-scale top speeds.
 - Ball movement with gravity, bounce, rolling friction and pitch boundaries.
 - Shoot, ground pass, through ball, lob pass/cross and finesse modifier.
 - Mouse left-click to shoot and right-click to ground pass while using the gameplay camera.
@@ -36,7 +37,7 @@ A browser-first 3D football game foundation built with the PlayCanvas Engine and
 
 ## Important prototype boundaries
 
-This is a playable foundation, not yet a complete FIFA-scale game. The current player models use procedural low-detail geometry and pivot animation; imported rigged GLB footballers and authored animation clips are a later stage. Ball and player interactions are still simplified and do not yet reproduce a fully tuned historical FIFA physics model.
+This is a playable foundation, not yet a complete FIFA-scale game. The fallback footballers use procedural low-detail geometry, but the game now supports imported skinned GLB characters, a standard humanoid joint map and authored animation clips. The automatic rig is a geometric starting point: complex meshes may need weight cleanup in Blender. Ball and player interactions remain simplified rather than reproducing a fully tuned historical FIFA physics model.
 
 The club and season archive currently provides selection data, not verified full historical squads for every season. Ultimate Team currently uses original fictional demo cards and a local browser save. The transfer market is a local demonstration, not a live online economy. Classic competition screens are templates; complete fixtures and tournament progression remain in development.
 
@@ -61,7 +62,11 @@ Node.js 20.19+ is required by the current Vite 8 toolchain.
 ## Project structure
 
     src/playcanvas/main.js                 Engine startup, match logic, UI wiring and controls
-    src/playcanvas/stadium-generator.js    Stadium geometry and articulated procedural footballers
+    src/playcanvas/stadium-generator.js    Stadium geometry and procedural fallback footballers
+    src/playcanvas/player-model-pipeline.js GLB loading, humanoid joint mapping and animation selection
+    assets/players/source/                  Upload folder for unrigged source characters
+    public/assets/players/                  Processed skinned GLBs and runtime manifest
+    tools/rigging/                          Blender auto-rig, registration and validation scripts
     src/playcanvas/football-data.js         Season, league, club and competition catalogue
     src/playcanvas/controls.js              Default and saved keyboard bindings
     src/playcanvas/ultimate-team.js         Local profile, packs, player cards and transfer market
@@ -71,6 +76,14 @@ Node.js 20.19+ is required by the current Vite 8 toolchain.
 The old React/Three.js source remains on the main branch as migration reference. A complete pre-PlayCanvas backup is available at:
 
 https://github.com/Joshiegognm/FCtestREPO/tree/backup/threejs-before-playcanvas-2026-12-17
+
+## Player model uploads and rigging
+
+Upload an unrigged generic humanoid source model to `assets/players/source/` and push the branch. GitHub Actions runs Blender to normalize it, generate an FC Standard Humanoid armature, assign automatic skin weights, export a skinned GLB and register it in `public/assets/players/manifest.json`. Goalkeepers are detected from filenames beginning with `gk-` or `goalkeeper-`.
+
+The PlayCanvas runtime loads registered GLBs, attaches the model to the match player state and drives its joints through standard locomotion/action poses. Supplied animation clips are loaded and can be mapped through the manifest; unanimated models use the procedural joint driver. Prefer in-place locomotion clips because gameplay owns player translation and rotation.
+
+See [the rigging guide](tools/rigging/README.md) and [the upload folder instructions](assets/players/source/README.md). Inspect automatic weights in Blender before using a new character across the whole squad.
 
 ## Engine and Editor
 
