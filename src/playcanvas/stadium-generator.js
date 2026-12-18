@@ -770,6 +770,8 @@ function createPlayers(root, mats) {
 export function buildStadium(app) {
     const root = new pc.Entity('FC Stadium');
     app.root.addChild(root);
+    const proceduralArchitecture = new pc.Entity('Procedural stadium architecture');
+    root.addChild(proceduralArchitecture);
 
     const mats = {
         grass: material('Pitch grass - light', '#2f8a49'),
@@ -826,13 +828,80 @@ export function buildStadium(app) {
         aimMarker: material('Mouse aim marker', '#67e8f9', { emissive: '#0891b2', opacity: 0.30 })
     };
 
-    box(root, 'Stadium exterior ground', [0, -0.92, 0], [320, 0.5, 280], mats.ground);
+    box(proceduralArchitecture, 'Stadium exterior ground', [0, -0.92, 0], [320, 0.5, 280], mats.ground);
     createPitch(root, mats);
     createGoal(root, mats, -1);
     createGoal(root, mats, 1);
-    createAdvertising(root, mats);
-    createStands(root, mats);
-    createFloodlights(root, mats);
+    createAdvertising(proceduralArchitecture, mats);
+    createStands(proceduralArchitecture, mats);
+    createFloodlights(proceduralArchitecture, mats);
+
+    let importedArena = null;
+    let arenaAsset = null;
+    let activeVenue = 'classic';
+    const setVenue = (venueId = 'classic') => {
+        const wantsArena = venueId === 'allianz_arena';
+        activeVenue = wantsArena ? 'allianz_arena' : 'classic';
+        if (!wantsArena) {
+            proceduralArchitecture.enabled = true;
+            if (importedArena) importedArena.enabled = false;
+            return;
+        }
+        if (importedArena) {
+            proceduralArchitecture.enabled = false;
+            importedArena.enabled = true;
+            return;
+        }
+        if (arenaAsset) return;
+        arenaAsset = new pc.Asset('Allianz Arena', 'container', {
+            url: '/assets/public/assets/stadiums/allianz_arena%20(3).glb',
+        });
+        arenaAsset.on('load', () => {
+            if (!arenaAsset.resource || typeof arenaAsset.resource.instantiateRenderEntity !== 'function') {
+                console.warn('Allianz Arena asset loaded without a renderable container resource.');
+                proceduralArchitecture.enabled = true;
+                return;
+            }
+            importedArena = arenaAsset.resource.instantiateRenderEntity();
+            importedArena.name = 'Allianz Arena imported GLB';
+            root.addChild(importedArena);
+            // Fit the imported venue around the existing 105 x 68 metre gameplay pitch.
+            // Keep the procedural pitch, goals, players and ball as the authoritative gameplay surfaces.
+            importedArena.syncHierarchy();
+            const renderComponents = importedArena.findComponents('render');
+            let minX = Infinity, minY = Infinity, minZ = Infinity;
+            let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+            for (const component of renderComponents) {
+                for (const instance of component.meshInstances || []) {
+                    const bounds = instance.aabb;
+                    if (!bounds) continue;
+                    const min = bounds.getMin();
+                    const max = bounds.getMax();
+                    minX = Math.min(minX, min.x); minY = Math.min(minY, min.y); minZ = Math.min(minZ, min.z);
+                    maxX = Math.max(maxX, max.x); maxY = Math.max(maxY, max.y); maxZ = Math.max(maxZ, max.z);
+                }
+            }
+            if (Number.isFinite(minX) && Number.isFinite(maxX)) {
+                const width = Math.max(1, maxX - minX);
+                const depth = Math.max(1, maxZ - minZ);
+                const scale = 250 / Math.max(width, depth);
+                importedArena.setLocalScale(scale, scale, scale);
+                importedArena.setLocalPosition(
+                    -((minX + maxX) / 2) * scale,
+                    -minY * scale,
+                    -((minZ + maxZ) / 2) * scale
+                );
+            }
+            importedArena.enabled = activeVenue === 'allianz_arena';
+            proceduralArchitecture.enabled = !importedArena.enabled;
+        });
+        arenaAsset.on('error', (error) => {
+            console.error('Unable to load Allianz Arena GLB:', error);
+            proceduralArchitecture.enabled = true;
+        });
+        app.assets.add(arenaAsset);
+        app.assets.load(arenaAsset);
+    };
     const teams = createPlayers(root, mats);
     const walkout = createWalkoutTunnel(root, mats);
     const aimMarker = createAimMarker(root, mats);
@@ -856,5 +925,5 @@ export function buildStadium(app) {
 
     app.scene.ambientLight = new pc.Color(0.38, 0.43, 0.48);
 
-    return { root, ball, ballShadow, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, walkout, aimMarker, materials: mats };
+    return { root, ball, ballShadow, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, walkout, aimMarker, materials: mats, setVenue };
 }
