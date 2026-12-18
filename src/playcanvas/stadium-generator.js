@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { animateImportedCharacter } from './player-model-pipeline.js';
 import { GOAL_HEIGHT, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH, PITCH_LENGTH, PITCH_WIDTH } from '../engine/gameLogic';
 
 const hex = (value) => {
@@ -325,16 +326,22 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
         leftShin: leftLegRig.shin,
         rightShin: rightLegRig.shin,
     };
+
+    // The original procedural body was visibly oversized. Scale it to a realistic
+    // adult footballer height; imported GLBs counter-scale this parent to retain metres.
+    unit.__fcProceduralScale = 0.68;
+    unit.setLocalScale(0.68, 0.68, 0.68);
     return unit;
 }
 
 export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', direction = 1, kickData = {}) {
+    if (animateImportedCharacter(unit, phase, intensity, action, direction, kickData)) return;
     if (!unit?.rig) return;
     const amount = Math.max(0, Math.min(1, intensity));
-    const swing = Math.sin(phase) * amount * 33;
+    const swing = Math.sin(phase) * amount * 24;
     const counterSwing = -swing;
-    const kneeLeft = Math.max(0, Math.sin(phase + 0.55)) * amount * 48;
-    const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.55)) * amount * 48;
+    const kneeLeft = Math.max(0, Math.sin(phase + 0.55)) * amount * 36;
+    const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.55)) * amount * 36;
 
     if (action === 'walkout') {
         const stride = Math.sin(phase) * amount * 13;
@@ -464,8 +471,8 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     if (action === 'tackle') {
         unit.rig.torso.setLocalPosition(0, 1.12, 0);
         unit.rig.torso.setLocalEulerAngles(0, 0, 17);
-        unit.rig.leftLeg.setLocalEulerAngles(-72 + Math.sin(phase) * 7, 0, 0);
-        unit.rig.rightLeg.setLocalEulerAngles(24, 0, 0);
+        unit.rig.leftLeg.setLocalEulerAngles(-52 + Math.sin(phase) * 5, 0, 0);
+        unit.rig.rightLeg.setLocalEulerAngles(18, 0, 0);
         unit.rig.leftShin.setLocalEulerAngles(18, 0, 0);
         unit.rig.rightShin.setLocalEulerAngles(48, 0, 0);
         unit.rig.leftArm.setLocalEulerAngles(-42, 0, -34);
@@ -504,10 +511,10 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     if (action === 'skill') {
         unit.rig.torso.setLocalPosition(0, 1.34, 0);
         unit.rig.torso.setLocalEulerAngles(0, Math.sin(phase * 0.5) * 14, Math.sin(phase) * 8);
-        unit.rig.leftLeg.setLocalEulerAngles(Math.sin(phase * 1.7) * 52, 0, -10);
-        unit.rig.rightLeg.setLocalEulerAngles(-Math.sin(phase * 1.7) * 52, 0, 10);
-        unit.rig.leftShin.setLocalEulerAngles(18 + Math.max(0, Math.sin(phase)) * 28, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(18 + Math.max(0, -Math.sin(phase)) * 28, 0, 0);
+        unit.rig.leftLeg.setLocalEulerAngles(Math.sin(phase * 1.7) * 36, 0, -7);
+        unit.rig.rightLeg.setLocalEulerAngles(-Math.sin(phase * 1.7) * 36, 0, 7);
+        unit.rig.leftShin.setLocalEulerAngles(14 + Math.max(0, Math.sin(phase)) * 20, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(14 + Math.max(0, -Math.sin(phase)) * 20, 0, 0);
         unit.rig.leftArm.setLocalEulerAngles(-30, 0, -28);
         unit.rig.rightArm.setLocalEulerAngles(30, 0, 28);
         return;
@@ -522,7 +529,7 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     unit.rig.rightArm.setLocalEulerAngles(swing * 0.72, 0, 0);
     unit.rig.leftForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
     unit.rig.rightForearm.setLocalEulerAngles(8 + amount * 12, 0, 0);
-    unit.rig.torso.setLocalPosition(0, 1.30 + Math.abs(Math.sin(phase * 2)) * amount * 0.06, 0);
+    unit.rig.torso.setLocalPosition(0, 1.30 + Math.abs(Math.sin(phase * 2)) * amount * 0.035, 0);
     unit.rig.torso.setLocalEulerAngles(0, 0, Math.sin(phase) * amount * 2.2 + (unit.__turnRate || 0) * 24);
 }
 
