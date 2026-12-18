@@ -2132,7 +2132,7 @@ export class PlayCanvasMatchEngine {
     // Smart defensive auto-switch: select the defender best placed to intercept the predicted ball path.
     const defending = this.owner?.team === 'away' ||
       (!this.owner && this.ball.lastTouchTeam === 'away');
-    if (defending && this.autoSwitchCooldown <= 0) {
+    if (defending && this.autoSwitchCooldown <= 0 && !this.middlePressing) {
       const predictedX = this.ball.x + this.ball.vx * 0.36;
       const predictedZ = this.ball.z + this.ball.vz * 0.36;
       const userDistance = Math.hypot(user.x - predictedX, user.z - predictedZ);
