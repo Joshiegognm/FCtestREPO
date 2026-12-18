@@ -474,6 +474,10 @@ export class PlayCanvasMatchEngine {
 
   applyPlayerCardAppearance(player, club) {
     const unit = player.entity;
+    // Restore authored visibility before recalculating the current card's hair/kit details.
+    for (const part of unit.__fcLodParts || []) {
+      if (part.__fcLodBaseEnabled !== undefined) part.enabled = part.__fcLodBaseEnabled;
+    }
     const name = unit.name;
     const isKeeper = player.index === 0;
     const skin = player.card.appearance?.skinTone;
@@ -618,7 +622,10 @@ export class PlayCanvasMatchEngine {
         unit.__fcAfroCurls.push(curlEntity);
       }
     }
-    for (const curl of unit.__fcAfroCurls || []) curl.enabled = hairStyle === 'afro';
+    for (const curl of unit.__fcAfroCurls || []) {
+      if (hair?.render?.material) curl.render.material = hair.render.material;
+      curl.enabled = hairStyle === 'afro';
+    }
     if (hairFringe) hairFringe.enabled = hairStyle !== 'buzz';
     if (hairVolume) hairVolume.enabled = hairStyle === 'afro';
     if (longHair) longHair.enabled = hairStyle === 'long';
