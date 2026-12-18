@@ -142,17 +142,24 @@ test('ball flight uses earth gravity and a restrained Magnus curve', () => {
     x: 0, y: 2, z: 0, vx: 15, vy: 0, vz: 0, spinY: 10,
     lastTouchTeam: 'home', lastTouchPlayerName: 'Curve',
   };
+  const rollingCurve: BallState = {
+    x: 0, y: BALL_RADIUS, z: 0, vx: 12, vy: 0, vz: 0, spinY: 10,
+    lastTouchTeam: 'home', lastTouchPlayerName: 'Rolling curve',
+  };
   stepBallPhysics(straight, 0.1);
   stepBallPhysics(leftCurve, 0.1);
+  stepBallPhysics(rollingCurve, 0.1);
   assert.ok(straight.vy < -0.85 && straight.vy > -1.1, 'Gravity should be close to 9.81 m/s²');
   assert.ok(Math.abs(straight.vz) < 0.001, 'A spin-free ball should not swerve');
-  assert.ok(leftCurve.vz > 0 && leftCurve.vz < 0.2, 'A normal amount of side spin should create a modest bend');
+  assert.ok(leftCurve.vz > 0 && leftCurve.vz < 0.2, 'A normal amount of side spin should create a modest airborne bend');
+  assert.ok(rollingCurve.vz > 0 && rollingCurve.vz < 0.06, 'Grounded side spin should make a much subtler curve');
 });
 
 test('pass trajectories distinguish ground, through and lofted deliveries', () => {
   const ground = computePassVelocity(30, 0, 0.75, 90, 'pass');
   const through = computePassVelocity(30, 0, 0.75, 90, 'through');
   const lob = computePassVelocity(30, 0, 0.75, 90, 'lob');
+  const curledGround = computePassVelocity(30, 0, 0.75, 90, 'pass', 8);
   const curled = computePassVelocity(30, 0, 0.75, 90, 'lob', 8);
 
   assert.ok(ground.vy < 0.1, 'Ground pass should stay on the turf');
@@ -161,6 +168,7 @@ test('pass trajectories distinguish ground, through and lofted deliveries', () =
   assert.ok(through.vy > 0.4 && through.vy < 1.1, 'Through balls should have only a slight lift');
   assert.ok(lob.vy > 5 && lob.vy < 14, 'Lob should have a controlled ballistic arc');
   assert.ok(lob.flightTime > 1 && lob.flightTime < 2.5);
+  assert.ok(curledGround.spinY > 0 && curledGround.vz < 0, 'Ground finesse pass should pre-bias for a controlled turf curve');
   assert.ok(curled.spinY > 0 && curled.vz < 0, 'Lofted curve should pre-bias against the expected Magnus bend');
 });
 
