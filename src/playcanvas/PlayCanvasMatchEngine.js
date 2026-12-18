@@ -21,6 +21,7 @@ import {
   computeShotVelocity,
   computeSmoothCameraTarget,
   getPlayStyleTier,
+  getWeatherProfile,
   resolveGkSaveContest,
   resolveTackleContest,
   getSkillMoveProfile,
@@ -87,6 +88,10 @@ export class PlayCanvasMatchEngine {
     this.characterModelCatalog = [];
     this.characterModelsLoading = false;
     this.middlePressing = false;
+    this.currentWeather = 'sunny';
+    this.weatherParticles = [];
+    this.weatherTime = 0;
+    this.snowOverlay = null;
     this.nextSelectionIndex = null;
     this.keeperHoldElapsed = 0;
     this.aiChasers = { home: -1, away: -1 };
@@ -296,6 +301,7 @@ export class PlayCanvasMatchEngine {
     this.cameraEntity = camera;
 
     this.stadium = buildStadium(this.app);
+    this.buildWeatherSystem();
     const initialBallScale = this.stadium.ball.getLocalScale();
     this.ballBaseScale = initialBallScale.x;
     this.homeEntities = [...this.stadium.homePlayers, this.stadium.player];
@@ -571,6 +577,7 @@ export class PlayCanvasMatchEngine {
 
   loadMatch(config, startImmediately = true) {
     this.matchConfig = config;
+    this.applyWeather(config.weather ?? 'sunny');
     this.stats = freshStats();
     this.matchElapsed = 0;
     this.half = 1;
@@ -2347,7 +2354,7 @@ export class PlayCanvasMatchEngine {
       this.ball.lastTouchPlayerName = player.card.name;
       this.stats[player.team === 'home' ? 'homePossessionTicks' : 'awayPossessionTicks'] += dt;
     } else {
-      const result = stepBallPhysics(this.ball, dt);
+      const result = stepBallPhysics(this.ball, dt, this.currentWeather || 'sunny');
       if (result.hitPost) {
         soundEngine.playPostClang();
         this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 8, 0xe2e8f0, 3.2);
@@ -2660,6 +2667,7 @@ export class PlayCanvasMatchEngine {
     this.elapsed += dt;
     this.runtimePhase = 'particles / ball effects';
     this.updateParticles(dt);
+    this.updateWeather(dt);
     this.updateBallImpact(dt);
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
@@ -2750,6 +2758,138 @@ export class PlayCanvasMatchEngine {
     this.updatePitchIndicators();
     this.pushHud(false);
     if (this.mode === 'gameover' && this.app) this.app.stop();
+  }
+
+  buildWeatherSystem() {
+    if (!this.stadium?.root || this.weatherParticles.length) return;
+    const rainMaterial = new pc.StandardMaterial();
+    rainMaterial.diffuse = hexColor('#a9c9e2');
+    rainMaterial.emissive = hexColor('#223c55');
+    rainMaterial.opacity = 0.42;
+    rainMaterial.blendType = pc.BLEND_NORMAL;
+    rainMaterial.depthWrite = false;
+    rainMaterial.update();
+
+    const snowMaterial = new pc.StandardMaterial();
+    snowMaterial.diffuse = hexColor('#edf7ff');
+    snowMaterial.emissive = hexColor('#9aaec0');
+    snowMaterial.opacity = 0.78;
+    snowMaterial.blendType = pc.BLEND_NORMAL;
+    snowMaterial.depthWrite = false;
+    snowMaterial.update();
+
+    const snowOverlayMaterial = new pc.StandardMaterial();
+    snowOverlayMaterial.diffuse = hexColor('#dcebe8');
+    snowOverlayMaterial.opacity = 0.18;
+    snowOverlayMaterial.blendType = pc.BLEND_NORMAL;
+    snowOverlayMaterial.depthWrite = false;
+    snowOverlayMaterial.update();
+    this.snowOverlay = new pc.Entity('Weather snow dusting on pitch');
+    this.snowOverlay.addComponent('render', { type: 'box', material: snowOverlayMaterial });
+    this.snowOverlay.setPosition(0, 0.027, 0);
+    this.snowOverlay.setLocalScale(120, 0.008, 80);
+    this.snowOverlay.enabled = false;
+    this.stadium.root.addChild(this.snowOverlay);
+
+    const createDrops = (mode, count, material) => {
+      for (let index = 0; index < count; index += 1) {
+        const entity = new pc.Entity(mode + ' weather particle ' + index);
+        entity.addComponent('render', { type: mode === 'rain' ? 'box' : 'sphere', material });
+        const size = mode === 'rain'
+          ? [0.018, 0.42 + Math.random() * 0.35, 0.018]
+          : [0.045 + Math.random() * 0.035, 0.045 + Math.random() * 0.035, 0.045 + Math.random() * 0.035];
+        entity.setLocalScale(size[0], size[1], size[2]);
+        entity.setEulerAngles(mode === 'rain' ? [0, 0, 9] : [0, 0, 0]);
+        entity.setPosition(
+          (Math.random() - 0.5) * 52,
+          2.5 + Math.random() * 18,
+          (Math.random() - 0.5) * 44
+        );
+        entity.enabled = false;
+        this.stadium.root.addChild(entity);
+        this.weatherParticles.push({
+          entity, mode,
+          fallSpeed: mode === 'rain' ? 13 + Math.random() * 7 : 0.85 + Math.random() * 0.8,
+          drift: (Math.random() - 0.5) * (mode === 'rain' ? 2.8 : 0.9),
+          phase: Math.random() * Math.PI * 2,
+          baseY: 2.5 + Math.random() * 18,
+        });
+      }
+    };
+    createDrops('rain', 118, rainMaterial);
+    createDrops('snow', 96, snowMaterial);
+  }
+
+  applyWeather(weather = 'sunny') {
+    this.currentWeather = weather;
+    if (!this.app?.scene || !this.stadium) return;
+    const profile = getWeatherProfile(weather);
+    const asColor = (value) => new pc.Color(
+      ((value >> 16) & 255) / 255,
+      ((value >> 8) & 255) / 255,
+      (value & 255) / 255
+    );
+    const scene = this.app.scene;
+    scene.fog = pc.FOG_EXP2;
+    scene.fogColor = asColor(profile.fogHex);
+    scene.fogDensity = profile.fogDensity;
+    scene.exposure = profile.exposure;
+    scene.ambientLight = asColor(profile.hemiSkyHex);
+    if (this.cameraEntity?.camera) this.cameraEntity.camera.clearColor = asColor(profile.skyHex);
+    if (this.stadium.sun?.light) {
+      this.stadium.sun.light.color = asColor(profile.keyHex);
+      this.stadium.sun.light.intensity = profile.keyIntensity;
+    }
+    const mats = this.stadium.materials || {};
+    const setMaterial = (material, colour, shininess) => {
+      if (!material) return;
+      material.diffuse = asColor(colour);
+      if (shininess !== undefined) material.shininess = shininess;
+      material.update();
+    };
+    const pitchShininess = weather === 'rain' ? 92 : weather === 'snow' ? 9 : 28;
+    setMaterial(mats.grass, profile.pitchTintHex, pitchShininess);
+    setMaterial(mats.grassAlt, profile.pitchTintHex, pitchShininess);
+    setMaterial(mats.grassDark, profile.outerGroundHex, 18);
+    setMaterial(mats.ground, profile.outerGroundHex, 12);
+    setMaterial(mats.concourse, profile.apronHex, weather === 'rain' ? 76 : 20);
+    setMaterial(mats.seatBlue, profile.standConcreteHex, 20);
+    setMaterial(mats.seatRed, profile.standConcreteHex, 20);
+    setMaterial(mats.seatDark, profile.standConcreteHex, 20);
+    setMaterial(mats.roof, profile.roofHex, weather === 'rain' ? 85 : 26);
+    setMaterial(mats.roofEdge, profile.roofHex, weather === 'rain' ? 95 : 32);
+    setMaterial(mats.structure, profile.standConcreteHex, 34);
+    if (this.snowOverlay) this.snowOverlay.enabled = weather === 'snow';
+    for (const particle of this.weatherParticles) {
+      particle.entity.enabled = particle.mode === profile.particleMode;
+    }
+    this.container.dataset.weather = weather;
+  }
+
+  updateWeather(dt) {
+    if (!this.weatherParticles.length || this.currentWeather === 'sunny') return;
+    this.weatherTime += dt;
+    const focus = this.cameraEntity?.getPosition?.() || this.ball;
+    const focusX = Number.isFinite(focus.x) ? focus.x : this.ball.x;
+    const focusZ = Number.isFinite(focus.z) ? focus.z : this.ball.z;
+    const activeMode = this.currentWeather;
+    for (const particle of this.weatherParticles) {
+      if (!particle.entity.enabled || particle.mode !== activeMode) continue;
+      const position = particle.entity.getPosition();
+      const sway = particle.mode === 'snow'
+        ? Math.sin(this.weatherTime * 0.8 + particle.phase) * 0.75
+        : particle.drift * 0.28;
+      let x = position.x + (particle.drift * dt) + (particle.mode === 'snow' ? sway * dt : 0.22 * dt);
+      let y = position.y - particle.fallSpeed * dt;
+      let z = position.z + (particle.mode === 'rain' ? 1.05 : Math.cos(this.weatherTime + particle.phase) * 0.24) * dt;
+      const tooFar = Math.hypot(x - focusX, z - focusZ) > 33;
+      if (y < 0.25 || tooFar) {
+        x = focusX + (Math.random() - 0.5) * 52;
+        y = 10 + Math.random() * 13;
+        z = focusZ + (Math.random() - 0.5) * 44;
+      }
+      particle.entity.setPosition(x, y, z);
+    }
   }
 
   particleMaterial(color) {
