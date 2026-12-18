@@ -882,7 +882,7 @@ export function computePassVelocity(
     landingRetention = type === 'keeper' ? 0.24 : 0.30;
   } else {
     rollingDeceleration = type === 'through' ? 3.0 : 2.9;
-    const arrivalSpeed = (type === 'through' ? 6.2 : 3.6) *
+    const arrivalSpeed = (type === 'through' ? 3.4 : 2.4) *
       (0.90 + power * 0.10) * statFactor * styleFactor;
     speed = Math.sqrt(arrivalSpeed * arrivalSpeed + 2 * rollingDeceleration * distance);
     speed = Math.max(6.4, Math.min(type === 'through' ? 19.5 : 18.0, speed));
@@ -1789,7 +1789,7 @@ export function computeShotVelocity(
     modeSpeedMult *=
       trivelaTier === 'gold_plus' ? 1.06 : trivelaTier === 'gold' ? 1.04 : 1.02;
   }
-  const baseSpeed = (13.5 + clampedPower * 12.5) * statFactor * modeSpeedMult;
+  const baseSpeed = (12 + clampedPower * 10) * statFactor * modeSpeedMult;
 
   const aimLen = Math.hypot(aimDirX, aimDirZ) || 1;
   const ax = aimDirX / aimLen;
