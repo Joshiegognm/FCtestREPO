@@ -8,8 +8,10 @@ import {
   HALF_GOAL_WIDTH,
   HALF_LENGTH,
   HALF_WIDTH,
+  computeAcceleratedVelocity,
   computeAiTacticalAction,
   computeBestSwitchTarget,
+  computeBrakingLimitedSpeed,
   computeDribbleTouch,
   computeGkTarget,
   computePassTarget,
@@ -1161,27 +1163,20 @@ export class PlayCanvasMatchEngine {
     const brakingAcceleration = sprinting ? 6.3 : 7.1;
     const targetSpeed = distance < 0.08
       ? 0
-      : Math.min(maxSpeed, Math.sqrt(2 * brakingAcceleration * distance));
+      : computeBrakingLimitedSpeed(maxSpeed, distance, brakingAcceleration);
     const desiredX = distance > 0.001 ? (dx / distance) * targetSpeed : 0;
     const desiredZ = distance > 0.001 ? (dz / distance) * targetSpeed : 0;
 
     // Acceleration-limited velocity change preserves momentum and makes sharp turns
     // require a plant/deceleration phase. Speed-up is slower than stopping.
-    const velocityDeltaX = desiredX - player.vx;
-    const velocityDeltaZ = desiredZ - player.vz;
-    const velocityDelta = Math.hypot(velocityDeltaX, velocityDeltaZ);
     const currentSpeed = Math.hypot(player.vx, player.vz);
     const isBraking = targetSpeed < currentSpeed - 0.08;
     const maxAcceleration = isBraking ? 7.2 : sprinting ? 4.55 : 5.35;
-    const maxVelocityChange = maxAcceleration * dt;
-    if (velocityDelta > maxVelocityChange && velocityDelta > 0.0001) {
-      const scale = maxVelocityChange / velocityDelta;
-      player.vx += velocityDeltaX * scale;
-      player.vz += velocityDeltaZ * scale;
-    } else {
-      player.vx = desiredX;
-      player.vz = desiredZ;
-    }
+    const accelerated = computeAcceleratedVelocity(
+      player.vx, player.vz, desiredX, desiredZ, maxAcceleration, dt
+    );
+    player.vx = accelerated.vx;
+    player.vz = accelerated.vz;
 
     player.x = clamp(player.x + player.vx * dt, -HALF_LENGTH - 2.5, HALF_LENGTH + 2.5);
     player.z = clamp(player.z + player.vz * dt, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
