@@ -1047,6 +1047,21 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                               />
                             </div>
 
+                            <div className="grid grid-cols-2 gap-2 pt-1">
+                              <div className="flex items-center justify-between rounded-lg border border-slate-700 bg-slate-900 px-3 py-2">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Preferred foot</span>
+                                <span className="text-xs font-extrabold uppercase text-white">
+                                  {(selectedEffectiveCard.preferredFoot || 'right') === 'both'
+                                    ? 'Both'
+                                    : (selectedEffectiveCard.preferredFoot || 'right') === 'left' ? 'Left' : 'Right'}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between rounded-lg border border-slate-700 bg-slate-900 px-3 py-2">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Weak foot</span>
+                                <span className="text-xs font-extrabold text-amber-300">{selectedEffectiveCard.weakFoot}/5</span>
+                              </div>
+                            </div>
+
                             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
                               {(['pac', 'sho', 'pas', 'dri', 'def', 'phy'] as const).map((k) => {
                                 const val = selectedEffectiveCard.stats[k];
