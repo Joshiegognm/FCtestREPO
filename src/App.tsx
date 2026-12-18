@@ -186,7 +186,7 @@ export default function App() {
 
       setLastRewards({ coins: coinsEarned, tp: tpEarned, pack: packEarned });
       setFinalStats(stats);
-      engineRef.current?.setMode('gameover');
+      // PlayCanvas has already transitioned to gameover in its current update frame.
       setScreen('gameover');
     },
     [updateTournamentState, updateUtState],
