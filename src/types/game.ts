@@ -235,6 +235,7 @@ export interface MatchConfig {
   halfDurationSec: number; // real-time seconds per half (e.g. 90s = 45m game clock)
   tournamentMatchId?: string;
   weather?: MatchWeather;
+  stadiumId?: 'classic' | 'allianz_arena';
 }
 
 export interface MatchStats {
