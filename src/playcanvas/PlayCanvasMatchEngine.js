@@ -2210,6 +2210,11 @@ export class PlayCanvasMatchEngine {
             z: clamp(this.ball.z + this.ball.vz * 0.24, -HALF_WIDTH + 1, HALF_WIDTH - 1),
           }
         : null;
+    // MMB press overrides normal keyboard steering and sends the selected defender
+    // directly to the predicted interception point. Without a press, movement remains
+    // keyboard-driven while the mouse is used for aiming/facing.
+    const targetX = pressureTarget?.x ?? (user.x + xInput * 8);
+    const targetZ = pressureTarget?.z ?? (user.z + zInput * 8);
     const sprint = (this.heldKeys.has(kb.sprint) || Boolean(pressureTarget)) && user.stamina > 8;
     const mouseFacingTarget = pressureTarget || (!keyboardActive && this.keyBindings.mouseAimEnabled &&
       this.mouseTarget.valid && this.mouseMoved ? { x: this.mouseTarget.x, z: this.mouseTarget.z } : null);
