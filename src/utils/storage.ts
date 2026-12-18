@@ -1,10 +1,12 @@
 import {
   createStarterUltimateTeam,
   DEFAULT_KEYBINDINGS,
+  sanitizePlayerCard,
 } from '../engine/gameLogic';
 import {
   CameraPreset,
   KeyBindings,
+  MatchWeather,
   TournamentState,
   UltimateTeamState,
 } from '../types/game';
@@ -15,6 +17,7 @@ const KEYS = {
   TOURNAMENT: 'gefc_tournament_v1',
   CAMERA: 'gefc_camera_v1',
   MUTED: 'gefc_muted_v1',
+  WEATHER: 'gefc_weather_v1',
 };
 
 export function loadKeyBindings(): KeyBindings {
@@ -47,16 +50,33 @@ export function loadUltimateTeam(): UltimateTeamState {
     if (!parsed.clubPlayers || parsed.activeSquad?.length !== 11) {
       return createStarterUltimateTeam();
     }
-    return {
+    let changed = false;
+    const clubPlayers = parsed.clubPlayers.map((player) => {
+      const cleanCard = sanitizePlayerCard(player.card);
+      if (cleanCard !== player.card) changed = true;
+      return {
+        ...player,
+        card: cleanCard,
+        level: typeof player.level === 'number' ? player.level : 0,
+        statUpgrades: player.statUpgrades ?? { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 },
+        playstyles: Array.isArray(player.playstyles) ? player.playstyles : [],
+      };
+    });
+    const transferMarket = Array.isArray(parsed.transferMarket)
+      ? parsed.transferMarket.map((listing) => {
+          const cleanCard = sanitizePlayerCard(listing.card);
+          if (cleanCard !== listing.card) changed = true;
+          return cleanCard === listing.card ? listing : { ...listing, card: cleanCard };
+        })
+      : [];
+    const result: UltimateTeamState = {
       ...parsed,
       trainingPoints: typeof parsed.trainingPoints === 'number' ? parsed.trainingPoints : 5,
-      clubPlayers: parsed.clubPlayers.map((p) => ({
-        ...p,
-        level: typeof p.level === 'number' ? p.level : 0,
-        statUpgrades: p.statUpgrades ?? { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 },
-        playstyles: Array.isArray(p.playstyles) ? p.playstyles : [],
-      })),
+      clubPlayers,
+      transferMarket,
     };
+    if (changed) saveUltimateTeam(result);
+    return result;
   } catch {
     return createStarterUltimateTeam();
   }
@@ -121,5 +141,24 @@ export function saveMuted(muted: boolean): void {
     localStorage.setItem(KEYS.MUTED, muted ? '1' : '0');
   } catch {
     // ignore
+  }
+}
+
+
+export function loadWeather(): MatchWeather {
+  try {
+    const raw = localStorage.getItem(KEYS.WEATHER) as MatchWeather | null;
+    if (raw === 'sunny' || raw === 'rain' || raw === 'snow') return raw;
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+  return 'sunny';
+}
+
+export function saveWeather(weather: MatchWeather): void {
+  try {
+    localStorage.setItem(KEYS.WEATHER, weather);
+  } catch {
+    // Ignore unavailable browser storage.
   }
 }
