@@ -237,58 +237,84 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     nextMarker.enabled = false;
     unit.__fcIndicators = { selected: selectedMarker, possession: possessionMarker, next: nextMarker };
 
-    const torso = capsule(unit, name + ' torso / jersey', [0, 1.30, 0], [0.78, 1.30, 0.66], shirt);
-    sphere(unit, name + ' neck', [0, 2.02, 0], [0.25, 0.30, 0.25], mats.skin);
+    // Torso is split into a waist, abdomen and chest so the body has a readable
+    // athletic silhouette instead of one oversized capsule.
+    const torso = new pc.Entity(name + ' torso pivot');
+    torso.setLocalPosition(0, 1.22, 0);
+    unit.addChild(torso);
+    capsule(torso, name + ' waist / lower torso', [0, -0.16, 0], [0.58, 0.39, 0.47], shirt);
+    capsule(torso, name + ' abdomen', [0, 0.10, 0], [0.64, 0.43, 0.52], shirt);
+    capsule(torso, name + ' chest', [0, 0.47, 0], [0.78, 0.62, 0.62], shirt);
+    box(torso, name + ' lower jersey hem', [0, -0.19, 0.02], [0.66, 0.14, 0.55], mats.trim);
+    box(torso, name + ' jersey collar', [0, 0.91, 0.01], [0.34, 0.10, 0.38], mats.trim);
+    box(torso, name + ' front shirt panel', [0, 0.47, 0.317], [0.31, 0.76, 0.025], mats.trim);
+    box(torso, name + ' chest seam', [0, 0.51, 0.331], [0.72, 0.035, 0.025], mats.trim);
+
+    const neck = capsule(unit, name + ' neck', [0, 2.04, 0], [0.18, 0.24, 0.18], mats.skin);
+    sphere(unit, name + ' left clavicle', [-0.18, 1.92, 0.02], [0.22, 0.12, 0.25], shirt);
+    sphere(unit, name + ' right clavicle', [0.18, 1.92, 0.02], [0.22, 0.12, 0.25], shirt);
+
     const headPivot = new pc.Entity(name + ' head pivot');
     headPivot.setLocalPosition(0, 2.34, 0.02);
     unit.addChild(headPivot);
-    sphere(headPivot, name + ' head', [0, 0, 0], [0.38, 0.43, 0.37], mats.skin);
-    sphere(headPivot, name + ' hair', [0, 0.23, -0.035], [0.39, 0.22, 0.38], mats.hair);
-    sphere(headPivot, name + ' left ear', [-0.37, -0.02, 0], [0.075, 0.12, 0.09], mats.skin);
-    sphere(headPivot, name + ' right ear', [0.37, -0.02, 0], [0.075, 0.12, 0.09], mats.skin);
-    sphere(headPivot, name + ' left eye', [-0.13, 0.04, 0.32], [0.055, 0.055, 0.035], mats.eye);
-    sphere(headPivot, name + ' right eye', [0.13, 0.04, 0.32], [0.055, 0.055, 0.035], mats.eye);
-    box(headPivot, name + ' left eyebrow', [-0.13, 0.13, 0.325], [0.15, 0.035, 0.045], mats.hair);
-    box(headPivot, name + ' right eyebrow', [0.13, 0.13, 0.325], [0.15, 0.035, 0.045], mats.hair);
-    sphere(headPivot, name + ' nose', [0, -0.05, 0.365], [0.075, 0.105, 0.09], mats.skin);
-    box(headPivot, name + ' mouth', [0, -0.15, 0.345], [0.13, 0.025, 0.025], mats.eye);
-    sphere(headPivot, name + ' hair fringe', [0, 0.15, 0.26], [0.24, 0.085, 0.13], mats.hair);
-    sphere(headPivot, name + ' hair volume', [0, 0.26, -0.03], [0.43, 0.28, 0.41], mats.hair);
-    capsule(headPivot, name + ' long hair back', [0, -0.10, -0.30], [0.30, 0.46, 0.22], mats.hair);
-    sphere(headPivot, name + ' left sideburn', [-0.33, -0.04, 0.03], [0.08, 0.20, 0.12], mats.hair);
-    sphere(headPivot, name + ' right sideburn', [0.33, -0.04, 0.03], [0.08, 0.20, 0.12], mats.hair);
-    box(unit, name + ' shorts', [0, 0.66, 0], [0.76, 0.42, 0.68], shorts);
-    sphere(unit, name + ' left shoulder cap', [-0.42, 1.77, 0], [0.27, 0.22, 0.31], shirt);
-    sphere(unit, name + ' right shoulder cap', [0.42, 1.77, 0], [0.27, 0.22, 0.31], shirt);
-    box(unit, name + ' jersey hem', [0, 0.78, 0], [0.73, 0.09, 0.64], mats.trim);
-    box(unit, name + ' jersey collar', [0, 1.94, 0.01], [0.34, 0.10, 0.42], mats.trim);
-    box(unit, name + ' front shirt panel', [0, 1.34, 0.336], [0.32, 0.82, 0.025], mats.trim);
-    // Club-specific overlays are switched and recoloured by the match engine.
-    box(unit, name + ' kit vertical stripe left', [-0.24, 1.34, 0.353], [0.13, 0.94, 0.035], mats.kitPattern);
-    box(unit, name + ' kit vertical stripe right', [0.24, 1.34, 0.353], [0.13, 0.94, 0.035], mats.kitPattern);
-    box(unit, name + ' kit centre stripe', [0, 1.34, 0.355], [0.15, 0.94, 0.036], mats.kitPattern);
-    box(unit, name + ' kit chest band', [0, 1.48, 0.365], [0.72, 0.24, 0.035], mats.kitPattern);
-    box(unit, name + ' kit sash', [0, 1.34, 0.369], [0.17, 1.20, 0.038], mats.kitPattern, [0, 0, -24]);
-    box(unit, name + ' kit shoulder left', [-0.30, 1.76, 0.19], [0.19, 0.30, 0.28], mats.kitPattern);
-    box(unit, name + ' kit shoulder right', [0.30, 1.76, 0.19], [0.19, 0.30, 0.28], mats.kitPattern);
-    box(unit, name + ' kit side panel left', [-0.37, 1.30, 0.02], [0.07, 0.82, 0.43], mats.kitPattern);
-    box(unit, name + ' kit side panel right', [0.37, 1.30, 0.02], [0.07, 0.82, 0.43], mats.kitPattern);
-    box(unit, name + ' kit sleeve cuff left', [-0.51, 1.49, 0], [0.29, 0.12, 0.30], mats.kitPattern);
-    box(unit, name + ' kit sleeve cuff right', [0.51, 1.49, 0], [0.29, 0.12, 0.30], mats.kitPattern);
-    sphere(unit, name + ' kit badge', [-0.23, 1.62, 0.367], [0.085, 0.11, 0.045], mats.kitPattern);
+    sphere(headPivot, name + ' head', [0, 0.02, 0], [0.35, 0.43, 0.32], mats.skin);
+    sphere(headPivot, name + ' jaw', [0, -0.19, 0.045], [0.28, 0.22, 0.285], mats.skin);
+    sphere(headPivot, name + ' chin', [0, -0.29, 0.10], [0.17, 0.09, 0.18], mats.skin);
+    sphere(headPivot, name + ' hair', [0, 0.25, -0.035], [0.38, 0.19, 0.34], mats.hair);
+    sphere(headPivot, name + ' left ear', [-0.35, -0.02, 0], [0.075, 0.13, 0.10], mats.skin);
+    sphere(headPivot, name + ' right ear', [0.35, -0.02, 0], [0.075, 0.13, 0.10], mats.skin);
+    sphere(headPivot, name + ' left eye socket', [-0.13, 0.05, 0.285], [0.085, 0.07, 0.035], mats.skin);
+    sphere(headPivot, name + ' right eye socket', [0.13, 0.05, 0.285], [0.085, 0.07, 0.035], mats.skin);
+    sphere(headPivot, name + ' left eye', [-0.13, 0.05, 0.315], [0.04, 0.045, 0.025], mats.eye);
+    sphere(headPivot, name + ' right eye', [0.13, 0.05, 0.315], [0.04, 0.045, 0.025], mats.eye);
+    box(headPivot, name + ' left eyebrow', [-0.13, 0.145, 0.31], [0.15, 0.035, 0.04], mats.hair);
+    box(headPivot, name + ' right eyebrow', [0.13, 0.145, 0.31], [0.15, 0.035, 0.04], mats.hair);
+    sphere(headPivot, name + ' nose bridge', [0, -0.035, 0.315], [0.065, 0.105, 0.075], mats.skin);
+    sphere(headPivot, name + ' nose tip', [0, -0.09, 0.365], [0.085, 0.055, 0.065], mats.skin);
+    box(headPivot, name + ' mouth', [0, -0.205, 0.325], [0.13, 0.022, 0.025], mats.eye);
+    sphere(headPivot, name + ' hair fringe', [0, 0.15, 0.245], [0.24, 0.085, 0.13], mats.hair);
+    sphere(headPivot, name + ' hair volume', [0, 0.27, -0.045], [0.42, 0.27, 0.40], mats.hair);
+    capsule(headPivot, name + ' long hair back', [0, -0.10, -0.30], [0.29, 0.44, 0.20], mats.hair);
+    sphere(headPivot, name + ' left sideburn', [-0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
+    sphere(headPivot, name + ' right sideburn', [0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
+
+    // Retain the existing name-based kit overlays so club recolouring still works.
+    box(torso, name + ' kit vertical stripe left', [-0.24, 0.47, 0.333], [0.13, 0.78, 0.035], mats.kitPattern);
+    box(torso, name + ' kit vertical stripe right', [0.24, 0.47, 0.333], [0.13, 0.78, 0.035], mats.kitPattern);
+    box(torso, name + ' kit centre stripe', [0, 0.47, 0.338], [0.15, 0.78, 0.036], mats.kitPattern);
+    box(torso, name + ' kit chest band', [0, 0.58, 0.345], [0.72, 0.20, 0.035], mats.kitPattern);
+    box(torso, name + ' kit sash', [0, 0.46, 0.35], [0.16, 1.10, 0.038], mats.kitPattern, [0, 0, -24]);
+    box(torso, name + ' kit side panel left', [-0.33, 0.12, 0.02], [0.065, 0.68, 0.42], mats.kitPattern);
+    box(torso, name + ' kit side panel right', [0.33, 0.12, 0.02], [0.065, 0.68, 0.42], mats.kitPattern);
+
+    box(unit, name + ' shorts', [0, 0.72, 0], [0.69, 0.42, 0.60], shorts);
+    box(unit, name + ' shorts waistband', [0, 0.94, 0], [0.66, 0.09, 0.58], mats.trim);
 
     const makeArm = (side) => {
         const sideName = side < 0 ? ' left' : ' right';
-        const pivot = new pc.Entity(name + sideName + ' shoulder');
-        pivot.setLocalPosition(side * 0.47, 1.78, 0);
+        const pivot = new pc.Entity(name + sideName + ' shoulder pivot');
+        pivot.setLocalPosition(side * 0.46, 1.82, 0);
         unit.addChild(pivot);
-        capsule(pivot, name + sideName + ' upper arm', [0, -0.29, 0], [0.25, 0.67, 0.27], shirt);
-        sphere(pivot, name + sideName + ' elbow', [0, -0.62, 0], [0.15, 0.15, 0.15], mats.skin);
-        const forearm = new pc.Entity(name + sideName + ' forearm pivot');
-        forearm.setLocalPosition(0, -0.62, 0);
+        sphere(pivot, name + sideName + ' shoulder joint', [0, 0, 0], [0.23, 0.24, 0.24], mats.skin);
+        sphere(pivot, name + sideName + ' shoulder cap', [0, 0.015, 0.015], [0.25, 0.26, 0.27], shirt);
+        capsule(pivot, name + sideName + ' upper arm', [0, -0.29, 0], [0.20, 0.58, 0.21], shirt);
+        box(pivot, name + sideName + ' sleeve cuff', [0, -0.52, 0], [0.22, 0.10, 0.23], mats.trim);
+        sphere(pivot, name + sideName + ' elbow', [0, -0.59, 0], [0.145, 0.15, 0.15], mats.skin);
+
+        const forearm = new pc.Entity(name + sideName + ' forearm / elbow pivot');
+        forearm.setLocalPosition(0, -0.61, 0);
         pivot.addChild(forearm);
-        capsule(forearm, name + sideName + ' forearm', [0, -0.22, 0], [0.19, 0.48, 0.20], mats.skin);
-        sphere(forearm, name + sideName + ' hand', [0, -0.48, 0.01], [0.14, 0.15, 0.14], mats.skin);
+        capsule(forearm, name + sideName + ' lower arm muscle', [0, -0.18, 0], [0.17, 0.42, 0.18], mats.skin);
+        capsule(forearm, name + sideName + ' forearm', [0, -0.22, 0], [0.15, 0.38, 0.16], mats.skin);
+        sphere(forearm, name + sideName + ' wrist', [0, -0.405, 0.015], [0.115, 0.10, 0.12], mats.skin);
+        sphere(forearm, name + sideName + ' hand palm', [0, -0.49, 0.035], [0.14, 0.16, 0.105], mats.skin);
+        for (let finger = 0; finger < 4; finger += 1) {
+            capsule(forearm, name + sideName + ' finger ' + finger,
+                [(finger - 1.5) * 0.055, -0.615, 0.06],
+                [0.025, 0.095, 0.028], mats.skin);
+        }
+        capsule(forearm, name + sideName + ' thumb',
+            [side * 0.12, -0.52, 0.035], [0.035, 0.075, 0.04], mats.skin);
         return { pivot, forearm };
     };
 
@@ -297,21 +323,36 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
 
     const makeLeg = (side) => {
         const sideName = side < 0 ? ' left' : ' right';
-        const hip = new pc.Entity(name + sideName + ' hip pivot');
-        hip.setLocalPosition(side * 0.22, 1.10, 0);
+        const hip = new pc.Entity(name + sideName + ' hip / thigh pivot');
+        hip.setLocalPosition(side * 0.205, 1.08, 0);
         unit.addChild(hip);
-        capsule(hip, name + ' thigh', [0, -0.22, 0], [0.30, 0.58, 0.31], mats.skin);
-        box(hip, name + ' shorts hem', [0, -0.44, 0], [0.30, 0.13, 0.32], shorts);
-        const shin = new pc.Entity(name + (side < 0 ? ' left knee pivot' : ' right knee pivot'));
-        shin.setLocalPosition(0, -0.47, 0);
+        capsule(hip, name + sideName + ' thigh', [0, -0.23, 0], [0.255, 0.60, 0.27], mats.skin);
+        sphere(hip, name + sideName + ' quadriceps', [0, -0.25, 0.14], [0.20, 0.34, 0.15], mats.skin);
+        box(hip, name + sideName + ' shorts leg', [0, -0.405, 0], [0.31, 0.20, 0.33], shorts);
+
+        const shin = new pc.Entity(name + sideName + ' knee / shin pivot');
+        shin.setLocalPosition(0, -0.49, 0);
         hip.addChild(shin);
-        capsule(shin, name + sideName + ' lower leg', [0, -0.18, 0], [0.25, 0.49, 0.27], mats.skin);
-        box(shin, name + sideName + ' sock', [0, -0.36, 0], [0.27, 0.40, 0.29], mats.socks);
-        box(shin, name + sideName + ' sock cuff', [0, -0.18, 0], [0.28, 0.085, 0.30], mats.trim);
-        box(shin, name + sideName + ' boot', [0, -0.54, 0.13], [0.30, 0.18, 0.46], mats.boots);
-        box(shin, name + sideName + ' boot stripe', [side * 0.115, -0.54, 0.15], [0.035, 0.11, 0.33], mats.trim);
-        box(shin, name + sideName + ' boot sole', [0, -0.63, 0.16], [0.31, 0.045, 0.45], mats.bootSole);
-        return { hip, shin };
+        sphere(shin, name + sideName + ' knee cap', [0, 0.005, 0.115], [0.16, 0.16, 0.09], mats.skin);
+        capsule(shin, name + sideName + ' calf', [0, -0.19, -0.015], [0.205, 0.43, 0.215], mats.skin);
+        capsule(shin, name + sideName + ' lower leg / shin', [0, -0.22, 0.04], [0.18, 0.42, 0.18], mats.skin);
+        box(shin, name + sideName + ' sock', [0, -0.25, 0.065], [0.245, 0.42, 0.22], mats.socks);
+        box(shin, name + sideName + ' sock cuff', [0, -0.075, 0.065], [0.25, 0.085, 0.23], mats.trim);
+
+        const foot = new pc.Entity(name + sideName + ' ankle / foot pivot');
+        foot.setLocalPosition(0, -0.48, 0.025);
+        shin.addChild(foot);
+        box(foot, name + sideName + ' boot heel', [0, -0.015, 0.015], [0.205, 0.13, 0.20], mats.boots);
+        capsule(foot, name + sideName + ' boot upper', [0, -0.025, 0.16], [0.22, 0.13, 0.30], mats.boots);
+        box(foot, name + sideName + ' boot toe', [0, -0.02, 0.30], [0.21, 0.12, 0.18], mats.boots);
+        box(foot, name + sideName + ' boot stripe', [side * 0.07, 0.055, 0.17], [0.025, 0.045, 0.28], mats.trim);
+        box(foot, name + sideName + ' boot sole', [0, -0.105, 0.16], [0.23, 0.035, 0.43], mats.bootSole);
+        for (let stud = 0; stud < 4; stud += 1) {
+            box(foot, name + sideName + ' boot stud ' + stud,
+                [stud % 2 === 0 ? -0.07 : 0.07, -0.135, 0.03 + Math.floor(stud / 2) * 0.23],
+                [0.045, 0.035, 0.055], mats.bootSole);
+        }
+        return { hip, shin, foot };
     };
 
     const leftLegRig = makeLeg(-1);
@@ -319,6 +360,7 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
 
     unit.rig = {
         torso,
+        neck,
         head: headPivot,
         leftArm: leftArmRig.pivot,
         rightArm: rightArmRig.pivot,
@@ -328,12 +370,13 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
         rightLeg: rightLegRig.hip,
         leftShin: leftLegRig.shin,
         rightShin: rightLegRig.shin,
+        leftFoot: leftLegRig.foot,
+        rightFoot: rightLegRig.foot,
     };
 
-    // The original procedural body was visibly oversized. Scale it to a realistic
-    // adult footballer height; imported GLBs counter-scale this parent to retain metres.
-    unit.__fcProceduralScale = 0.68;
-    unit.setLocalScale(0.68, 0.68, 0.68);
+    // Slightly taller, longer-limbed fallback player; imported models are counter-scaled.
+    unit.__fcProceduralScale = 0.70;
+    unit.setLocalScale(0.70, 0.70, 0.70);
     return unit;
 }
 
