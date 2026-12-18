@@ -862,7 +862,7 @@ export const RETRO_ICONS_AND_SPECIALS: PlayerCard[] = [
     { id: 'powershot', tier: 'silver' },
     { id: 'trivela', tier: 'silver' },
   ]),
-  makePlayer('icon_buffon_91', 'Gianluigi Buffon', 'GK', 'ITA', 'Italy', 'Serie A', 'Golden Era Icons', 'ICO', '2006/07', 91, [88, 84, 78, 90, 55, 90], 1, 'mediterranean', 1, 'icon'),
+  makePlayer('icon_buffon_91', 'Gianluigi Buffon', 'GK', 'ITA', 'Italy', 'Serie A', 'Golden Era Icons', 'ICO', '2008/09', 91, [88, 84, 78, 90, 55, 90], 1, 'mediterranean', 1, 'icon'),
 ];
 
 // Top Event Cards (90-97 OVR) with bespoke card designs & innate Silver/Gold/++ PlayStyles out of the pack
