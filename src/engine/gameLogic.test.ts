@@ -13,6 +13,8 @@ import {
   computeDribbleTouch,
   computeGkTarget,
   computePassTarget,
+  computePassVelocity,
+  chooseStrikeFoot,
   computeShotVelocity,
   computeSmoothCameraTarget,
   createStarterOwnedPlayer,
@@ -22,6 +24,10 @@ import {
   getEffectiveCard,
   getMatchTrainingPoints,
   getPackRevealTier,
+  BALL_RADIUS,
+  GOAL_FRAME_RADIUS,
+  GOAL_HEIGHT,
+  GOAL_WIDTH,
   HALF_GOAL_WIDTH,
   HALF_LENGTH,
   MAX_OVR_RATING,
@@ -44,7 +50,7 @@ test('stepBallPhysics applies turf friction and detects home goal without clippi
   const ball: BallState = {
     x: HALF_LENGTH + 2.8,
     y: 0.8,
-    z: HALF_GOAL_WIDTH - 0.1,
+    z: HALF_GOAL_WIDTH - 0.42,
     vx: 24,
     vy: 0,
     vz: 1.5,
@@ -61,7 +67,7 @@ test('stepBallPhysics applies turf friction and detects home goal without clippi
 test('stepBallPhysics bounces off ground and slows down on turf', () => {
   const ball: BallState = {
     x: 0,
-    y: 0.23,
+    y: BALL_RADIUS,
     z: 0,
     vx: 20,
     vy: 0,
@@ -74,6 +80,111 @@ test('stepBallPhysics bounces off ground and slows down on turf', () => {
   assert.equal(res.goalScored, null);
   assert.ok(ball.vx < 20, 'ball should decelerate on turf');
   assert.ok(ball.x > 0, 'ball should advance along +X');
+});
+
+test('regulation goal and ball dimensions use full-ball frame clearance', () => {
+  assert.equal(GOAL_WIDTH, 7.32);
+  assert.equal(GOAL_HEIGHT, 2.44);
+  assert.equal(GOAL_FRAME_RADIUS, 0.06);
+  assert.equal(BALL_RADIUS, 0.11);
+
+  const outsidePostClearance: BallState = {
+    x: HALF_LENGTH + 0.2,
+    y: 0.65,
+    z: HALF_GOAL_WIDTH - 0.12,
+    vx: 4,
+    vy: 0,
+    vz: 0,
+    spinY: 0,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'Test',
+  };
+  assert.equal(stepBallPhysics(outsidePostClearance, 0.01).goalScored, null);
+
+  const postStrike: BallState = {
+    x: HALF_LENGTH - 0.6,
+    y: 1.0,
+    z: HALF_GOAL_WIDTH - 0.04,
+    vx: 12,
+    vy: 0,
+    vz: 0,
+    spinY: 0,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'Test',
+  };
+  const postResult = stepBallPhysics(postStrike, 0.05);
+  assert.equal(postResult.goalScored, null);
+  assert.equal(postResult.hitPost, true);
+
+  const crossbarStrike: BallState = {
+    x: HALF_LENGTH - 0.6,
+    y: GOAL_HEIGHT - 0.04,
+    z: 0,
+    vx: 12,
+    vy: 0,
+    vz: 0,
+    spinY: 0,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'Test',
+  };
+  const barResult = stepBallPhysics(crossbarStrike, 0.05);
+  assert.equal(barResult.goalScored, null);
+  assert.equal(barResult.hitPost, true);
+});
+
+test('ball flight uses earth gravity and a restrained Magnus curve', () => {
+  const straight: BallState = {
+    x: 0, y: 2, z: 0, vx: 15, vy: 0, vz: 0, spinY: 0,
+    lastTouchTeam: 'home', lastTouchPlayerName: 'Straight',
+  };
+  const leftCurve: BallState = {
+    x: 0, y: 2, z: 0, vx: 15, vy: 0, vz: 0, spinY: 10,
+    lastTouchTeam: 'home', lastTouchPlayerName: 'Curve',
+  };
+  stepBallPhysics(straight, 0.1);
+  stepBallPhysics(leftCurve, 0.1);
+  assert.ok(straight.vy < -0.85 && straight.vy > -1.1, 'Gravity should be close to 9.81 m/s²');
+  assert.ok(Math.abs(straight.vz) < 0.001, 'A spin-free ball should not swerve');
+  assert.ok(leftCurve.vz > 0 && leftCurve.vz < 0.2, 'A normal amount of side spin should create a modest bend');
+});
+
+test('pass trajectories distinguish ground, through and lofted deliveries', () => {
+  const ground = computePassVelocity(30, 0, 0.75, 90, 'pass');
+  const through = computePassVelocity(30, 0, 0.75, 90, 'through');
+  const lob = computePassVelocity(30, 0, 0.75, 90, 'lob');
+  const curled = computePassVelocity(30, 0, 0.75, 90, 'lob', 8);
+
+  assert.ok(ground.vy < 0.1, 'Ground pass should stay on the turf');
+  assert.ok(ground.vx > 8 && ground.vx < 22, 'Ground pass speed should stay within a football range');
+  assert.ok(through.vx > ground.vx, 'Through balls should be driven more firmly');
+  assert.ok(through.vy > 0.4 && through.vy < 1.1, 'Through balls should have only a slight lift');
+  assert.ok(lob.vy > 5 && lob.vy < 14, 'Lob should have a controlled ballistic arc');
+  assert.ok(lob.flightTime > 1 && lob.flightTime < 2.5);
+  assert.ok(curled.spinY > 0 && curled.vz < 0, 'Lofted curve should pre-bias against the expected Magnus bend');
+});
+
+test('strike-foot selection and finesse curve reverse correctly across either attacking flank', () => {
+  assert.equal(chooseStrikeFoot(1, 8), 'left');
+  assert.equal(chooseStrikeFoot(1, -8), 'right');
+  assert.equal(chooseStrikeFoot(-1, -8), 'left');
+  assert.equal(chooseStrikeFoot(-1, 8), 'right');
+
+  const leftFootRightFlank = computeShotVelocity(
+    30, 8, HALF_LENGTH, 1, -0.2, 0.8, 90, 'finesse', () => 0.5, [], 'left',
+  );
+  const rightFootLeftFlank = computeShotVelocity(
+    30, -8, HALF_LENGTH, 1, 0.2, 0.8, 90, 'finesse', () => 0.5, [], 'right',
+  );
+  const leftFootForLeftGoal = computeShotVelocity(
+    -30, -8, -HALF_LENGTH, -1, 0.2, 0.8, 90, 'finesse', () => 0.5, [], 'left',
+  );
+  const rightFootForLeftGoal = computeShotVelocity(
+    -30, 8, -HALF_LENGTH, -1, -0.2, 0.8, 90, 'finesse', () => 0.5, [], 'right',
+  );
+  assert.ok(leftFootRightFlank.spinY < 0, 'Left-footed strike from right flank curves inward');
+  assert.ok(rightFootLeftFlank.spinY > 0, 'Right-footed strike from left flank curves inward');
+  assert.ok(leftFootForLeftGoal.spinY > 0, 'Foot curve mirrors when attacking the left goal');
+  assert.ok(rightFootForLeftGoal.spinY < 0, 'Opposite flank mirrors the curve too');
 });
 
 test('computeDribbleTouch pushes ball via velocity rather than teleporting and respects sprint lead', () => {
