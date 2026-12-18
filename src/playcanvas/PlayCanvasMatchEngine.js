@@ -1191,8 +1191,8 @@ export class PlayCanvasMatchEngine {
     const fatigueMultiplier = player.stamina < 15 ? 0.86 : player.stamina < 35 ? 0.93 : 1;
     const paceFactor = clamp(pace / 100, 0.45, 1.05);
 
-    // Realistic football running speeds: a controlled jog first, then a meaningful
-    // sprint gear. Acceleration and braking below stop players reaching top speed instantly.
+    // Football locomotion has a planted acceleration phase, controlled turning and
+    // decisive braking. The feet must keep pace with the body's ground speed.
     let maxSpeed = (4.10 + paceFactor * 1.45) *
       (sprinting ? 1.40 * rapidMultiplier * quickstepMultiplier : 1) *
       fatigueMultiplier;
@@ -1208,18 +1208,24 @@ export class PlayCanvasMatchEngine {
 
     // Stop inside the remaining distance using a kinematic braking envelope rather
     // than the old distance*3.8 shortcut which made direction changes arcade-snappy.
-    const brakingAcceleration = sprinting ? 6.3 : 7.1;
+    const brakingAcceleration = sprinting ? 8.2 : 9.0;
     const targetSpeed = distance < 0.08
       ? 0
       : computeBrakingLimitedSpeed(maxSpeed, distance, brakingAcceleration);
     const desiredX = distance > 0.001 ? (dx / distance) * targetSpeed : 0;
     const desiredZ = distance > 0.001 ? (dz / distance) * targetSpeed : 0;
 
-    // Acceleration-limited velocity change preserves momentum and makes sharp turns
-    // require a plant/deceleration phase. Speed-up is slower than stopping.
+    // When the requested direction changes sharply, plant and shed lateral momentum
+    // before accelerating into the new run line. This removes the ice-skate drift.
     const currentSpeed = Math.hypot(player.vx, player.vz);
-    const isBraking = targetSpeed < currentSpeed - 0.08;
-    const maxAcceleration = isBraking ? 7.2 : sprinting ? 4.55 : 5.35;
+    const headingDot = currentSpeed > 0.4 && distance > 0.1
+      ? (player.vx * dx + player.vz * dz) / (currentSpeed * distance)
+      : 1;
+    const sharpDirectionChange = headingDot < 0.38 && currentSpeed > 1.0;
+    const isBraking = targetSpeed < currentSpeed - 0.08 || sharpDirectionChange;
+    const maxAcceleration = isBraking
+      ? sharpDirectionChange ? 10.2 : 8.6
+      : sprinting ? 5.15 : 6.0;
     const accelerated = computeAcceleratedVelocity(
       player.vx, player.vz, desiredX, desiredZ, maxAcceleration, dt
     );
@@ -1232,9 +1238,10 @@ export class PlayCanvasMatchEngine {
     const moving = Math.hypot(player.vx, player.vz);
     this.updatePlayerFacing(player, faceTarget, dt, moving);
 
-    player.stride += moving * dt * (1.65 + (sprinting && moving > 5.8 ? 0.18 : 0));
-    const strideLift = moving > 1.4
-      ? Math.pow(Math.max(0, Math.sin(player.stride * 2)), 1.6) * Math.min(0.047, moving * 0.0046)
+    // Stride phase is distance-driven: about 2.2–2.6 full cycles/sec at match sprint speed.
+    player.stride += moving * dt * (2.75 + (sprinting && moving > 5.8 ? 0.18 : 0));
+    const strideLift = moving > 1.1
+      ? Math.pow(Math.max(0, Math.sin(player.stride * 2)), 1.35) * Math.min(0.105, moving * 0.014)
       : 0;
     let visualX = player.x;
     let visualY = strideLift;
@@ -1375,8 +1382,8 @@ export class PlayCanvasMatchEngine {
         }
         const aSpeed = Math.hypot(a.vx, a.vz);
         const bSpeed = Math.hypot(b.vx, b.vz);
-        const aLift = aSpeed > 1.2 ? Math.pow(Math.max(0, Math.sin(a.stride * 2)), 1.65) * Math.min(0.078, aSpeed * 0.0067) : 0;
-        const bLift = bSpeed > 1.2 ? Math.pow(Math.max(0, Math.sin(b.stride * 2)), 1.65) * Math.min(0.078, bSpeed * 0.0067) : 0;
+        const aLift = aSpeed > 1.1 ? Math.pow(Math.max(0, Math.sin(a.stride * 2)), 1.35) * Math.min(0.105, aSpeed * 0.014) : 0;
+        const bLift = bSpeed > 1.1 ? Math.pow(Math.max(0, Math.sin(b.stride * 2)), 1.35) * Math.min(0.105, bSpeed * 0.014) : 0;
         // Keep the goalkeeper's visual-only full-extension offset while still resolving body-space collisions.
         if (a.diveTimer <= 0) a.entity.setPosition(a.x, aLift, a.z);
         if (b.diveTimer <= 0) b.entity.setPosition(b.x, bLift, b.z);
@@ -2123,12 +2130,53 @@ export class PlayCanvasMatchEngine {
 
     const pressureTarget = pressureCarrier
       ? (() => {
-          const dx = user.x - pressureCarrier.x;
-          const dz = user.z - pressureCarrier.z;
-          const length = Math.hypot(dx, dz) || 1;
-          return { x: pressureCarrier.x + dx / length * 1.05, z: pressureCarrier.z + dz / length * 1.05 };
+          // Read the carrier's path, not just their current position. If our defender
+          // is trailing, attack the space in front of the carrier and step across their
+          // run line; chasing their back indefinitely can never win goal-side possession.
+          const carrierSpeed = Math.hypot(pressureCarrier.vx, pressureCarrier.vz);
+          const forwardX = carrierSpeed > 0.85
+            ? pressureCarrier.vx / carrierSpeed
+            : Math.cos(pressureCarrier.facing);
+          const forwardZ = carrierSpeed > 0.85
+            ? pressureCarrier.vz / carrierSpeed
+            : Math.sin(pressureCarrier.facing);
+          const sideX = -forwardZ;
+          const sideZ = forwardX;
+          const relativeX = user.x - pressureCarrier.x;
+          const relativeZ = user.z - pressureCarrier.z;
+          const relativeLength = Math.hypot(relativeX, relativeZ) || 1;
+          const longitudinal = (relativeX * forwardX + relativeZ * forwardZ) / relativeLength;
+          const lateral = relativeX * sideX + relativeZ * sideZ;
+          const runTime = clamp(
+            Math.hypot(relativeX, relativeZ) / Math.max(6.0, carrierSpeed + 4.8),
+            0.12,
+            0.34
+          );
+          const futureX = pressureCarrier.x + pressureCarrier.vx * runTime;
+          const futureZ = pressureCarrier.z + pressureCarrier.vz * runTime;
+
+          if (longitudinal < -0.08) {
+            // Choose the opposite shoulder to the defender's current lane so they
+            // curve around the carrier and arrive in front rather than tailgating.
+            const crossLane = lateral >= 0 ? -0.48 : 0.48;
+            return {
+              x: clamp(futureX + forwardX * 1.05 + sideX * crossLane, -HALF_LENGTH + 1, HALF_LENGTH - 1),
+              z: clamp(futureZ + forwardZ * 1.05 + sideZ * crossLane, -HALF_WIDTH + 1, HALF_WIDTH - 1),
+            };
+          }
+
+          // When already level / goal-side, stay close enough to challenge while
+          // avoiding a target point inside the carrier's collision capsule.
+          const nearSide = lateral >= 0 ? 0.38 : -0.38;
+          return {
+            x: clamp(futureX - forwardX * 0.28 + sideX * nearSide, -HALF_LENGTH + 1, HALF_LENGTH - 1),
+            z: clamp(futureZ - forwardZ * 0.28 + sideZ * nearSide, -HALF_WIDTH + 1, HALF_WIDTH - 1),
+          };
         })()
-      : pressureBall ? { x: this.ball.x + this.ball.vx * 0.18, z: this.ball.z + this.ball.vz * 0.18 } : null;
+      : pressureBall ? {
+          x: clamp(this.ball.x + this.ball.vx * 0.24, -HALF_LENGTH + 1, HALF_LENGTH - 1),
+          z: clamp(this.ball.z + this.ball.vz * 0.24, -HALF_WIDTH + 1, HALF_WIDTH - 1),
+        } : null;
     const targetX = pressureTarget ? pressureTarget.x : keyboardActive
       ? user.x + xInput * 9
       : this.keyBindings.mouseMoveEnabled && this.mouseTarget.valid && this.mouseMoved
