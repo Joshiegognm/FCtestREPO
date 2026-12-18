@@ -79,6 +79,8 @@ export interface PlayerAppearance {
   bootColor: string;
 }
 
+export type PreferredFoot = 'left' | 'right' | 'both';
+
 export interface PlayerCard {
   id: string;
   name: string;
@@ -96,6 +98,7 @@ export interface PlayerCard {
   rarity: CardRarity;
   skillMoves: number; // 1-5
   weakFoot: number; // 1-5
+  preferredFoot?: PreferredFoot;
   basePrice: number;
   jerseyNumber: number;
   appearance: PlayerAppearance;
