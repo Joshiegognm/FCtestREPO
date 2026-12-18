@@ -79,6 +79,8 @@ export class PlayCanvasPackWalkoutScene {
     this.cardFace = null;
     this.infoTexture = null;
     this.cardTexture = null;
+    this.infoCanvas = null;
+    this.cardCanvas = null;
     this.infoMaterial = null;
     this.cardMaterial = null;
     this.sparkles = [];
@@ -293,6 +295,7 @@ export class PlayCanvasPackWalkoutScene {
 
     // A floating information slab changes to Country, Position, League and Club in that order.
     const infoCanvas = this.createTextureCanvas(1024, 512);
+    this.infoCanvas = infoCanvas;
     this.infoTexture = this.makeCanvasTexture(infoCanvas);
     this.infoMaterial = this.makeCanvasMaterial(this.infoTexture);
     this.infoBoard = this.addPrimitive('3D player information slab', 'box', this.infoMaterial,
@@ -301,6 +304,7 @@ export class PlayCanvasPackWalkoutScene {
 
     // The player card is a thin, textured 3D object that turns into the camera at reveal.
     const cardCanvas = this.createTextureCanvas(1024, 1536);
+    this.cardCanvas = cardCanvas;
     this.cardTexture = this.makeCanvasTexture(cardCanvas);
     this.cardMaterial = this.makeCanvasMaterial(this.cardTexture);
     this.cardRoot = new pc.Entity('3D player card');
@@ -335,7 +339,7 @@ export class PlayCanvasPackWalkoutScene {
   }
 
   drawInfoPanel(label, value, countryCode = '') {
-    const canvas = this.infoTexture._source;
+    const canvas = this.infoCanvas;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -384,7 +388,7 @@ export class PlayCanvasPackWalkoutScene {
   }
 
   drawCardFace() {
-    const canvas = this.cardTexture._source;
+    const canvas = this.cardCanvas;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
