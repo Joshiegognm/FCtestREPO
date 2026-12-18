@@ -91,7 +91,7 @@ test('regulation goal and ball dimensions use full-ball frame clearance', () => 
   const outsidePostClearance: BallState = {
     x: HALF_LENGTH + 0.2,
     y: 0.65,
-    z: HALF_GOAL_WIDTH - 0.12,
+    z: HALF_GOAL_WIDTH - 0.04,
     vx: 4,
     vy: 0,
     vz: 0,
@@ -118,7 +118,7 @@ test('regulation goal and ball dimensions use full-ball frame clearance', () => 
 
   const crossbarStrike: BallState = {
     x: HALF_LENGTH - 0.6,
-    y: GOAL_HEIGHT - 0.04,
+    y: GOAL_HEIGHT + GOAL_FRAME_RADIUS + 0.12,
     z: 0,
     vx: 12,
     vy: 0,
