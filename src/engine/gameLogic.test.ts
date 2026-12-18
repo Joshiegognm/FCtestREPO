@@ -165,7 +165,7 @@ test('pass trajectories distinguish ground, through and lofted deliveries', () =
   assert.ok(ground.vy < 0.1, 'Ground pass should stay on the turf');
   assert.ok(ground.vx > 8 && ground.vx < 22, 'Ground pass speed should stay within a football range');
   assert.ok(through.vx > ground.vx, 'Through balls should be driven more firmly');
-  assert.ok(through.vy > 0.4 && through.vy < 1.1, 'Through balls should have only a slight lift');
+  assert.equal(through.vy, 0, 'Driven through balls should stay low instead of floating past the receiver');
   assert.ok(lob.vy > 5 && lob.vy < 14, 'Lob should have a controlled ballistic arc');
   assert.ok(lob.flightTime > 1 && lob.flightTime < 2.5);
   assert.ok(curledGround.spinY > 0 && curledGround.vz < 0, 'Ground finesse pass should pre-bias for a controlled turf curve');
