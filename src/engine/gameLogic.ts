@@ -1619,6 +1619,37 @@ export function computePressureInterceptTarget(
   };
 }
 
+
+export interface MouseMoveIntent {
+  ix: number;
+  iz: number;
+  len: number;
+  throttle: number;
+}
+
+/** Matches the main-branch cursor movement dead-zone and progressive throttle. */
+export function computeMouseMoveIntent(
+  playerX: number,
+  playerZ: number,
+  cursorX: number,
+  cursorZ: number,
+  enabled: boolean,
+  hasMouseMoved: boolean,
+): MouseMoveIntent {
+  if (!enabled || !hasMouseMoved) return { ix: 0, iz: 0, len: 0, throttle: 0 };
+  const dx = cursorX - playerX;
+  const dz = cursorZ - playerZ;
+  const distance = Math.hypot(dx, dz);
+  const deadzone = 0.58;
+  if (distance <= deadzone) return { ix: 0, iz: 0, len: 0, throttle: 0 };
+  return {
+    ix: dx / distance,
+    iz: dz / distance,
+    len: 1,
+    throttle: Math.max(0.25, Math.min(1, (distance - deadzone) / 2.2)),
+  };
+}
+
 export interface GkSaveInput {
   gkX: number; gkZ: number; gkOvr: number; gkPlayStyles?: PlayerPlayStyle[];
   ballX: number; ballY: number; ballZ: number;
