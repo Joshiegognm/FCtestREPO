@@ -21,7 +21,7 @@ blender --background --python tools/rigging/auto_rig_humanoid.py -- \
   --input assets/players/source/outfield-generic-01.fbx \
   --output public/assets/players/outfield-generic-01.glb \
   --name outfield-generic-01 \
-  --height 1.84
+  --height 1.94
 ```
 
 Register it in the runtime manifest:
