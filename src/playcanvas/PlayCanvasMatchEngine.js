@@ -2799,7 +2799,7 @@ export class PlayCanvasMatchEngine {
           ? [0.018, 0.42 + Math.random() * 0.35, 0.018]
           : [0.045 + Math.random() * 0.035, 0.045 + Math.random() * 0.035, 0.045 + Math.random() * 0.035];
         entity.setLocalScale(size[0], size[1], size[2]);
-        entity.setEulerAngles(mode === 'rain' ? [0, 0, 9] : [0, 0, 0]);
+        entity.setEulerAngles(0, 0, mode === 'rain' ? 9 : 0);
         entity.setPosition(
           (Math.random() - 0.5) * 52,
           2.5 + Math.random() * 18,
