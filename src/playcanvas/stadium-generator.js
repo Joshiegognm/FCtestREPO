@@ -589,6 +589,38 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         return;
     }
 
+    if (action === 'dribble') {
+        // Compact, alternating touches keep the boots active around the ball while
+        // the torso leans into direction changes instead of using a generic sprint.
+        const turnLean = Math.max(-0.2, Math.min(0.2, unit.__turnRate || 0));
+        const touchBeatLeft = Math.max(0, Math.sin(phase * 2.0 + 0.55));
+        const touchBeatRight = Math.max(0, Math.sin(phase * 2.0 + Math.PI + 0.55));
+        const dribbleSwing = swing * 0.78;
+        unit.rig.leftLeg.setLocalEulerAngles(dribbleSwing, 0, -turnLean * toDegrees * 0.22);
+        unit.rig.rightLeg.setLocalEulerAngles(-dribbleSwing, 0, turnLean * toDegrees * 0.22);
+        unit.rig.leftShin.setLocalEulerAngles(kneeLeft * 0.82 + touchBeatLeft * 9, 0, 0);
+        unit.rig.rightShin.setLocalEulerAngles(kneeRight * 0.82 + touchBeatRight * 9, 0, 0);
+        unit.rig.leftFoot?.setLocalEulerAngles(-touchBeatLeft * 9, 0, 0);
+        unit.rig.rightFoot?.setLocalEulerAngles(-touchBeatRight * 9, 0, 0);
+        const armSwing = dribbleSwing * 0.68;
+        unit.rig.leftArm.setLocalEulerAngles(-armSwing - 4, 0, -8 - turnLean * 18);
+        unit.rig.rightArm.setLocalEulerAngles(armSwing - 4, 0, 8 - turnLean * 18);
+        unit.rig.leftForearm.setLocalEulerAngles(-25, 0, 0);
+        unit.rig.rightForearm.setLocalEulerAngles(-25, 0, 0);
+        unit.rig.torso.setLocalPosition(0, 1.28 + gait.strideLift * 0.28, 0);
+        unit.rig.torso.setLocalEulerAngles(
+            -gait.torsoLeanRadians * toDegrees * 0.78,
+            0,
+            -turnLean * toDegrees
+        );
+        unit.rig.head.setLocalEulerAngles(
+            gait.torsoLeanRadians * 0.25 * toDegrees,
+            Math.sin(phase * 0.42) * 2.1,
+            turnLean * toDegrees * 0.32
+        );
+        return;
+    }
+
     if (action === 'skill') {
         unit.rig.torso.setLocalPosition(0, 1.34, 0);
         unit.rig.torso.setLocalEulerAngles(0, Math.sin(phase * 0.5) * 14, Math.sin(phase) * 8);
