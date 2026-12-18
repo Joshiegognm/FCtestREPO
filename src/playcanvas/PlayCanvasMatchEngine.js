@@ -736,6 +736,7 @@ export class PlayCanvasMatchEngine {
 
   loadMatch(config, startImmediately = true) {
     this.matchConfig = config;
+    this.stadium?.setVenue?.(config.stadiumId || 'classic');
     this.applyWeather(config.weather ?? 'sunny');
     this.stats = freshStats();
     this.matchElapsed = 0;
