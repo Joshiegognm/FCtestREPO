@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Flame, Trophy, X } from 'lucide-react';
+import { CloudRain, Flame, Snowflake, Sun, Trophy, X } from 'lucide-react';
 import { RETRO_CLUBS } from '../data/retroDatabase';
-import { applyBotOverdriveClub, createTournamentBracket } from '../engine/gameLogic';
+import { applyBotOverdriveClub, createTournamentBracket, WEATHER_OPTIONS } from '../engine/gameLogic';
 import {
   EraSeason,
   LeagueName,
   MatchConfig,
+  MatchWeather,
   RetroClub,
   TournamentState,
 } from '../types/game';
@@ -13,6 +14,8 @@ import {
 interface ClubTournamentModalProps {
   initialTab: 'kickoff' | 'tournaments';
   tournament: TournamentState | null;
+  weather: MatchWeather;
+  onChangeWeather: (w: MatchWeather) => void;
   onUpdateTournament: (t: TournamentState | null) => void;
   onStartMatch: (config: MatchConfig) => void;
   onClose: () => void;
@@ -49,6 +52,8 @@ const TOURNAMENT_PRESETS = [
 export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
   initialTab,
   tournament,
+  weather,
+  onChangeWeather,
   onUpdateTournament,
   onStartMatch,
   onClose,
@@ -335,6 +340,52 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                   </div>
                 </div>
 
+                <div className="mb-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs text-slate-400">Weather</span>
+                    <span className="text-[11px] font-medium text-sky-300">
+                      {WEATHER_OPTIONS.find((w) => w.id === weather)?.shortDesc}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Match weather">
+                    {WEATHER_OPTIONS.map((opt) => {
+                      const active = weather === opt.id;
+                      const Icon =
+                        opt.id === 'rain' ? CloudRain : opt.id === 'snow' ? Snowflake : Sun;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          data-testid={`weather-option-${opt.id}`}
+                          onClick={() => onChangeWeather(opt.id)}
+                          className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-bold uppercase tracking-wider cursor-pointer transition-all ${
+                            active
+                              ? opt.id === 'sunny'
+                                ? 'bg-amber-400/20 border-amber-400 text-amber-200 shadow-sm'
+                                : opt.id === 'rain'
+                                  ? 'bg-sky-500/20 border-sky-400 text-sky-200 shadow-sm'
+                                  : 'bg-cyan-100/20 border-cyan-200 text-white shadow-sm'
+                              : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+                          }`}
+                        >
+                          <Icon
+                            className={`w-3.5 h-3.5 ${
+                              opt.id === 'sunny'
+                                ? 'text-amber-300'
+                                : opt.id === 'rain'
+                                  ? 'text-sky-300'
+                                  : 'text-cyan-200'
+                            }`}
+                          />
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setOverdriveAway((v) => !v)}
@@ -363,6 +414,7 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                     awayClub: overdriveAway ? applyBotOverdriveClub(awayClub, 104) : awayClub,
                     difficulty: overdriveAway ? 'world-class' : difficulty,
                     halfDurationSec,
+                    weather,
                   })
                 }
                 className="w-full py-3.5 px-6 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-2xl font-extrabold uppercase tracking-wider cursor-pointer transition-transform hover:-translate-y-0.5"
@@ -458,6 +510,7 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                             awayClub: userIsHome ? aClub : hClub,
                             difficulty,
                             halfDurationSec: 75,
+                            weather,
                             tournamentMatchId: nextUserTournamentMatch.id,
                           });
                         }}

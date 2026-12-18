@@ -70,6 +70,30 @@ function makePlayer(
                   ? Math.round(350 + (ovr - 64) * 60)
                   : 200;
 
+  const resolvedPlaystyles: PlayerPlayStyle[] | undefined =
+    playstylesOverride ??
+    (position === 'GK'
+      ? ovr >= 100
+        ? [
+            { id: 'far_reach', tier: 'gold_plus' },
+            { id: 'footwork', tier: 'gold_plus' },
+            { id: 'rush_out', tier: 'gold' },
+            { id: 'deflector', tier: 'gold' },
+          ]
+        : ovr >= 88
+          ? [
+              { id: 'far_reach', tier: 'gold' },
+              { id: 'footwork', tier: 'silver' },
+              { id: 'rush_out', tier: 'silver' },
+            ]
+          : ovr >= 84
+            ? [
+                { id: 'far_reach', tier: 'silver' },
+                { id: 'deflector', tier: 'silver' },
+              ]
+            : undefined
+      : undefined);
+
   return {
     id,
     name,
@@ -97,7 +121,7 @@ function makePlayer(
     basePrice,
     jerseyNumber,
     appearance: APPEARANCE_PRESETS[appearanceKey] || APPEARANCE_PRESETS.euroLight,
-    ...(playstylesOverride ? { playstyles: playstylesOverride } : {}),
+    ...(resolvedPlaystyles ? { playstyles: resolvedPlaystyles } : {}),
   };
 }
 
@@ -726,11 +750,11 @@ export const RETRO_CLUBS: RetroClub[] = [
     ],
   ),
 
-  // ================= 100+ OVR OVERDRIVE ALL-STAR BOT CLUBS =================
+  // ================= 100+ OVR ALL-STAR BOT CLUBS =================
   buildClub(
     'bot_galacticos_102',
-    'Overdrive Legends XI',
-    'ODL',
+    'Galacticos Legends XI',
+    'GLX',
     'La Liga',
     '2011/12',
     '#1e1b4b',
@@ -739,23 +763,23 @@ export const RETRO_CLUBS: RetroClub[] = [
     '#facc15',
     '4-3-3',
     [
-      ['Prime Casillas', 'GK', 'ESP', 'Spain', 101, [98, 97, 94, 102, 62, 98], 1, 'euroLight', 1],
-      ['Marcelo Overdrive', 'LB', 'BRA', 'Brazil', 101, [104, 88, 99, 105, 96, 94], 12, 'afroTall', 5],
-      ['Sergio Ramos Prime', 'CB', 'ESP', 'Spain', 103, [98, 86, 95, 94, 106, 106], 4, 'mediterranean', 3],
-      ['Thiago Silva Prime', 'CB', 'BRA', 'Brazil', 102, [96, 74, 94, 91, 105, 102], 2, 'brazilian', 3],
-      ['Dani Alves Prime', 'RB', 'BRA', 'Brazil', 101, [105, 91, 101, 102, 96, 92], 22, 'brazilian', 4],
-      ['Xabi Alonso Prime', 'CDM', 'ESP', 'Spain', 102, [84, 96, 108, 98, 101, 98], 14, 'euroLight', 3],
-      ['Luka Modric Prime', 'CM', 'CRO', 'Croatia', 103, [94, 96, 107, 108, 94, 89], 10, 'longHair', 4],
-      ['Zinedine Icon XI', 'CM', 'FRA', 'France', 104, [96, 101, 108, 109, 88, 97], 5, 'euroLight', 5],
-      ['Cristiano Overdrive', 'LW', 'POR', 'Portugal', 106, [108, 110, 99, 106, 52, 102], 7, 'mediterranean', 5],
-      ['Zlatan Overdrive', 'ST', 'SWE', 'Sweden', 104, [95, 109, 98, 103, 56, 110], 9, 'longHair', 5],
-      ['Gareth Bale Overdrive', 'RW', 'WAL', 'Wales', 103, [111, 105, 97, 101, 74, 99], 11, 'euroLight', 4],
+      ['Iker Casillas', 'GK', 'ESP', 'Spain', 101, [98, 97, 94, 102, 62, 98], 1, 'euroLight', 1],
+      ['Marcelo', 'LB', 'BRA', 'Brazil', 101, [104, 88, 99, 105, 96, 94], 12, 'afroTall', 5],
+      ['Sergio Ramos', 'CB', 'ESP', 'Spain', 103, [98, 86, 95, 94, 106, 106], 4, 'mediterranean', 3],
+      ['Thiago Silva', 'CB', 'BRA', 'Brazil', 102, [96, 74, 94, 91, 105, 102], 2, 'brazilian', 3],
+      ['Dani Alves', 'RB', 'BRA', 'Brazil', 101, [105, 91, 101, 102, 96, 92], 22, 'brazilian', 4],
+      ['Xabi Alonso', 'CDM', 'ESP', 'Spain', 102, [84, 96, 108, 98, 101, 98], 14, 'euroLight', 3],
+      ['Luka Modric', 'CM', 'CRO', 'Croatia', 103, [94, 96, 107, 108, 94, 89], 10, 'longHair', 4],
+      ['Zinedine Zidane', 'CM', 'FRA', 'France', 104, [96, 101, 108, 109, 88, 97], 5, 'euroLight', 5],
+      ['Cristiano Ronaldo', 'LW', 'POR', 'Portugal', 106, [108, 110, 99, 106, 52, 102], 7, 'mediterranean', 5],
+      ['Zlatan Ibrahimovic', 'ST', 'SWE', 'Sweden', 104, [95, 109, 98, 103, 56, 110], 9, 'longHair', 5],
+      ['Gareth Bale', 'RW', 'WAL', 'Wales', 103, [111, 105, 97, 101, 74, 99], 11, 'euroLight', 4],
     ],
   ),
   buildClub(
     'bot_era_prime_104',
-    'Golden Era Overdrive 104',
-    'GEO',
+    'European All-Stars',
+    'EAS',
     'Premier League',
     '2014/15',
     '#0f172a',
@@ -764,17 +788,17 @@ export const RETRO_CLUBS: RetroClub[] = [
     '#38bdf8',
     '4-3-3',
     [
-      ['Manuel Neuer 104', 'GK', 'GER', 'Germany', 104, [101, 99, 104, 105, 68, 103], 1, 'nordicBlonde', 1],
-      ['Philipp Lahm 102', 'LB', 'GER', 'Germany', 102, [100, 82, 103, 102, 105, 95], 21, 'euroLight', 3],
-      ['Virgil Era Boss', 'CB', 'NED', 'Netherlands', 104, [101, 81, 94, 92, 108, 110], 4, 'afroDark', 3],
-      ['Giorgio Chiellini 102', 'CB', 'ITA', 'Italy', 102, [94, 72, 86, 84, 107, 108], 3, 'mediterranean', 2],
-      ['Javier Zanetti 102', 'RB', 'ARG', 'Argentina', 102, [102, 84, 99, 101, 104, 100], 4, 'mediterranean', 3],
-      ['N Golo Kante 103', 'CDM', 'FRA', 'France', 103, [102, 86, 98, 100, 108, 105], 7, 'afroDark', 3],
-      ['Andres Iniesta 105', 'CM', 'ESP', 'Spain', 105, [95, 94, 110, 112, 82, 88], 8, 'euroLight', 5],
-      ['Kevin De Bruyne 104', 'CM', 'BEL', 'Belgium', 104, [96, 104, 111, 105, 84, 97], 17, 'nordicBlonde', 4],
-      ['Neymar Overdrive', 'LW', 'BRA', 'Brazil', 105, [109, 102, 103, 113, 48, 86], 11, 'brazilian', 5],
-      ['Luis Suarez 105', 'ST', 'URU', 'Uruguay', 105, [101, 110, 101, 106, 62, 104], 9, 'mediterranean', 4],
-      ['Lionel Messi 107', 'RW', 'ARG', 'Argentina', 107, [108, 112, 111, 115, 52, 88], 10, 'mediterranean', 5],
+      ['Manuel Neuer', 'GK', 'GER', 'Germany', 104, [101, 99, 104, 105, 68, 103], 1, 'nordicBlonde', 1],
+      ['Philipp Lahm', 'LB', 'GER', 'Germany', 102, [100, 82, 103, 102, 105, 95], 21, 'euroLight', 3],
+      ['Virgil van Dijk', 'CB', 'NED', 'Netherlands', 104, [101, 81, 94, 92, 108, 110], 4, 'afroDark', 3],
+      ['Giorgio Chiellini', 'CB', 'ITA', 'Italy', 102, [94, 72, 86, 84, 107, 108], 3, 'mediterranean', 2],
+      ['Javier Zanetti', 'RB', 'ARG', 'Argentina', 102, [102, 84, 99, 101, 104, 100], 4, 'mediterranean', 3],
+      ["N'Golo Kante", 'CDM', 'FRA', 'France', 103, [102, 86, 98, 100, 108, 105], 7, 'afroDark', 3],
+      ['Andres Iniesta', 'CM', 'ESP', 'Spain', 105, [95, 94, 110, 112, 82, 88], 8, 'euroLight', 5],
+      ['Kevin De Bruyne', 'CM', 'BEL', 'Belgium', 104, [96, 104, 111, 105, 84, 97], 17, 'nordicBlonde', 4],
+      ['Neymar Jr', 'LW', 'BRA', 'Brazil', 105, [109, 102, 103, 113, 48, 86], 11, 'brazilian', 5],
+      ['Luis Suarez', 'ST', 'URU', 'Uruguay', 105, [101, 110, 101, 106, 62, 104], 9, 'mediterranean', 4],
+      ['Lionel Messi', 'RW', 'ARG', 'Argentina', 107, [108, 112, 111, 115, 52, 88], 10, 'mediterranean', 5],
     ],
   ),
 ];
@@ -823,6 +847,11 @@ export const RETRO_ICONS_AND_SPECIALS: PlayerCard[] = [
     { id: 'powershot', tier: 'silver' },
     { id: 'trivela', tier: 'silver' },
   ]),
+  makePlayer('icon_buffon', 'Gianluigi Buffon', 'GK', 'ITA', 'Italy', 'Serie A', 'Juventus 08/09', 'JUV', '2008/09', 91, [88, 89, 80, 91, 52, 91], 1, 'mediterranean', 1, 'icon', [
+    { id: 'far_reach', tier: 'gold_plus' },
+    { id: 'footwork', tier: 'gold' },
+    { id: 'deflector', tier: 'gold' },
+  ]),
 ];
 
 // Top Event Cards (90-97 OVR) with bespoke card designs & innate Silver/Gold/++ PlayStyles out of the pack
@@ -838,6 +867,18 @@ export const RETRO_EVENT_CARDS: PlayerCard[] = [
     { id: 'quickstep', tier: 'gold_plus' },
     { id: 'rapid', tier: 'gold' },
     { id: 'finesse', tier: 'silver' },
+  ]),
+  makePlayer('evt_tots_neuer', 'Manuel Neuer', 'GK', 'GER', 'Germany', 'Bundesliga', 'Bayern Munich 14/15', 'BAY', '2014/15', 95, [92, 93, 94, 96, 62, 94], 1, 'nordicBlonde', 1, 'tots', [
+    { id: 'far_reach', tier: 'gold_plus' },
+    { id: 'rush_out', tier: 'gold_plus' },
+    { id: 'footwork', tier: 'gold' },
+    { id: 'deflector', tier: 'gold' },
+  ]),
+  makePlayer('evt_ucl_casillas', 'Iker Casillas', 'GK', 'ESP', 'Spain', 'La Liga', 'Real Madrid 11/12', 'RMA', '2011/12', 93, [91, 90, 84, 95, 56, 90], 1, 'euroLight', 1, 'ucl_hero', [
+    { id: 'footwork', tier: 'gold_plus' },
+    { id: 'far_reach', tier: 'gold' },
+    { id: 'deflector', tier: 'gold' },
+    { id: 'rush_out', tier: 'silver' },
   ]),
   makePlayer('evt_ucl_robben', 'Arjen Robben', 'RW', 'NED', 'Netherlands', 'Bundesliga', 'Bayern Munich 12/13', 'BAY', '2012/13', 94, [95, 92, 86, 94, 38, 74], 10, 'euroLight', 4, 'ucl_hero', [
     { id: 'finesse', tier: 'gold_plus' },

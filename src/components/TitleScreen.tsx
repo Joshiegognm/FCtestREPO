@@ -46,13 +46,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     code.replace('Key', '').replace('Digit', '').replace('ShiftLeft', 'Shift');
 
   return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between pointer-events-none select-none overflow-hidden">
-      {/* Subtle Top & Bottom Gradient Scrim leaving center-right stadium sky & pitch vibrantly visible */}
+    <div className="fixed inset-0 z-20 flex flex-col justify-between pointer-events-none select-none overflow-hidden bg-gradient-to-br from-[#060b19] via-[#0c1a3a] to-[#061816]">
+      {/* FIFA 22 Studio Radial Floodlight Glow & Subtle Geometric Pitch Accents (Zero WebGL Overhead) */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'linear-gradient(180deg, rgba(8,14,28,0.88) 0%, rgba(10,18,36,0.45) 38%, rgba(10,18,36,0.32) 72%, rgba(7,12,24,0.92) 100%)',
+            'radial-gradient(circle at 22% 14%, rgba(56,189,248,0.20) 0%, transparent 45%), radial-gradient(circle at 78% 16%, rgba(250,204,21,0.14) 0%, transparent 48%), radial-gradient(circle at 50% 92%, rgba(16,185,129,0.18) 0%, transparent 55%)',
+        }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none opacity-[0.06]"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(-28deg, #38bdf8 0px, #38bdf8 1px, transparent 1px, transparent 48px)',
         }}
       />
 

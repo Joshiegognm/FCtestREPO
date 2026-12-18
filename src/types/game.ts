@@ -52,7 +52,11 @@ export type PlayStyleId =
   | 'deadball'
   | 'intercept'
   | 'quickstep'
-  | 'relentless';
+  | 'relentless'
+  | 'far_reach'
+  | 'footwork'
+  | 'rush_out'
+  | 'deflector';
 
 export type PlayStyleTier = 'silver' | 'gold' | 'gold_plus';
 
@@ -217,12 +221,15 @@ export type AppScreen =
 
 export type MatchMode = 'kickoff' | 'tournament' | 'ultimate_team';
 
+export type MatchWeather = 'sunny' | 'rain' | 'snow';
+
 export interface MatchConfig {
   mode: MatchMode;
   homeClub: RetroClub;
   awayClub: RetroClub;
   difficulty: 'semi-pro' | 'professional' | 'world-class';
   halfDurationSec: number; // real-time seconds per half (e.g. 90s = 45m game clock)
+  weather?: MatchWeather;
   tournamentMatchId?: string;
 }
 

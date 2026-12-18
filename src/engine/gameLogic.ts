@@ -4,6 +4,7 @@ import {
   KeyBindings,
   MarketListing,
   MatchMode,
+  MatchWeather,
   OwnedPlayer,
   PackDefinition,
   PackType,
@@ -31,6 +32,183 @@ export const HALF_GOAL_WIDTH = GOAL_WIDTH / 2;
 export const GOAL_HEIGHT = 2.6;
 export const GOAL_DEPTH = 2.4;
 export const BALL_RADIUS = 0.23;
+
+export interface WeatherProfile {
+  id: MatchWeather;
+  label: string;
+  shortDesc: string;
+  skyHex: number;
+  fogHex: number;
+  fogDensity: number;
+  exposure: number;
+  hemiSkyHex: number;
+  hemiGroundHex: number;
+  hemiIntensity: number;
+  keyHex: number;
+  keyIntensity: number;
+  keyPos: [number, number, number];
+  rimHex: number;
+  rimIntensity: number;
+  sidelineFillHex: number;
+  sidelineFillIntensity: number;
+  pitchTintHex: number;
+  pitchRoughness: number;
+  pitchMetalness: number;
+  outerGroundHex: number;
+  apronHex: number;
+  standConcreteHex: number;
+  roofHex: number;
+  snowOverlayOpacity: number;
+  turfDragMult: number;
+  airDragMult: number;
+  particleMode: 'none' | 'rain' | 'snow';
+}
+
+export const WEATHER_OPTIONS: Array<{ id: MatchWeather; label: string; shortDesc: string }> = [
+  { id: 'sunny', label: 'Sunny', shortDesc: 'Bright daylight & crisp turf' },
+  { id: 'rain', label: 'Rain', shortDesc: 'Storm mist & slick fast pitch' },
+  { id: 'snow', label: 'Snow', shortDesc: 'Frosty flurries & heavy turf' },
+];
+
+export function getWeatherProfile(weather: MatchWeather = 'sunny'): WeatherProfile {
+  if (weather === 'rain') {
+    return {
+      id: 'rain',
+      label: 'Rain',
+      shortDesc: 'Storm mist & slick fast pitch',
+      skyHex: 0x162231,
+      fogHex: 0x203146,
+      fogDensity: 0.0064,
+      exposure: 0.98,
+      hemiSkyHex: 0x7da2c8,
+      hemiGroundHex: 0x152f27,
+      hemiIntensity: 0.88,
+      keyHex: 0xd0e5ff,
+      keyIntensity: 1.4,
+      keyPos: [30, 48, 38],
+      rimHex: 0x78b2fa,
+      rimIntensity: 1.05,
+      sidelineFillHex: 0x6ea6ea,
+      sidelineFillIntensity: 0.42,
+      pitchTintHex: 0xb0ccc8,
+      pitchRoughness: 0.34,
+      pitchMetalness: 0.24,
+      outerGroundHex: 0x0b1521,
+      apronHex: 0x132428,
+      standConcreteHex: 0x192334,
+      roofHex: 0x293548,
+      snowOverlayOpacity: 0,
+      turfDragMult: 0.78,
+      airDragMult: 1.05,
+      particleMode: 'rain',
+    };
+  }
+  if (weather === 'snow') {
+    return {
+      id: 'snow',
+      label: 'Snow',
+      shortDesc: 'Frosty flurries & heavy turf',
+      skyHex: 0x7f98b3,
+      fogHex: 0xb8cde0,
+      fogDensity: 0.0056,
+      exposure: 1.02,
+      hemiSkyHex: 0xe6f2ff,
+      hemiGroundHex: 0x9ab0c4,
+      hemiIntensity: 1.28,
+      keyHex: 0xf4f8ff,
+      keyIntensity: 1.65,
+      keyPos: [34, 52, 40],
+      rimHex: 0xdbeafe,
+      rimIntensity: 0.85,
+      sidelineFillHex: 0xc2daf2,
+      sidelineFillIntensity: 0.44,
+      pitchTintHex: 0xddece6,
+      pitchRoughness: 0.94,
+      pitchMetalness: 0.0,
+      outerGroundHex: 0xc8d8e6,
+      apronHex: 0x8ea4b5,
+      standConcreteHex: 0x45566a,
+      roofHex: 0xd2dee9,
+      snowOverlayOpacity: 0.22,
+      turfDragMult: 1.28,
+      airDragMult: 1.08,
+      particleMode: 'snow',
+    };
+  }
+  return {
+    id: 'sunny',
+    label: 'Sunny',
+    shortDesc: 'Bright daylight & crisp turf',
+    skyHex: 0x3b78b8,
+    fogHex: 0x6ea4d4,
+    fogDensity: 0.0021,
+    exposure: 1.08,
+    hemiSkyHex: 0xc8e4ff,
+    hemiGroundHex: 0x2a6635,
+    hemiIntensity: 1.12,
+    keyHex: 0xfff5dc,
+    keyIntensity: 2.45,
+    keyPos: [42, 62, 44],
+    rimHex: 0xa7d3ff,
+    rimIntensity: 0.72,
+    sidelineFillHex: 0x9ecaff,
+    sidelineFillIntensity: 0.36,
+    pitchTintHex: 0xffffff,
+    pitchRoughness: 0.86,
+    pitchMetalness: 0.02,
+    outerGroundHex: 0x264c2e,
+    apronHex: 0x1d4032,
+    standConcreteHex: 0x2c3c52,
+    roofHex: 0x4b5c72,
+    snowOverlayOpacity: 0,
+    turfDragMult: 1.0,
+    airDragMult: 1.0,
+    particleMode: 'none',
+  };
+}
+
+const CANONICAL_CARD_BY_ID = new Map(ALL_PLAYER_CARDS.map((c) => [c.id, c]));
+
+/** Strip legacy gimmick prefixes/suffixes (e.g. "Prime ", " Overdrive", " 107") so players always show original names. */
+export function sanitizePlayerName(raw: string): string {
+  let cleaned = (raw ?? '').trim();
+  if (!cleaned) return cleaned;
+  cleaned = cleaned.replace(/^(?:Prime|Overdrive|Era Boss|Boss|Icon XI|Legend|Event)\s+/i, '');
+  cleaned = cleaned.replace(/\s+(?:Overdrive|Prime|Era Boss|Icon XI|Boss|Legend|\(\s*100\+\s*\))$/i, '');
+  cleaned = cleaned.replace(/\s+\d{2,3}$/, '');
+  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  return cleaned || raw.trim();
+}
+
+export function getShortPlayerName(fullName: string): string {
+  const clean = sanitizePlayerName(fullName);
+  const parts = clean.split(' ');
+  return parts.length > 1 ? parts[parts.length - 1] : clean;
+}
+
+export function sanitizePlayerCard(card: PlayerCard): PlayerCard {
+  const canonical = CANONICAL_CARD_BY_ID.get(card.id);
+  const cleanName = canonical ? canonical.name : sanitizePlayerName(card.name);
+  const cleanShort = canonical ? canonical.shortName : getShortPlayerName(cleanName);
+  const cleanClubName = (card.clubName ?? '')
+    .replace(/\s*\(100\+\)\s*/gi, '')
+    .replace(/\s+Overdrive\b/gi, '')
+    .replace(/\s+10[0-9]$/, '')
+    .trim();
+  if (
+    cleanName === card.name &&
+    cleanShort === card.shortName &&
+    cleanClubName === card.clubName
+  ) {
+    return card;
+  }
+  return {
+    ...card,
+    name: cleanName,
+    shortName: cleanShort,
+    clubName: cleanClubName || card.clubName,
+  };
+}
 
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
   moveUp: 'ArrowUp',
@@ -274,6 +452,7 @@ export interface PlayStyleMeta {
   goldEffect: string;
   goldPlusEffect: string;
   accentColor: string;
+  roleHint: 'outfield' | 'gk' | 'any';
 }
 
 export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
@@ -286,6 +465,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '+92% extreme swerve curl & corner whip speed',
     goldPlusEffect: '++140% unstoppable top-bin bend & pinpoint far-post placement',
     accentColor: '#a855f7',
+    roleHint: 'outfield',
   },
   powershot: {
     id: 'powershot',
@@ -296,6 +476,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '+22% blistering shot speed & fierce knockback',
     goldPlusEffect: '++34% supersonic cannonball velocity & massive GK pierce',
     accentColor: '#f97316',
+    roleHint: 'outfield',
   },
   rapid: {
     id: 'rapid',
@@ -306,6 +487,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '+14% blistering sprint & 45% stamina save',
     goldPlusEffect: '++22% supersonic top speed & 62% sprint stamina preservation',
     accentColor: '#06b6d4',
+    roleHint: 'outfield',
   },
   tikitaka: {
     id: 'tikitaka',
@@ -316,6 +498,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '+28% surgical one-touch pass & instant control',
     goldPlusEffect: '++42% warp-speed pinpoint passes & dead-stop velcro control',
     accentColor: '#10b981',
+    roleHint: 'any',
   },
   technical: {
     id: 'technical',
@@ -326,6 +509,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '+16 DRI velvet touch & +30% skill burst',
     goldPlusEffect: '++26 DRI glue-to-boots weave & +48% explosive skill breakaway',
     accentColor: '#ec4899',
+    roleHint: 'outfield',
   },
   bruiser: {
     id: 'bruiser',
@@ -336,6 +520,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '+16 ironclad challenge win & shielding strength',
     goldPlusEffect: '++26 unstoppable physical dominance & clean dispossession knock',
     accentColor: '#ef4444',
+    roleHint: 'outfield',
   },
   trivela: {
     id: 'trivela',
@@ -346,6 +531,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: 'Pronounced outside-boot swerve & +10% whip pace',
     goldPlusEffect: '++Extreme reverse-banana trivela bend & +18% shot velocity',
     accentColor: '#38bdf8',
+    roleHint: 'outfield',
   },
   deadball: {
     id: 'deadball',
@@ -356,6 +542,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '+28% curving guided crosses & pinpoint lob speed',
     goldPlusEffect: '++40% curling whip lofted passes with automatic box-runner curve',
     accentColor: '#eab308',
+    roleHint: 'any',
   },
   intercept: {
     id: 'intercept',
@@ -366,6 +553,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '+0.85m sweeping interception reach & instant ball trap',
     goldPlusEffect: '++1.35m hawk-like lane interception magnet & auto-step steal',
     accentColor: '#14b8a6',
+    roleHint: 'any',
   },
   quickstep: {
     id: 'quickstep',
@@ -376,6 +564,7 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '+40% lightning first-step takeoff & turn agility',
     goldPlusEffect: '++62% instant zero-to-max takeoff burst & electric agility',
     accentColor: '#84cc16',
+    roleHint: 'outfield',
   },
   relentless: {
     id: 'relentless',
@@ -386,6 +575,51 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '-54% stamina drain & +90% fast breath recovery',
     goldPlusEffect: '++Near-infinite lungs (-75% drain & +160% turbo regeneration)',
     accentColor: '#f43f5e',
+    roleHint: 'outfield',
+  },
+  far_reach: {
+    id: 'far_reach',
+    name: 'Far Reach',
+    shortLabel: 'FAR REACH',
+    description: 'Elastic fingertip dive extension against top-corner & curling shots',
+    silverEffect: '+0.18m dive reach & +10% high/curl save boost',
+    goldEffect: '+0.34m full-stretch dive & +18% top-bin save boost',
+    goldPlusEffect: '++0.52m miraculous fingertip reach & +28% curl stop mastery',
+    accentColor: '#38bdf8',
+    roleHint: 'gk',
+  },
+  footwork: {
+    id: 'footwork',
+    name: 'Footwork',
+    shortLabel: 'FOOTWORK',
+    description: 'Lightning close-range boot & reflex blocks on driven low shots',
+    silverEffect: '+12% close-range & low-driven reflex save chance',
+    goldEffect: '+22% rapid boot saves & strong power-shot resistance',
+    goldPlusEffect: '++34% brick-wall reflex stops & elite 1v1 foot saves',
+    accentColor: '#22d3ee',
+    roleHint: 'gk',
+  },
+  rush_out: {
+    id: 'rush_out',
+    name: 'Rush Out',
+    shortLabel: 'RUSH OUT',
+    description: 'Aggressive sweeper-keeper positioning to smother 1v1 breakaways',
+    silverEffect: '+0.55m angle-narrowing step-out & faster GK sprint',
+    goldEffect: '+1.05m commanding box rush & +12% 1v1 smother boost',
+    goldPlusEffect: '++1.6m sweeper-keeper dominance & blazing rush speed',
+    accentColor: '#0ea5e9',
+    roleHint: 'gk',
+  },
+  deflector: {
+    id: 'deflector',
+    name: 'Deflector',
+    shortLabel: 'DEFLECTOR',
+    description: 'Safe wide parries toward the touchline and clean catch control',
+    silverEffect: '30% chance to catch cleanly & safer wide parry angles',
+    goldEffect: '52% clean catch rate & danger-free corner deflections',
+    goldPlusEffect: '++72% magnetized catches & pinpoint wide touchline parries',
+    accentColor: '#6366f1',
+    roleHint: 'gk',
   },
 };
 
@@ -552,7 +786,12 @@ export function applyBotOverdriveClub(club: RetroClub, targetFloorOvr = 104): Re
     const statBoost = boostDelta + 2;
     const rolePlayStyles: PlayerPlayStyle[] =
       idx === 0
-        ? [{ id: 'intercept', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold' }]
+        ? [
+            { id: 'far_reach', tier: 'gold_plus' },
+            { id: 'footwork', tier: 'gold_plus' },
+            { id: 'rush_out', tier: 'gold' },
+            { id: 'deflector', tier: 'gold' },
+          ]
         : idx <= 4
           ? [{ id: 'bruiser', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold_plus' }]
           : idx <= 7
@@ -576,7 +815,7 @@ export function applyBotOverdriveClub(club: RetroClub, targetFloorOvr = 104): Re
   const ovr = calculateTeamRating(boostedPlayers);
   return {
     ...club,
-    name: `${club.name} [100+ OVERDRIVE]`,
+    name: `${club.name} (100+)`,
     ovr,
     att: calculateTeamRating(boostedPlayers.filter((p) => p.posGroup === 'FWD')),
     mid: calculateTeamRating(boostedPlayers.filter((p) => p.posGroup === 'MID')),
@@ -605,7 +844,12 @@ export interface BallStepResult {
   hitPost: boolean;
 }
 
-export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
+export function stepBallPhysics(
+  ball: BallState,
+  dt: number,
+  weather: MatchWeather = 'sunny',
+): BallStepResult {
+  const weatherProf = getWeatherProfile(weather);
   const gravity = -19.6; // slightly crisp 2008-2017 arcade-sim gravity
   let hitPost = false;
 
@@ -628,9 +872,9 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
     ball.vy -= dipAccel * dt;
   }
 
-  // Gravity & air drag
+  // Gravity & air drag (slightly heavier air drag in rain/snow)
   ball.vy += gravity * dt;
-  const airDrag = Math.exp(-0.26 * dt);
+  const airDrag = Math.exp(-0.26 * weatherProf.airDragMult * dt);
   ball.vx *= airDrag;
   ball.vz *= airDrag;
 
@@ -639,7 +883,7 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
   ball.y += ball.vy * dt;
   ball.z += ball.vz * dt;
 
-  // Turf bounce & velocity-dependent rolling vs skidding friction
+  // Turf bounce & velocity-dependent rolling vs skidding friction (weather-sensitive)
   if (ball.y <= BALL_RADIUS) {
     ball.y = BALL_RADIUS;
     if (ball.vy < -1.6) {
@@ -649,7 +893,7 @@ export function stepBallPhysics(ball: BallState, dt: number): BallStepResult {
       ball.vy = 0;
     }
     const groundSpeed = Math.hypot(ball.vx, ball.vz);
-    const dragRate = groundSpeed > 15 ? 1.75 : 2.32;
+    const dragRate = (groundSpeed > 15 ? 1.75 : 2.32) * weatherProf.turfDragMult;
     const turfFriction = Math.exp(-dragRate * dt);
     ball.vx *= turfFriction;
     ball.vz *= turfFriction;
@@ -1217,21 +1461,35 @@ export function computeGkTarget(
   ballZ: number,
   ballVx: number,
   ballVz: number,
+  rushOutTier?: PlayStyleTier | null,
 ): { x: number; z: number } {
   const sign = team === 'home' ? 1 : -1;
   const ownGoalX = team === 'home' ? -HALF_LENGTH : HALF_LENGTH;
   const distFromGoal = Math.abs(ballX - ownGoalX);
+  const rushBonus =
+    rushOutTier === 'gold_plus'
+      ? 1.6
+      : rushOutTier === 'gold'
+        ? 1.05
+        : rushOutTier === 'silver'
+          ? 0.55
+          : 0;
 
-  // Step out conservatively in 1v1 so chips, power shots & corner finesses can beat keeper
-  const stepOut = distFromGoal < 14 && Math.abs(ballZ) < 12
-    ? Math.min(4.6, Math.max(1.8, (14 - distFromGoal) * 0.32 + 1.6))
-    : 1.9;
+  // Step out in 1v1 angles; Rush Out keepers command the box more aggressively
+  const stepOut =
+    distFromGoal < 14 + rushBonus * 2.5 && Math.abs(ballZ) < 12 + rushBonus * 2
+      ? Math.min(
+          4.6 + rushBonus,
+          Math.max(1.8, (14 + rushBonus * 2.5 - distFromGoal) * 0.34 + 1.6 + rushBonus * 0.45),
+        )
+      : 1.9 + rushBonus * 0.25;
   const targetX = ownGoalX + sign * stepOut;
 
   // Track ball laterally without magically tele-reading high-speed shots in flight
   const ballSpd = Math.hypot(ballVx, ballVz);
   const predZ = ballSpd < 15 ? ballZ + ballVz * 0.1 : ballZ;
-  const targetZ = Math.max(-2.65, Math.min(2.65, predZ * 0.44));
+  const maxLat = 2.65 + rushBonus * 0.35;
+  const targetZ = Math.max(-maxLat, Math.min(maxLat, predZ * (0.44 + rushBonus * 0.06)));
   return { x: targetX, z: targetZ };
 }
 
@@ -1239,6 +1497,7 @@ export interface GkSaveInput {
   gkX: number;
   gkZ: number;
   gkOvr: number;
+  gkPlayStyles?: PlayerPlayStyle[];
   ballX: number;
   ballY: number;
   ballZ: number;
@@ -1257,6 +1516,7 @@ export interface GkSaveResult {
   parryVx: number;
   parryVy: number;
   parryVz: number;
+  triggeredPlayStyle?: PlayerPlayStyle;
 }
 
 export function resolveGkSaveContest(
@@ -1267,8 +1527,22 @@ export function resolveGkSaveContest(
     return { outcome: 'beaten', parryVx: 0, parryVy: 0, parryVz: 0 };
   }
 
+  const farReachTier = getPlayStyleTier(input.gkPlayStyles, 'far_reach');
+  const footworkTier = getPlayStyleTier(input.gkPlayStyles, 'footwork');
+  const rushOutTier = getPlayStyleTier(input.gkPlayStyles, 'rush_out');
+  const deflectorTier = getPlayStyleTier(input.gkPlayStyles, 'deflector');
+
+  const farReachExt =
+    farReachTier === 'gold_plus'
+      ? 0.52
+      : farReachTier === 'gold'
+        ? 0.34
+        : farReachTier === 'silver'
+          ? 0.18
+          : 0;
+
   const distXZ = Math.hypot(input.ballX - input.gkX, input.ballZ - input.gkZ);
-  const maxReach = 1.28;
+  const maxReach = 1.28 + farReachExt;
   if (distXZ > maxReach) {
     return { outcome: 'beaten', parryVx: 0, parryVy: 0, parryVz: 0 };
   }
@@ -1281,24 +1555,81 @@ export function resolveGkSaveContest(
     return { outcome: 'caught', parryVx: 0, parryVy: 0, parryVz: 0 };
   }
 
+  // Footwork reflex boost on low / fast close-range strikes
+  const footworkBonus =
+    (shotSpeed > 22 || input.ballY <= 1.15 || distXZ < 0.72) && footworkTier
+      ? footworkTier === 'gold_plus'
+        ? 0.34
+        : footworkTier === 'gold'
+          ? 0.22
+          : 0.12
+      : 0;
+
+  // Far Reach dive bonus on high / curling / stretched corner shots
+  const farReachSaveBonus =
+    (input.ballY > 1.05 || Math.abs(input.ballSpinY) > 6 || distXZ > 0.7) && farReachTier
+      ? farReachTier === 'gold_plus'
+        ? 0.28
+        : farReachTier === 'gold'
+          ? 0.18
+          : 0.1
+      : 0;
+
+  const rushOutSaveBonus =
+    distXZ < 0.85 && rushOutTier
+      ? rushOutTier === 'gold_plus'
+        ? 0.18
+        : rushOutTier === 'gold'
+          ? 0.12
+          : 0.06
+      : 0;
+
+  const catchUpgradeChance =
+    deflectorTier === 'gold_plus'
+      ? 0.72
+      : deflectorTier === 'gold'
+        ? 0.52
+        : deflectorTier === 'silver'
+          ? 0.3
+          : 0;
+
+  const pickGkBadge = (): PlayerPlayStyle | undefined => {
+    if (farReachSaveBonus > 0 && farReachTier) return { id: 'far_reach', tier: farReachTier };
+    if (footworkBonus > 0 && footworkTier) return { id: 'footwork', tier: footworkTier };
+    if (deflectorTier) return { id: 'deflector', tier: deflectorTier };
+    if (rushOutSaveBonus > 0 && rushOutTier) return { id: 'rush_out', tier: rushOutTier };
+    return undefined;
+  };
+
   // Direct chest/leg block right through center of keeper
   if (distXZ < 0.4 && input.ballY < 1.65) {
-    if (shotSpeed > 34 && rng() > 0.72) {
+    const pierceChance = footworkTier === 'gold_plus' ? 0.92 : footworkTier === 'gold' ? 0.82 : 0.72;
+    if (shotSpeed > 34 && rng() > pierceChance) {
       return { outcome: 'beaten', parryVx: 0, parryVy: 0, parryVz: 0 };
+    }
+    if (catchUpgradeChance > 0 && rng() < catchUpgradeChance * 0.8) {
+      return {
+        outcome: 'caught',
+        parryVx: 0,
+        parryVy: 0,
+        parryVz: 0,
+        triggeredPlayStyle: deflectorTier ? { id: 'deflector', tier: deflectorTier } : pickGkBadge(),
+      };
     }
     return {
       outcome: 'parried',
       parryVx: input.attackSign * (7 + rng() * 5),
       parryVy: 2.0 + rng() * 1.4,
-      parryVz: (input.ballZ >= input.gkZ ? 1 : -1) * (4.5 + rng() * 4.5),
+      parryVz: (input.ballZ >= input.gkZ ? 1 : -1) * (4.5 + rng() * 4.5 + (deflectorTier ? 3.5 : 0)),
+      triggeredPlayStyle: footworkTier ? { id: 'footwork', tier: footworkTier } : pickGkBadge(),
     };
   }
 
-  // Reflex dive contest: fast Power Shots, curving Finesse Shots & upper/side corners beat the GK!
+  // Reflex dive contest: fast Power Shots, curving Finesse Shots & upper/side corners challenge the GK!
   const diffEdge =
     input.difficulty === 'world-class' ? 0.1 : input.difficulty === 'professional' ? -0.06 : -0.22;
-  const gkSkill = Math.min(0.24, (input.gkOvr - 75) * 0.0075);
-  const distPenalty = ((distXZ - 0.4) / (maxReach - 0.4)) * 0.42;
+  const gkSkill = Math.min(0.32, (input.gkOvr - 75) * 0.0075);
+  const distPenalty = ((distXZ - 0.4) / Math.max(0.45, maxReach - 0.4)) * 0.42;
   const speedPenalty = Math.max(0, (shotSpeed - 20) / 26) * 0.48;
   const spinPenalty = Math.min(0.32, Math.abs(input.ballSpinY) * 0.014);
   const heightPenalty = input.ballY > 1.35 ? (input.ballY - 1.35) * 0.28 : 0;
@@ -1322,10 +1653,13 @@ export function resolveGkSaveContest(
   const saveProb = Math.max(
     0.04,
     Math.min(
-      0.82,
+      0.92,
       0.66 +
         diffEdge +
-        gkSkill -
+        gkSkill +
+        farReachSaveBonus +
+        footworkBonus +
+        rushOutSaveBonus -
         distPenalty -
         speedPenalty -
         spinPenalty -
@@ -1336,11 +1670,29 @@ export function resolveGkSaveContest(
   );
 
   if (rng() <= saveProb) {
+    if (catchUpgradeChance > 0 && rng() < catchUpgradeChance) {
+      return {
+        outcome: 'caught',
+        parryVx: 0,
+        parryVy: 0,
+        parryVz: 0,
+        triggeredPlayStyle: deflectorTier ? { id: 'deflector', tier: deflectorTier } : pickGkBadge(),
+      };
+    }
+    const wideDeflect =
+      deflectorTier === 'gold_plus'
+        ? 5.2
+        : deflectorTier === 'gold'
+          ? 3.4
+          : deflectorTier === 'silver'
+            ? 1.8
+            : 0;
     return {
       outcome: 'parried',
       parryVx: input.attackSign * (8.5 + rng() * 6),
       parryVy: 2.4 + rng() * 1.6,
-      parryVz: (input.ballZ >= input.gkZ ? 1 : -1) * (5.2 + rng() * 5.8),
+      parryVz: (input.ballZ >= input.gkZ ? 1 : -1) * (5.2 + rng() * 5.8 + wideDeflect),
+      triggeredPlayStyle: pickGkBadge(),
     };
   }
 
@@ -1956,7 +2308,7 @@ export function createStarterUltimateTeam(rng: () => number = Math.random): Ulti
 }
 
 export function buildClubFromUltimateTeam(ut: UltimateTeamState): RetroClub {
-  const playerMap = new Map(ut.clubPlayers.map((p) => [p.instanceId, getEffectiveCard(p)]));
+  const playerMap = new Map(ut.clubPlayers.map((p) => [p.instanceId, sanitizePlayerCard(getEffectiveCard(p))]));
   const lineup: PlayerCard[] = ut.activeSquad.map(
     (id, idx) => playerMap.get(id) ?? ALL_PLAYER_CARDS[idx],
   );

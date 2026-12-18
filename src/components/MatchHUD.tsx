@@ -1,14 +1,15 @@
 import React from 'react';
-import { Camera, Pause, Volume2, VolumeX } from 'lucide-react';
+import { Camera, CloudRain, Pause, Snowflake, Sun, Volume2, VolumeX } from 'lucide-react';
 import { PLAYSTYLE_CATALOG } from '../engine/gameLogic';
 import { HudSnapshot } from '../engine/stadiumScene';
-import { CameraPreset, KeyBindings, RetroClub } from '../types/game';
+import { CameraPreset, KeyBindings, MatchWeather, RetroClub } from '../types/game';
 
 interface MatchHUDProps {
   hud: HudSnapshot;
   homeClub: RetroClub;
   awayClub: RetroClub;
   cameraPreset: CameraPreset;
+  weather?: MatchWeather;
   muted: boolean;
   keyBindings: KeyBindings;
   onCycleCamera: () => void;
@@ -28,12 +29,14 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
   homeClub,
   awayClub,
   cameraPreset,
+  weather = 'sunny',
   muted,
   keyBindings,
   onCycleCamera,
   onToggleMute,
   onPause,
 }) => {
+  const WeatherIcon = weather === 'rain' ? CloudRain : weather === 'snow' ? Snowflake : Sun;
   return (
     <div className="fixed inset-0 z-10 pointer-events-none select-none flex flex-col justify-between p-4 md:p-5">
       {/* TOP ROW: Broadcast Scorebug (Left) & Utility Controls (Right) */}
@@ -44,6 +47,10 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
           <div className="bg-amber-400 text-slate-950 px-2.5 py-1.5 font-mono-tabular text-xs font-extrabold flex items-center gap-1.5">
             <span>{hud.half === 1 ? '1H' : '2H'}</span>
             <span>{String(hud.clockMinutes).padStart(2, '0')}&apos;</span>
+            <WeatherIcon
+              className="w-3.5 h-3.5 ml-0.5 text-slate-900/80"
+              aria-label={`Weather: ${weather}`}
+            />
           </div>
 
           {/* Home Club */}

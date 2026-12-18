@@ -20,6 +20,7 @@ import {
   getEffectiveCard,
   getMatchTrainingPoints,
   getPackRevealTier,
+  getWeatherProfile,
   HALF_GOAL_WIDTH,
   HALF_LENGTH,
   MAX_OVR_RATING,
@@ -30,10 +31,13 @@ import {
   PLAYSTYLE_UNLOCK_LEVEL,
   resolveGkSaveContest,
   resolveTackleContest,
+  sanitizePlayerCard,
+  sanitizePlayerName,
   stepBallPhysics,
   stepGoalCelebrationTimer,
   trainOwnedPlayerLevel,
   trainOwnedPlayerPlayStyle,
+  WEATHER_OPTIONS,
   type BallState,
 } from './gameLogic';
 import { ALL_PLAYER_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS } from '../data/retroDatabase';
@@ -538,8 +542,8 @@ test('Player leveling trains stats & OVR past 100 up to Lv 40 and increases OVR 
   assert.ok(maxedElite.stats.sho >= 100 && maxedElite.stats.sho <= MAX_STAT_RATING, 'Stats break 100');
 });
 
-test('11 PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
-  assert.equal(PLAYSTYLE_LIST.length, 11, 'Catalog includes original 6 plus 5 new PlayStyles');
+test('15 Outfield & GK PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
+  assert.equal(PLAYSTYLE_LIST.length, 15, 'Catalog includes 11 outfield plus 4 GK PlayStyles');
 
   const plainCard = { ...ALL_PLAYER_CARDS[0], playstyles: [] };
   let owned = createStarterOwnedPlayer(plainCard, 'test_ps_1');
@@ -677,7 +681,231 @@ test('TP Packs calculate rewards cleanly, Bot Overdrive exceeds 100 OVR, and Wal
   assert.equal(getPackRevealTier(boardCard), 'board');
   assert.equal(getPackRevealTier(walkoutCard), 'walkout');
   assert.equal(getPackRevealTier(eventWalkout), 'walkout');
+
+  // Authentic original footballer names preserved across all clubs & Overdrive boosts
+  for (const card of ALL_PLAYER_CARDS) {
+    assert.ok(!/Overdrive|Era Boss|Icon XI|^Prime /i.test(card.name), `Unexpected gimmick name: ${card.name}`);
+  }
+  for (const p of boosted.players) {
+    assert.ok(!/Overdrive|Prime /i.test(p.name), `Boosted bot keeps original name: ${p.name}`);
+  }
 });
+
+test('Goalkeeper PlayStyles (Far Reach, Footwork, Rush Out, Deflector) affect GK positioning and saves', () => {
+  const plainTarget = computeGkTarget('away', 28, 12, 10, 0);
+  const rushTarget = computeGkTarget('away', 28, 12, 10, 0, 'gold_plus');
+  assert.ok(rushTarget.x < plainTarget.x, 'Rush Out++ steps farther off the line to close down angles');
+
+  // Stretched corner curling shot (distXZ ~ 1.4m > plain maxReach 1.28m, < Far Reach++ 1.80m)
+  const baseGkShot = {
+    gkX: HALF_LENGTH - 1.5,
+    gkZ: 0.4,
+    gkOvr: 84,
+    ballX: HALF_LENGTH - 2.2,
+    ballY: 1.5,
+    ballZ: 1.75,
+    ballVx: 24,
+    ballVy: 2.5,
+    ballVz: 1.5,
+    ballSpinY: 8.0,
+    attackSign: -1 as const,
+    difficulty: 'professional' as const,
+    shotPowerStyleTier: null,
+    shotFinesseStyleTier: null,
+  };
+  const plainSave = resolveGkSaveContest(baseGkShot, () => 0.42);
+  const gkPlusSave = resolveGkSaveContest(
+    {
+      ...baseGkShot,
+      gkPlayStyles: [
+        { id: 'far_reach', tier: 'gold_plus' },
+        { id: 'deflector', tier: 'gold_plus' },
+        { id: 'footwork', tier: 'gold_plus' },
+      ],
+    },
+    () => 0.42,
+  );
+  assert.equal(plainSave.outcome, 'beaten', 'Plain GK cannot reach wide corner shot');
+  assert.notEqual(gkPlusSave.outcome, 'beaten', 'GK PlayStyle++ reaches & saves wide corner shot');
+  assert.ok(gkPlusSave.triggeredPlayStyle !== undefined, 'GK save reports triggered PlayStyle');
+
+  // Verify Deflector++ upgrades catches / pushes parries wider on a reachable low shot
+  const reachableShot = {
+    ...baseGkShot,
+    ballZ: 1.1,
+    ballY: 0.9,
+    ballSpinY: 2.0,
+    ballVx: 22,
+  };
+  const plainReachable = resolveGkSaveContest(reachableShot, () => 0.25);
+  const deflectorCatch = resolveGkSaveContest(
+    {
+      ...reachableShot,
+      gkPlayStyles: [{ id: 'deflector', tier: 'gold_plus' }],
+    },
+    () => 0.25,
+  );
+  assert.equal(deflectorCatch.outcome, 'caught', 'Deflector++ upgrades saves into clean catches');
+  assert.equal(deflectorCatch.triggeredPlayStyle?.id, 'deflector');
+
+  let seq = 0;
+  const parryRng = () => (seq++ === 0 ? 0.25 : 0.9);
+  const deflectorParry = resolveGkSaveContest(
+    {
+      ...reachableShot,
+      gkPlayStyles: [{ id: 'deflector', tier: 'gold_plus' }],
+    },
+    parryRng,
+  );
+  assert.equal(deflectorParry.outcome, 'parried');
+  assert.ok(
+    plainReachable.outcome === 'caught' || Math.abs(deflectorParry.parryVz) > Math.abs(plainReachable.parryVz),
+    'Deflector++ pushes parried balls wider toward touchline',
+  );
+});
+
+test('sanitizePlayerName and sanitizePlayerCard restore original footballer names and strip ratings/gimmicks', () => {
+  assert.equal(sanitizePlayerName('Lionel Messi 107'), 'Lionel Messi');
+  assert.equal(sanitizePlayerName('Prime Cristiano Ronaldo'), 'Cristiano Ronaldo');
+  assert.equal(sanitizePlayerName('Luka Modric Overdrive'), 'Luka Modric');
+  assert.equal(sanitizePlayerName('Era Boss Zinedine Zidane'), 'Zinedine Zidane');
+  assert.equal(sanitizePlayerName('Cristiano Ronaldo (100+)'), 'Cristiano Ronaldo');
+  assert.equal(sanitizePlayerName('Neymar Jr'), 'Neymar Jr');
+  assert.equal(sanitizePlayerName('Sergio Ramos'), 'Sergio Ramos');
+
+  const dirtyCard = {
+    ...ALL_PLAYER_CARDS[0],
+    id: 'legacy_messi_107',
+    name: 'Lionel Messi 107',
+    shortName: '107',
+    clubName: 'European All-Stars 104 (100+)',
+  };
+  const cleanCard = sanitizePlayerCard(dirtyCard);
+  assert.equal(cleanCard.name, 'Lionel Messi');
+  assert.equal(cleanCard.shortName, 'Messi');
+  assert.equal(cleanCard.clubName, 'European All-Stars');
+
+  // Verify zero club or player cards in database carry trailing numbers or gimmick prefixes
+  for (const club of RETRO_CLUBS) {
+    assert.ok(!/\b10[0-9]\b|Overdrive|Prime /i.test(club.name), `Club name should be clean: ${club.name}`);
+    for (const p of club.players) {
+      assert.ok(!/\s+\d{2,3}$|Overdrive|Prime /i.test(p.name), `Player name should be clean: ${p.name}`);
+      assert.ok(!/^\d+$|Overdrive|Prime/i.test(p.shortName), `Short name should be clean: ${p.shortName}`);
+    }
+  }
+});
+
+test('getWeatherProfile and stepBallPhysics support sunny, rain, and snow atmosphere & turf drag', () => {
+  assert.deepEqual(
+    WEATHER_OPTIONS.map((w) => w.id),
+    ['sunny', 'rain', 'snow'],
+  );
+
+  const sunny = getWeatherProfile('sunny');
+  const rain = getWeatherProfile('rain');
+  const snow = getWeatherProfile('snow');
+
+  assert.equal(sunny.particleMode, 'none');
+  assert.equal(rain.particleMode, 'rain');
+  assert.equal(snow.particleMode, 'snow');
+  assert.ok(rain.pitchRoughness < sunny.pitchRoughness, 'Rain pitch is wetter and glossier');
+  assert.ok(snow.snowOverlayOpacity > 0, 'Snow enables subtle frost overlay');
+  assert.ok(rain.fogDensity > sunny.fogDensity, 'Rain adds atmospheric mist fog');
+
+  const makeRollBall = (): BallState => ({
+    x: 0,
+    y: 0.23,
+    z: 0,
+    vx: 14,
+    vy: 0,
+    vz: 0,
+    spinY: 0,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'Messi',
+  });
+  const bSunny = makeRollBall();
+  const bRain = makeRollBall();
+  const bSnow = makeRollBall();
+  for (let i = 0; i < 40; i++) {
+    stepBallPhysics(bSunny, 0.025, 'sunny');
+    stepBallPhysics(bRain, 0.025, 'rain');
+    stepBallPhysics(bSnow, 0.025, 'snow');
+  }
+  assert.ok(bRain.x > bSunny.x, 'Ball skips farther on wet rain turf');
+  assert.ok(bSunny.x > bSnow.x, 'Ball slows faster on snowy turf');
+});
+
+test('sanitizePlayerName and sanitizePlayerCard restore original footballer names and strip ratings/gimmicks', () => {
+  assert.equal(sanitizePlayerName('Lionel Messi 107'), 'Lionel Messi');
+  assert.equal(sanitizePlayerName('Prime Cristiano Ronaldo'), 'Cristiano Ronaldo');
+  assert.equal(sanitizePlayerName('Luka Modric Overdrive'), 'Luka Modric');
+  assert.equal(sanitizePlayerName('Era Boss Zinedine Zidane'), 'Zinedine Zidane');
+  assert.equal(sanitizePlayerName('Cristiano Ronaldo (100+)'), 'Cristiano Ronaldo');
+  assert.equal(sanitizePlayerName('Neymar Jr'), 'Neymar Jr');
+  assert.equal(sanitizePlayerName('Sergio Ramos'), 'Sergio Ramos');
+
+  const dirtyCard = {
+    ...ALL_PLAYER_CARDS[0],
+    id: 'legacy_messi_107',
+    name: 'Lionel Messi 107',
+    shortName: '107',
+    clubName: 'European All-Stars 104 (100+)',
+  };
+  const cleanCard = sanitizePlayerCard(dirtyCard);
+  assert.equal(cleanCard.name, 'Lionel Messi');
+  assert.equal(cleanCard.shortName, 'Messi');
+  assert.equal(cleanCard.clubName, 'European All-Stars');
+
+  // Verify zero club or player cards in database carry trailing numbers or gimmick prefixes
+  for (const club of RETRO_CLUBS) {
+    assert.ok(!/\b10[0-9]\b|Overdrive|Prime /i.test(club.name), `Club name should be clean: ${club.name}`);
+    for (const p of club.players) {
+      assert.ok(!/\s+\d{2,3}$|Overdrive|Prime /i.test(p.name), `Player name should be clean: ${p.name}`);
+      assert.ok(!/^\d+$|Overdrive|Prime/i.test(p.shortName), `Short name should be clean: ${p.shortName}`);
+    }
+  }
+});
+
+test('getWeatherProfile and stepBallPhysics support sunny, rain, and snow atmosphere & turf drag', () => {
+  assert.deepEqual(
+    WEATHER_OPTIONS.map((w) => w.id),
+    ['sunny', 'rain', 'snow'],
+  );
+
+  const sunny = getWeatherProfile('sunny');
+  const rain = getWeatherProfile('rain');
+  const snow = getWeatherProfile('snow');
+
+  assert.equal(sunny.particleMode, 'none');
+  assert.equal(rain.particleMode, 'rain');
+  assert.equal(snow.particleMode, 'snow');
+  assert.ok(rain.pitchRoughness < sunny.pitchRoughness, 'Rain pitch is wetter and glossier');
+  assert.ok(snow.snowOverlayOpacity > 0, 'Snow enables subtle frost overlay');
+  assert.ok(rain.fogDensity > sunny.fogDensity, 'Rain adds atmospheric mist fog');
+
+  const makeRollBall = (): BallState => ({
+    x: 0,
+    y: 0.23,
+    z: 0,
+    vx: 14,
+    vy: 0,
+    vz: 0,
+    spinY: 0,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'Messi',
+  });
+  const bSunny = makeRollBall();
+  const bRain = makeRollBall();
+  const bSnow = makeRollBall();
+  for (let i = 0; i < 40; i++) {
+    stepBallPhysics(bSunny, 0.025, 'sunny');
+    stepBallPhysics(bRain, 0.025, 'rain');
+    stepBallPhysics(bSnow, 0.025, 'snow');
+  }
+  assert.ok(bRain.x > bSunny.x, 'Ball skips farther on wet rain turf');
+  assert.ok(bSunny.x > bSnow.x, 'Ball slows faster on snowy turf');
+});
+
 
 
 
