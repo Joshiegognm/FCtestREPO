@@ -1477,8 +1477,10 @@ export class PlayCanvasMatchEngine {
         : deadballTier === 'silver' ? 1.02 : 1
       : 1;
     const styleSpeed = tikiSpeed * deadballSpeed;
-    const lateralDirection = Math.sign((targetZ - passer.z) || -Math.sign(passer.z || 1));
-    const curveDirection = Math.sign(lateralDirection * Math.sign(dx || attackSign));
+    const lateralDelta = targetZ - passer.z;
+    const inwardFallback = Math.abs(passer.z) > 1 ? -Math.sign(passer.z) : 0;
+    const lateralIntent = Math.abs(lateralDelta) > 0.15 ? lateralDelta : inwardFallback;
+    const curveDirection = Math.sign(lateralIntent * Math.sign(dx || attackSign));
     const curveSpin = finessePass
       ? curveDirection * (5.8 + clamp(power01, 0.12, 1) * 1.6)
       : deadballTier && (passType === 'lob' || passType === 'keeper')
