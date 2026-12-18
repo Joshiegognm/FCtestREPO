@@ -875,14 +875,14 @@ export function computePassVelocity(
     const effectiveAirTime = (1 - Math.exp(-BALL_AIR_DRAG * flightTime)) / BALL_AIR_DRAG;
     speed = distance / Math.max(0.1, effectiveAirTime);
     speed *= (0.93 + power * 0.07) * statFactor * styleFactor;
-    speed = Math.max(11, Math.min(type === 'keeper' ? 22 : 20.5, speed));
+    speed = Math.max(11, Math.min(type === 'keeper' ? 26 : 24, speed));
     // The high point and landing time are set by a real ballistic arc.
     vy = 9.81 * flightTime * 0.5;
     rollingDeceleration = 3.4;
     landingRetention = type === 'keeper' ? 0.24 : 0.30;
   } else {
-    rollingDeceleration = type === 'through' ? 2.65 : 2.9;
-    const arrivalSpeed = (type === 'through' ? 5.2 : 3.6) *
+    rollingDeceleration = type === 'through' ? 3.0 : 2.9;
+    const arrivalSpeed = (type === 'through' ? 6.2 : 3.6) *
       (0.90 + power * 0.10) * statFactor * styleFactor;
     speed = Math.sqrt(arrivalSpeed * arrivalSpeed + 2 * rollingDeceleration * distance);
     speed = Math.max(6.4, Math.min(type === 'through' ? 19.5 : 18.0, speed));
@@ -1920,12 +1920,18 @@ export function computeShotVelocity(
   dirX /= norm;
   dirZ /= norm;
 
-  const loft =
-    mode === 'finesse'
-      ? 6.2 + clampedPower * 2.2
-      : mode === 'power'
-        ? 5.2 + clampedPower * 1.9
-        : 4.6 + clampedPower * 1.7;
+  // Give every shot a real airborne flight toward the goal plane. Close-range
+  // strikes stay controlled; longer-range and power strikes get a higher, dipping arc.
+  const shotFlightTime = Math.max(0.38, Math.min(1.85, launchDistance / Math.max(1, baseSpeed) * 1.05));
+  const targetBallHeight = mode === 'finesse' ? 1.08 : mode === 'power' ? 0.92 : 0.98;
+  const launchBallHeight = BALL_RADIUS + 0.08;
+  const ballisticLift = (
+    targetBallHeight - launchBallHeight + 0.5 * 9.81 * shotFlightTime * shotFlightTime
+  ) / shotFlightTime;
+  const loft = Math.max(
+    mode === 'power' ? 3.5 : 3.4,
+    Math.min(mode === 'finesse' ? 9.2 : 8.8, ballisticLift),
+  );
 
   return {
     vx: dirX * baseSpeed,
