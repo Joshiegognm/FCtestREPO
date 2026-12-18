@@ -422,10 +422,12 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     }
     // Main-branch style athletic gait: full hip extension, a visible recovery bend,
     // opposite arm drive and ankle flex through toe-off / heel recovery.
-    const swing = Math.sin(phase) * amount * 34;
+    // The Three.js model uses a speed-scaled hip swing (about 4.8 degrees per m/s).
+    // movePlayer passes normalized ground speed, so 38 degrees at full sprint mirrors it.
+    const swing = Math.sin(phase) * amount * 38;
     const counterSwing = -swing;
-    const kneeLeft = Math.max(0, Math.sin(phase + 0.62)) * amount * 58;
-    const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.62)) * amount * 58;
+    const kneeLeft = Math.max(3, -swing * 1.18) + Math.max(0, swing) * 0.16;
+    const kneeRight = Math.max(3, swing * 1.18) + Math.max(0, -swing) * 0.16;
 
     if (action === 'walkout') {
         const stride = Math.sin(phase) * amount * 13;
@@ -621,8 +623,9 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     unit.rig.rightLeg.setLocalEulerAngles(counterSwing, 0, 0);
     unit.rig.leftShin.setLocalEulerAngles(kneeLeft, 0, 0);
     unit.rig.rightShin.setLocalEulerAngles(kneeRight, 0, 0);
-    unit.rig.leftArm.setLocalEulerAngles(-counterSwing * 0.82 - 7 * amount, 0, -5);
-    unit.rig.rightArm.setLocalEulerAngles(-swing * 0.82 - 7 * amount, 0, 5);
+    // Arms counter-swing the opposite leg, as in the Three.js source rig.
+    unit.rig.leftArm.setLocalEulerAngles(-swing * 0.78 - 7 * amount, 0, -5);
+    unit.rig.rightArm.setLocalEulerAngles(swing * 0.78 - 7 * amount, 0, 5);
     unit.rig.leftForearm.setLocalEulerAngles(-24 + amount * 12, 0, 0);
     unit.rig.rightForearm.setLocalEulerAngles(-24 + amount * 12, 0, 0);
     unit.rig.leftFoot?.setLocalEulerAngles(leftFlight * amount * 24 - amount * 8, 0, 0);
