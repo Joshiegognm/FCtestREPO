@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { animateImportedCharacter } from './player-model-pipeline.js';
-import { GOAL_FRAME_RADIUS, GOAL_HEIGHT, GOAL_WIDTH, GOAL_DEPTH, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH, PITCH_LENGTH, PITCH_WIDTH } from '../engine/gameLogic';
+import { computePlayerGait, GOAL_FRAME_RADIUS, GOAL_HEIGHT, GOAL_WIDTH, GOAL_DEPTH, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH, PITCH_LENGTH, PITCH_WIDTH } from '../engine/gameLogic';
 
 const hex = (value) => {
     const clean = value.replace('#', '');
@@ -285,19 +285,7 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     sphere(headPivot, name + ' chin detail', [0, -0.285, 0.24], [0.12, 0.07, 0.06], mats.skin);
     sphere(headPivot, name + ' hair fringe', [0, 0.15, 0.245], [0.24, 0.085, 0.13], mats.hair);
     sphere(headPivot, name + ' hair volume', [0, 0.27, -0.045], [0.42, 0.27, 0.40], mats.hair);
-    // Individual afro curls mirror the main-branch card-specific hair silhouette.
-    for (let curl = 0; curl < 18; curl += 1) {
-        const angle = (curl / 18) * Math.PI * 2;
-        const radius = curl % 3 === 0 ? 0.105 : 0.078;
-        const curlMesh = sphere(
-            headPivot,
-            name + ' afro curl ' + curl,
-            [Math.cos(angle) * radius, 0.13 + (curl % 4) * 0.012, -0.012 + Math.sin(angle) * radius * 0.82],
-            [0.078, 0.078, 0.078],
-            mats.hair
-        );
-        curlMesh.enabled = false;
-    }
+    // Afro curls are created on demand for cards that actually use this hairstyle.
     capsule(headPivot, name + ' long hair back', [0, -0.10, -0.30], [0.29, 0.44, 0.20], mats.hair);
     sphere(headPivot, name + ' left sideburn', [-0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
     sphere(headPivot, name + ' right sideburn', [0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
@@ -420,14 +408,17 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         unit.rig.leftFoot?.setLocalEulerAngles(0, 0, 0);
         unit.rig.rightFoot?.setLocalEulerAngles(0, 0, 0);
     }
-    // Main-branch style athletic gait: full hip extension, a visible recovery bend,
-    // opposite arm drive and ankle flex through toe-off / heel recovery.
-    // The Three.js model uses a speed-scaled hip swing (about 4.8 degrees per m/s).
-    // movePlayer passes normalized ground speed, so 38 degrees at full sprint mirrors it.
-    const swing = Math.sin(phase) * amount * 38;
+    // Use actual ground speed so jogging, sprinting and deceleration have distinct
+    // foot cadence and hip swing, matching the Three.js source gait.
+    const groundSpeed = Number.isFinite(kickData.speed)
+        ? Math.max(0, kickData.speed)
+        : amount * 7;
+    const gait = computePlayerGait(groundSpeed, phase);
+    const toDegrees = 180 / Math.PI;
+    const swing = gait.swingRadians * toDegrees;
     const counterSwing = -swing;
-    const kneeLeft = Math.max(3, -swing * 1.18) + Math.max(0, swing) * 0.16;
-    const kneeRight = Math.max(3, swing * 1.18) + Math.max(0, -swing) * 0.16;
+    const kneeLeft = gait.leftKneeRadians * toDegrees;
+    const kneeRight = gait.rightKneeRadians * toDegrees;
 
     if (action === 'walkout') {
         const stride = Math.sin(phase) * amount * 13;
@@ -613,9 +604,9 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     const runCycle = phase;
     const leftFlight = Math.max(0, Math.sin(runCycle + 0.28));
     const rightFlight = Math.max(0, Math.sin(runCycle + Math.PI + 0.28));
-    const bodyBob = Math.abs(Math.sin(runCycle * 2)) * amount * 0.035;
+    const bodyBob = gait.strideLift * 0.45;
     unit.rig.torso.setLocalEulerAngles(
-        -2.8 * amount,
+        -gait.torsoLeanRadians * toDegrees,
         0,
         Math.sin(runCycle) * amount * 3.1 + (unit.__turnRate || 0) * 20
     );
