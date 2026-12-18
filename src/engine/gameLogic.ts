@@ -882,12 +882,12 @@ export function computePassVelocity(
     landingRetention = type === 'keeper' ? 0.24 : 0.30;
   } else {
     rollingDeceleration = type === 'through' ? 3.0 : 2.9;
-    const arrivalSpeed = (type === 'through' ? 3.4 : 2.4) *
+    const arrivalSpeed = (type === 'through' ? 3.1 : 2.2) *
       (0.90 + power * 0.10) * statFactor * styleFactor;
     speed = Math.sqrt(arrivalSpeed * arrivalSpeed + 2 * rollingDeceleration * distance);
     speed = Math.max(6.4, Math.min(type === 'through' ? 19.5 : 18.0, speed));
     flightTime = Math.max(0.1, (speed - arrivalSpeed) / rollingDeceleration);
-    vy = type === 'through' ? 0.58 + power * 0.36 : 0;
+    vy = 0; // Ground through balls stay driven; only lob/keeper types use a real aerial arc.
     landingRetention = 0.48;
   }
 
