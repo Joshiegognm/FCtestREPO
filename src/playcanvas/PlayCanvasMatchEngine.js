@@ -123,6 +123,8 @@ export class PlayCanvasMatchEngine {
     this.autoSwitchCooldown = 0;
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
+    this.lastShotWasBlitzCurler = false;
+    this.lastShotPlayerName = '';
     this.ballTrailTimer = 0;
     this.ballTrailAccum = 0;
     this.playStyleFlash = null;
@@ -784,6 +786,8 @@ export class PlayCanvasMatchEngine {
     this.shotCharge = 0;
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
+    this.lastShotWasBlitzCurler = false;
+    this.lastShotPlayerName = '';
     this.ball = emptyBall();
     this.ballTrailTimer = 0;
     this.ballTrailAccum = 0;
@@ -1712,6 +1716,8 @@ export class PlayCanvasMatchEngine {
     this.passBufferMode = null;
     this.lastShotPowerTier = null;
     this.lastShotFinesseTier = null;
+    this.lastShotWasBlitzCurler = false;
+    this.lastShotPlayerName = '';
     this.keeperHoldElapsed = 0;
 
     const strikingFoot = chooseStrikeFoot(attackSign, passer.z, passer.card.preferredFoot || 'right');
@@ -1767,6 +1773,8 @@ export class PlayCanvasMatchEngine {
     );
     this.lastShotPowerTier = powerTier;
     this.lastShotFinesseTier = finesseTier;
+    this.lastShotWasBlitzCurler = Boolean(velocity.blitzCurler);
+    this.lastShotPlayerName = shooter.card.name;
     this.ballTrailStyle = velocity.blitzCurler ? 'blitz' : 'normal';
     if (mode === 'power' && powerTier) this.triggerPlayStyleFlash('POWER SHOT', powerTier, '#f97316', 'powershot', shooter);
     if (mode === 'finesse' && finesseTier && !velocity.blitzCurler) this.triggerPlayStyleFlash('FINESSE', finesseTier, '#a78bfa', 'finesse', shooter);
@@ -2642,6 +2650,7 @@ export class PlayCanvasMatchEngine {
       difficulty: this.matchConfig.difficulty,
       shotPowerStyleTier: this.lastShotPowerTier,
       shotFinesseStyleTier: this.lastShotFinesseTier,
+      blitzCurler: this.lastShotWasBlitzCurler && this.ball.lastTouchPlayerName === this.lastShotPlayerName,
     });
     if (result.triggeredPlayStyle) {
       const triggered = result.triggeredPlayStyle;
