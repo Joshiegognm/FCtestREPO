@@ -763,8 +763,8 @@ export function buildStadium(app) {
     const walkout = createWalkoutTunnel(root, mats);
     const aimMarker = createAimMarker(root, mats);
 
-    const ball = sphere(root, 'Match ball', [-2.8, 0.11, 0], [0.22, 0.22, 0.22], mats.ball);
-    const ballShadow = sphere(root, 'Ball ground shadow', [-2.8, 0.028, 0], [0.38, 0.028, 0.38], mats.ballShadow);
+    const ball = sphere(root, 'Match ball', [-2.8, 0.125, 0], [0.25, 0.25, 0.25], mats.ball);
+    const ballShadow = sphere(root, 'Ball ground shadow', [-2.8, 0.028, 0], [0.52, 0.028, 0.52], mats.ballShadow);
 
     const sun = new pc.Entity('Directional stadium sun');
     sun.addComponent('light', {
