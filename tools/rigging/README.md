@@ -55,7 +55,7 @@ The game can use clips included in the source GLB/FBX. It also maps common clip-
 
 Prefer **in-place** locomotion clips. The match engine owns translation, acceleration, rotation, ball control and collisions; root-motion clips can make a character slide or move twice.
 
-A source model without clips is still usable: the runtime drives the standard humanoid joints procedurally. Authored animation clips take priority where a matching action exists.
+An unrigged source model without clips is still usable: the runtime drives the generated standard humanoid joints procedurally. For an already-rigged character with authored clips, upload the skinned GLB directly to `public/assets/players/`, register it with `register_player.py`, and add its exact clip names to the manifest. Authored animation clips take priority where a matching action exists.
 
 ## Important limitations
 
