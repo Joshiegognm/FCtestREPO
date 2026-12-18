@@ -525,6 +525,45 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
 
 export const PLAYSTYLE_LIST: PlayStyleMeta[] = Object.values(PLAYSTYLE_CATALOG);
 
+const CANONICAL_CARD_BY_ID = new Map(ALL_PLAYER_CARDS.map((card) => [card.id, card]));
+
+/** Restore the authentic footballer name when loading older or boosted saves. */
+export function sanitizePlayerName(raw: string): string {
+  let cleaned = (raw ?? '').trim();
+  if (!cleaned) return cleaned;
+  cleaned = cleaned.replace(/^(?:Prime|Overdrive|Era Boss|Boss|Icon XI|Legend|Event)\s+/i, '');
+  cleaned = cleaned.replace(/\s+(?:Overdrive|Prime|Era Boss|Icon XI|Boss|Legend|\(\s*100\+\s*\))$/i, '');
+  cleaned = cleaned.replace(/\s+\d{2,3}$/, '');
+  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  return cleaned || raw.trim();
+}
+
+export function getShortPlayerName(fullName: string): string {
+  const clean = sanitizePlayerName(fullName);
+  const parts = clean.split(' ');
+  return parts.length > 1 ? parts[parts.length - 1] : clean;
+}
+
+export function sanitizePlayerCard(card: PlayerCard): PlayerCard {
+  const canonical = CANONICAL_CARD_BY_ID.get(card.id);
+  const cleanName = canonical ? canonical.name : sanitizePlayerName(card.name);
+  const cleanShortName = canonical ? canonical.shortName : getShortPlayerName(cleanName);
+  const cleanClubName = (card.clubName ?? '')
+    .replace(/\s*\(100\+\)\s*/gi, '')
+    .replace(/\s+Overdrive\b/gi, '')
+    .replace(/\s+10[0-9]$/, '')
+    .trim();
+  if (cleanName === card.name && cleanShortName === card.shortName && cleanClubName === card.clubName) {
+    return card;
+  }
+  return {
+    ...card,
+    name: cleanName,
+    shortName: cleanShortName,
+    clubName: cleanClubName || card.clubName,
+  };
+}
+
 const PLAYSTYLE_TIER_RANK: Record<PlayStyleTier, number> = {
   silver: 1,
   gold: 2,
@@ -2229,7 +2268,7 @@ export function createStarterUltimateTeam(rng: () => number = Math.random): Ulti
 export function buildClubFromUltimateTeam(ut: UltimateTeamState): RetroClub {
   const playerMap = new Map(ut.clubPlayers.map((p) => [p.instanceId, getEffectiveCard(p)]));
   const lineup: PlayerCard[] = ut.activeSquad.map(
-    (id, idx) => playerMap.get(id) ?? ALL_PLAYER_CARDS[idx],
+    (id, idx) => sanitizePlayerCard(playerMap.get(id) ?? ALL_PLAYER_CARDS[idx]),
   );
   const ovr = calculateTeamRating(lineup);
   const att = calculateTeamRating(lineup.slice(8, 11));
