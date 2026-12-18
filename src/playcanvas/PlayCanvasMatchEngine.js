@@ -1769,14 +1769,11 @@ export class PlayCanvasMatchEngine {
     this.lastShotFinesseTier = finesseTier;
     this.ballTrailStyle = velocity.blitzCurler ? 'blitz' : 'normal';
     if (mode === 'power' && powerTier) this.triggerPlayStyleFlash('POWER SHOT', powerTier, '#f97316', 'powershot', shooter);
-    if (mode === 'finesse' && finesseTier) this.triggerPlayStyleFlash('FINESSE', finesseTier, '#a78bfa', 'finesse', shooter);
+    if (mode === 'finesse' && finesseTier && !velocity.blitzCurler) this.triggerPlayStyleFlash('FINESSE', finesseTier, '#a78bfa', 'finesse', shooter);
     if (mode === 'finesse' && velocity.blitzCurler) {
       this.ballTrailTimer = 1.55;
       this.ballTrailColor = 0x22d3ee;
-      this.triggerPlayStyleFlash('BLITZ CURLER', 'signature', '#22d3ee', 'blitz_curler', shooter);
-      this.bannerText = 'BLITZ CURLER';
-      this.bannerSubtext = 'SHOWTIME CONTROLLED SHOT';
-      this.bannerTimer = 0.85;
+      this.triggerPlayStyleFlash('BLITZ CURLER', 'signature', '#22d3ee', 'blitz_curler', shooter, false);
     } else if (mode === 'finesse') {
       this.ballTrailTimer = finesseTier === 'gold_plus' ? 1.45 : finesseTier ? 1.15 : 0.72;
       this.ballTrailColor = finesseTier ? 0xc084fc : trivelaTier ? 0x38bdf8 : 0xfacc15;
@@ -2153,6 +2150,7 @@ export class PlayCanvasMatchEngine {
           if (shot.blitzCurler) {
             this.ballTrailTimer = 1.4;
             this.ballTrailColor = 0x22d3ee;
+            this.triggerPlayStyleFlash('BLITZ CURLER', 'signature', '#22d3ee', 'blitz_curler', player, false);
           }
           this.ball.lastTouchTeam = player.team;
           this.ball.lastTouchPlayerName = player.card.shortName;
@@ -3216,7 +3214,7 @@ export class PlayCanvasMatchEngine {
     }
   }
 
-  triggerPlayStyleFlash(label, tier, color, styleId = 'technical', player = this.currentUser()) {
+  triggerPlayStyleFlash(label, tier, color, styleId = 'technical', player = this.currentUser(), showParticles = true) {
     this.playStyleFlash = { label, tier, color };
     this.playStyleFlashTimer = 1.15;
     this.playStyleBadgePlayer = player || null;
@@ -3249,7 +3247,7 @@ export class PlayCanvasMatchEngine {
       badge.append(mark, name, tierMark);
       this.playStyleBadgeElement = badge;
       this.playStyleBadgeLayer.replaceChildren(badge);
-      this.spawnParticles(player.x, 2.05, player.z, tier === 'gold_plus' ? 8 : tier === 'gold' ? 6 : 4, color, 2.4);
+      if (showParticles) this.spawnParticles(player.x, 2.05, player.z, tier === 'gold_plus' ? 8 : tier === 'gold' ? 6 : 4, color, 2.4);
     }
   }
 
