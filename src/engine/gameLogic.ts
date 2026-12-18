@@ -377,6 +377,17 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     accentColor: '#a855f7',
     roleHint: 'outfield',
   },
+  blitz_curler: {
+    id: 'blitz_curler',
+    name: 'Blitz Curler',
+    shortLabel: 'BLITZ CURLER',
+    description: 'A rare, charged finesse strike with a fierce outside-to-inside bend and sudden topspin drop.',
+    silverEffect: 'Unlocks signature curl at 50%+ shot charge within 35m',
+    goldEffect: '+12% stronger lateral bend and later downward dip',
+    goldPlusEffect: '++18% maximum side-spin and topspin with the tightest curve control',
+    accentColor: '#22d3ee',
+    roleHint: 'outfield',
+  },
   powershot: {
     id: 'powershot',
     name: 'Power Shot',
@@ -687,6 +698,9 @@ export function trainOwnedPlayerPlayStyle(
 ): { updated: OwnedPlayer; remainingTp: number; grantedTier: PlayStyleTier } | null {
   const currentLevel = owned.level ?? 0;
   if (currentLevel < PLAYSTYLE_UNLOCK_LEVEL) return null;
+  const styleRole = PLAYSTYLE_CATALOG[playStyleId].roleHint;
+  const isGoalkeeper = owned.card.position === 'GK' || owned.card.posGroup === 'GK';
+  if ((styleRole === 'outfield' && isGoalkeeper) || (styleRole === 'gk' && !isGoalkeeper)) return null;
 
   const merged = mergePlayStyles(owned.card.playstyles, owned.playstyles);
   const currentTier = getPlayStyleTier(merged, playStyleId);
@@ -2035,6 +2049,7 @@ export function computeShotVelocity(
       ? shotModeOrFinesse ? 'finesse' : 'normal'
       : shotModeOrFinesse;
   const finesseTier = getPlayStyleTier(playstyles, 'finesse');
+  const blitzCurlerTier = getPlayStyleTier(playstyles, 'blitz_curler');
   const powerTier = getPlayStyleTier(playstyles, 'powershot');
   const trivelaTier = getPlayStyleTier(playstyles, 'trivela');
   const clampedPower = Math.max(0.15, Math.min(1, power01));
@@ -2067,16 +2082,16 @@ export function computeShotVelocity(
   const lateralTarget = desiredGoalZ - shooterZ;
   const goalDist = Math.hypot(toGoalX, lateralTarget) || 1;
 
-  // eFootball-style Showtime trigger: finesse/controlled shot, 50%+ power,
-  // within 35 metres, with a deliberate lateral target to wrap the ball around.
-  const blitzCurler = mode === 'finesse' && clampedPower >= 0.5 &&
+  // Blitz Curler is a separate PlayStyle: Finesse input alone cannot grant it.
+  const blitzCurler = Boolean(blitzCurlerTier) &&
+    mode === 'finesse' && clampedPower >= 0.5 &&
     goalDist <= 35 && facingGoal && Math.abs(lateralTarget) >= 1;
   const finesseMultiplier = finesseTier === 'gold_plus' ? 2.35 :
     finesseTier === 'gold' ? 1.62 : finesseTier === 'silver' ? 1 : 0.24;
   const trivelaMultiplier = trivelaTier === 'gold_plus' ? 2 :
     trivelaTier === 'gold' ? 1.48 : trivelaTier === 'silver' ? 1 : 0;
-  const blitzTierMultiplier = finesseTier === 'gold_plus' ? 1.18 :
-    finesseTier === 'gold' ? 1.12 : finesseTier === 'silver' ? 1.05 : 1;
+  const blitzTierMultiplier = blitzCurlerTier === 'gold_plus' ? 1.18 :
+    blitzCurlerTier === 'gold' ? 1.12 : blitzCurlerTier === 'silver' ? 1.05 : 1;
   // The world-space sign mirrors for shots toward either goal and always bends toward the target.
   const curveDirection = Math.sign(lateralTarget) || (shooterZ > 0 ? -1 : 1);
   const spinY = mode === 'finesse'
