@@ -250,13 +250,13 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     box(torso, name + ' front shirt panel', [0, 0.47, 0.317], [0.31, 0.76, 0.025], mats.trim);
     box(torso, name + ' chest seam', [0, 0.51, 0.331], [0.72, 0.035, 0.025], mats.trim);
 
-    const neck = capsule(unit, name + ' neck', [0, 2.04, 0], [0.18, 0.24, 0.18], mats.skin);
-    sphere(unit, name + ' left clavicle', [-0.18, 1.92, 0.02], [0.22, 0.12, 0.25], shirt);
-    sphere(unit, name + ' right clavicle', [0.18, 1.92, 0.02], [0.22, 0.12, 0.25], shirt);
+    const neck = capsule(torso, name + ' neck', [0, 0.82, 0], [0.18, 0.24, 0.18], mats.skin);
+    sphere(torso, name + ' left clavicle', [-0.18, 0.70, 0.02], [0.22, 0.12, 0.25], shirt);
+    sphere(torso, name + ' right clavicle', [0.18, 0.70, 0.02], [0.22, 0.12, 0.25], shirt);
 
     const headPivot = new pc.Entity(name + ' head pivot');
-    headPivot.setLocalPosition(0, 2.34, 0.02);
-    unit.addChild(headPivot);
+    headPivot.setLocalPosition(0, 1.12, 0.02);
+    torso.addChild(headPivot);
     sphere(headPivot, name + ' head', [0, 0.02, 0], [0.35, 0.43, 0.32], mats.skin);
     sphere(headPivot, name + ' jaw', [0, -0.19, 0.045], [0.28, 0.22, 0.285], mats.skin);
     sphere(headPivot, name + ' chin', [0, -0.29, 0.10], [0.17, 0.09, 0.18], mats.skin);
@@ -296,8 +296,8 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     const makeArm = (side) => {
         const sideName = side < 0 ? ' left' : ' right';
         const pivot = new pc.Entity(name + sideName + ' shoulder pivot');
-        pivot.setLocalPosition(side * 0.46, 1.82, 0);
-        unit.addChild(pivot);
+        pivot.setLocalPosition(side * 0.46, 0.60, 0);
+        torso.addChild(pivot);
         sphere(pivot, name + sideName + ' shoulder joint', [0, 0, 0], [0.23, 0.24, 0.24], mats.skin);
         sphere(pivot, name + sideName + ' shoulder cap', [0, 0.015, 0.015], [0.25, 0.26, 0.27], shirt);
         capsule(pivot, name + sideName + ' upper arm', [0, -0.29, 0], [0.20, 0.58, 0.21], shirt);
