@@ -787,6 +787,7 @@ export class PlayCanvasMatchEngine {
     this.ball = emptyBall();
     this.ballTrailTimer = 0;
     this.ballTrailAccum = 0;
+    this.ballTrailStyle = 'normal';
     this.matchElapsed = 0;
     this.half = 1;
     this.goalTimer = 0;
