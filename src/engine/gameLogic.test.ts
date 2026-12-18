@@ -13,6 +13,7 @@ import {
   computeDribbleTouch,
   computeGkTarget,
   computePassTarget,
+  computePassAimPoint,
   computePassVelocity,
   chooseStrikeFoot,
   computeShotVelocity,
@@ -161,6 +162,24 @@ test('pass trajectories distinguish ground, through and lofted deliveries', () =
   assert.ok(lob.vy > 5 && lob.vy < 14, 'Lob should have a controlled ballistic arc');
   assert.ok(lob.flightTime > 1 && lob.flightTime < 2.5);
   assert.ok(curled.spinY > 0 && curled.vz < 0, 'Lofted curve should pre-bias against the expected Magnus bend');
+});
+
+test('cursor through-pass destinations stay in open space and lead receivers when directly targeted', () => {
+  const aimedIntoSpace = computePassAimPoint(
+    0, 0, 31, 12,
+    { x: 19, z: 2, vx: 4.5, vz: 0.8 },
+    'through', 1, true,
+  );
+  assert.deepEqual(aimedIntoSpace, { x: 31, z: 12, usedReceiver: false });
+
+  const aimedAtRunner = computePassAimPoint(
+    0, 0, 20, 2,
+    { x: 20, z: 2, vx: 4.5, vz: 0.8 },
+    'through', 1, true,
+  );
+  assert.equal(aimedAtRunner.usedReceiver, true);
+  assert.ok(aimedAtRunner.x > 22, 'Through ball should lead a forward-running receiver');
+  assert.ok(aimedAtRunner.z > 2, 'Pass should account for the receiver moving laterally');
 });
 
 test('strike-foot selection and finesse curve reverse correctly across either attacking flank', () => {
