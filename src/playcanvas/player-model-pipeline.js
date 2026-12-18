@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 
-const STANDARD_HEIGHT = 1.84;
+const STANDARD_HEIGHT = 1.94;
 
 const ACTION_ALIASES = {
     idle: ['idle', 'stand', 'standing', 'breath'],
