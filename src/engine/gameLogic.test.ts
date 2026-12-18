@@ -8,6 +8,8 @@ import {
   calculateTeamRating,
   computeAcceleratedVelocity,
   computeAdaptiveRenderScale,
+  computePlayerGait,
+  shouldUseHighDetailPlayer,
   computeAiTacticalAction,
   computeBestSwitchTarget,
   computeBrakingLimitedSpeed,
@@ -1063,4 +1065,32 @@ test('adaptive render scale reduces resolution quickly and restores it only afte
   assert.equal(computeAdaptiveRenderScale(1, 60, 2), 1);
   assert.ok(Math.abs(computeAdaptiveRenderScale(1, 60, 3) - 1.025) < 0.0001);
   assert.equal(computeAdaptiveRenderScale(1, 50, 5), 0.97);
+});
+
+
+test('player gait scales stride to actual speed like the Three.js reference', () => {
+  const standing = computePlayerGait(0, Math.PI / 2);
+  assert.equal(standing.swingRadians, 0);
+  assert.equal(standing.strideLift, 0);
+  assert.equal(standing.torsoLeanRadians, 0);
+
+  const jogging = computePlayerGait(3.5, Math.PI / 2);
+  assert.ok(Math.abs(jogging.swingRadians - 0.294) < 0.001);
+  assert.ok(jogging.swingRadians < 0.4, 'jogging stride should not use a full-sprint swing');
+  assert.ok(jogging.leftKneeRadians > 0);
+  assert.ok(jogging.rightKneeRadians > 0);
+
+  const sprinting = computePlayerGait(8.5, Math.PI / 2);
+  assert.ok(sprinting.swingRadians > jogging.swingRadians);
+  assert.ok(sprinting.strideLift > 0);
+  assert.ok(sprinting.sprintFactor > 0.7);
+  assert.ok(sprinting.torsoLeanRadians > jogging.torsoLeanRadians);
+});
+
+test('player detail LOD prioritises the selected player and ball carrier', () => {
+  assert.equal(shouldUseHighDetailPlayer(90, true, false), true);
+  assert.equal(shouldUseHighDetailPlayer(90, false, true), true);
+  assert.equal(shouldUseHighDetailPlayer(33, false, false), true);
+  assert.equal(shouldUseHighDetailPlayer(35, false, false), false);
+  assert.equal(shouldUseHighDetailPlayer(Number.NaN, false, false), false);
 });
