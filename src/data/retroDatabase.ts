@@ -862,6 +862,7 @@ export const RETRO_ICONS_AND_SPECIALS: PlayerCard[] = [
     { id: 'powershot', tier: 'silver' },
     { id: 'trivela', tier: 'silver' },
   ]),
+  makePlayer('icon_buffon_91', 'Gianluigi Buffon', 'GK', 'ITA', 'Italy', 'Serie A', 'Golden Era Icons', 'ICO', '2006/07', 91, [88, 84, 78, 90, 55, 90], 1, 'mediterranean', 1, 'icon'),
 ];
 
 // Top Event Cards (90-97 OVR) with bespoke card designs & innate Silver/Gold/++ PlayStyles out of the pack
@@ -912,6 +913,8 @@ export const RETRO_EVENT_CARDS: PlayerCard[] = [
     { id: 'finesse', tier: 'gold' },
     { id: 'tikitaka', tier: 'gold' },
   ]),
+  makePlayer('evt_tots_neuer_95', 'Manuel Neuer', 'GK', 'GER', 'Germany', 'Bundesliga', 'Bayern Munich 12/13', 'BAY', '2012/13', 95, [92, 86, 91, 94, 62, 91], 1, 'nordicBlonde', 1, 'tots'),
+  makePlayer('evt_ucl_casillas_93', 'Iker Casillas', 'GK', 'ESP', 'Spain', 'La Liga', 'Real Madrid 11/12', 'RMA', '2011/12', 93, [91, 86, 82, 93, 56, 90], 1, 'mediterranean', 1, 'ucl_hero'),
 ];
 
 export const ALL_PLAYER_CARDS: PlayerCard[] = [
