@@ -1,0 +1,85 @@
+name: Process player model uploads
+
+on:
+  push:
+    paths:
+      - "assets/players/source/**"
+      - "tools/rigging/**"
+      - ".github/workflows/player-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: player-model-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rig-and-register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out the working branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+
+      - name: Auto-rig uploaded humanoid models
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          source_files=(assets/players/source/*)
+          for source in "${source_files[@]}"; do
+            [[ -f "$source" ]] || continue
+            extension="${source##*.}"
+            extension="${extension,,}"
+            case "$extension" in
+              glb|gltf|fbx|obj) ;;
+              *) echo "Skipping unsupported file: $source"; continue ;;
+            esac
+
+            base="$(basename "$source")"
+            id="${base%.*}"
+            id="$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/^-+//; s/-+$//')"
+            [[ -n "$id" ]] || { echo "Could not derive an id from $source"; exit 1; }
+
+            role="outfield"
+            case "$id" in
+              gk-*|goalkeeper-*) role="goalkeeper" ;;
+            esac
+
+            echo "Rigging $source as $id ($role)"
+            blender --background --python tools/rigging/auto_rig_humanoid.py -- \
+              --input "$source" \
+              --output "public/assets/players/$id.glb" \
+              --name "$id" \
+              --height 1.84
+
+            python3 tools/rigging/register_player.py --id "$id" --role "$role" --height 1.84
+          done
+
+      - name: Validate processed player models
+        run: python3 tools/rigging/validate_player_assets.py
+
+      - name: Commit processed GLBs and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/assets/players/
+          if git diff --cached --quiet; then
+            echo "No processed player model changes to commit."
+          else
+            git commit -m "chore: auto-rig uploaded player models"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
