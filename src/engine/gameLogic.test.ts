@@ -15,6 +15,7 @@ import {
   computePassTarget,
   computePassAimPoint,
   computePassVelocity,
+  computePressureInterceptTarget,
   chooseStrikeFoot,
   computeShotVelocity,
   computeSmoothCameraTarget,
@@ -24,6 +25,9 @@ import {
   generatePackCards,
   getEffectiveCard,
   getMatchTrainingPoints,
+  getWeatherProfile,
+  sanitizePlayerCard,
+  sanitizePlayerName,
   getPackRevealTier,
   BALL_RADIUS,
   GOAL_FRAME_RADIUS,
@@ -37,6 +41,7 @@ import {
   openTpPack,
   PLAYSTYLE_LIST,
   PLAYSTYLE_UNLOCK_LEVEL,
+  WEATHER_OPTIONS,
   resolveGkSaveContest,
   resolveTackleContest,
   stepBallPhysics,
@@ -786,8 +791,8 @@ test('Player leveling trains stats & OVR past 100 up to Lv 40 and increases OVR 
   assert.ok(maxedElite.stats.sho >= 100 && maxedElite.stats.sho <= MAX_STAT_RATING, 'Stats break 100');
 });
 
-test('11 PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
-  assert.equal(PLAYSTYLE_LIST.length, 11, 'Catalog includes original 6 plus 5 new PlayStyles');
+test('15 Outfield and goalkeeper PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
+  assert.equal(PLAYSTYLE_LIST.length, 15, 'Catalog includes 11 outfield / shared styles and 4 goalkeeper styles');
 
   const plainCard = { ...ALL_PLAYER_CARDS[0], playstyles: [] };
   let owned = createStarterOwnedPlayer(plainCard, 'test_ps_1');
@@ -929,3 +934,96 @@ test('TP Packs calculate rewards cleanly, Bot Overdrive exceeds 100 OVR, and Wal
 
 
 
+
+
+test('MMB pressure interception sends a trailing defender across and in front of the carrier', () => {
+  const target = computePressureInterceptTarget(
+    14, 5,       // defender trails the carrier
+    10, 0,       // carrier location
+    5.5, 0,      // carrier running forward along +X
+    0,
+  );
+  assert.equal(target.behind, true);
+  assert.ok(target.x > 11.05, 'interception point must be ahead of the predicted carrier position');
+  assert.ok(Math.abs(target.z) > 0.2, 'defender takes a crossing lane rather than tailgating directly behind');
+  const alreadyGoalSide = computePressureInterceptTarget(16, 0, 10, 0, 4, 0, 0);
+  assert.equal(alreadyGoalSide.behind, false);
+  assert.ok(alreadyGoalSide.x < 11, 'goal-side defender should stay close rather than overrun the carrier');
+});
+
+test('goalkeeper PlayStyles change angle coverage, reflex contests and deflections', () => {
+  const plainTarget = computeGkTarget('home', -50, 8, 0, 0);
+  const rushTarget = computeGkTarget('home', -50, 8, 0, 0, 'gold_plus');
+  assert.ok(rushTarget.x > plainTarget.x, 'Rush Out steps farther from the goal line');
+
+  const shot = {
+    gkX: 57.5, gkZ: 0, gkOvr: 90,
+    ballX: 57.5, ballY: 1.2, ballZ: 1.55,
+    ballVx: -20, ballVy: 0, ballVz: 0, ballSpinY: 7,
+    attackSign: 1 as const, difficulty: 'professional' as const,
+  };
+  const plain = resolveGkSaveContest(shot, () => 0);
+  const reach = resolveGkSaveContest({
+    ...shot,
+    gkPlayStyles: [{ id: 'far_reach', tier: 'gold_plus' }],
+  }, () => 0);
+  assert.equal(plain.outcome, 'beaten');
+  assert.notEqual(reach.outcome, 'beaten');
+  assert.equal(reach.triggeredPlayStyle?.id, 'far_reach');
+
+  const deflector = resolveGkSaveContest({
+    ...shot,
+    ballZ: 0.55,
+    gkPlayStyles: [{ id: 'deflector', tier: 'gold_plus' }],
+  }, () => 0);
+  assert.equal(deflector.outcome, 'caught');
+  assert.equal(deflector.triggeredPlayStyle?.id, 'deflector');
+});
+
+test('legacy player names and persisted cards are restored to authentic footballer names', () => {
+  assert.equal(sanitizePlayerName('Lionel Messi 107'), 'Lionel Messi');
+  assert.equal(sanitizePlayerName('Prime Cristiano Ronaldo'), 'Cristiano Ronaldo');
+  assert.equal(sanitizePlayerName('Luka Modric Overdrive'), 'Luka Modric');
+  assert.equal(sanitizePlayerName('Era Boss Zinedine Zidane'), 'Zinedine Zidane');
+  assert.equal(sanitizePlayerName('European All-Stars 104 (100+)'), 'European All-Stars 104 (100+)');
+  assert.equal(sanitizePlayerName('David Beckham'), 'David Beckham');
+
+  const legacy = {
+    ...ALL_PLAYER_CARDS[0],
+    id: 'legacy_sanitization_test',
+    name: 'Lionel Messi 107',
+    shortName: '107',
+    clubName: 'European All-Stars 104 (100+)',
+  };
+  const clean = sanitizePlayerCard(legacy);
+  assert.equal(clean.name, 'Lionel Messi');
+  assert.equal(clean.shortName, 'Messi');
+  assert.equal(clean.clubName, 'European All-Stars');
+});
+
+test('weather profiles and pitch friction vary correctly for sunny, rain and snow', () => {
+  assert.deepEqual(WEATHER_OPTIONS.map((option) => option.id), ['sunny', 'rain', 'snow']);
+  assert.equal(getWeatherProfile('sunny').particleMode, 'none');
+  assert.equal(getWeatherProfile('rain').particleMode, 'rain');
+  assert.equal(getWeatherProfile('snow').particleMode, 'snow');
+  assert.equal(getWeatherProfile('rain').turfDragMult, 0.78);
+  assert.equal(getWeatherProfile('snow').turfDragMult, 1.28);
+
+  const run = (weather: 'sunny' | 'rain' | 'snow') => {
+    const ball: BallState = {
+      x: 0, y: BALL_RADIUS, z: 0,
+      vx: 8, vy: 0, vz: 0, spinY: 0,
+      rollingDeceleration: 3,
+      landingRetention: 0.48,
+      lastTouchTeam: 'home',
+      lastTouchPlayerName: 'Tester',
+    };
+    for (let step = 0; step < 40; step += 1) stepBallPhysics(ball, 0.05, weather);
+    return ball.x;
+  };
+  const sunnyDistance = run('sunny');
+  const rainDistance = run('rain');
+  const snowDistance = run('snow');
+  assert.ok(rainDistance > sunnyDistance, 'wet turf should let the ball travel farther');
+  assert.ok(sunnyDistance > snowDistance, 'snowy turf should slow the ball sooner');
+});
