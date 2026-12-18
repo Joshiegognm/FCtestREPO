@@ -43,6 +43,7 @@ export type CardRarity =
 
 export type PlayStyleId =
   | 'finesse'
+  | 'blitz_curler'
   | 'powershot'
   | 'rapid'
   | 'tikitaka'
