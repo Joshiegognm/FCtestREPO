@@ -30,7 +30,7 @@ def arguments():
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--name", default="FC_Player")
-    parser.add_argument("--height", type=float, default=1.84)
+    parser.add_argument("--height", type=float, default=1.94)
     args = parser.parse_args(raw)
     if args.height < 1.4 or args.height > 2.2:
         parser.error("--height must be between 1.4 m and 2.2 m")
