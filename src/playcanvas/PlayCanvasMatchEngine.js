@@ -9,6 +9,7 @@ import {
   HALF_LENGTH,
   HALF_WIDTH,
   chooseStrikeFoot,
+  computePassAimPoint,
   computePassVelocity,
   computeAcceleratedVelocity,
   computeAiTacticalAction,
@@ -1439,35 +1440,21 @@ export class PlayCanvasMatchEngine {
 
     let targetX = aimPoint?.x ?? passer.x + aimX;
     let targetZ = aimPoint?.z ?? passer.z + aimZ;
-    let receiver = null;
-    if (target) {
-      receiver = team.find((player) => player.index === target.targetIndex) || null;
-      const cursorDistance = aimPoint
-        ? Math.hypot(target.targetX - aimPoint.x, target.targetZ - aimPoint.z)
-        : 0;
-      // A cursor near a player means "pass to him"; a cursor in open grass means
-      // "play into that space". Through balls intentionally use the larger receiver window.
-      const receiverIntent = !aimPoint || cursorDistance <= (passType === 'through' ? 5.5 : 3.8);
-      if (receiver && receiverIntent) {
-        const runDistance = Math.hypot(receiver.x - passer.x, receiver.z - passer.z);
-        const nominalSpeed = passType === 'lob' ? 18 : passType === 'through' ? 21 : 16;
-        const leadTime = clamp(runDistance / nominalSpeed * 0.72, 0, passType === 'through' ? 1.15 : 0.72);
-        targetX = receiver.x + receiver.vx * leadTime;
-        targetZ = receiver.z + receiver.vz * leadTime;
-        if (aimPoint) {
-          const cursorWeight = passType === 'through' ? 0.78 : passType === 'lob' ? 0.34 : 0.24;
-          targetX += (aimPoint.x - receiver.x) * cursorWeight;
-          targetZ += (aimPoint.z - receiver.z) * cursorWeight;
-        }
-        if (passType === 'through') {
-          targetX += attackSign * Math.min(2.2, leadTime * 1.8);
-        }
-      }
-    } else if (!aimPoint) {
+    if (!aimPoint && !target) {
       const aimLength = Math.hypot(aimX, aimZ) || 1;
       targetX = passer.x + (aimX / aimLength) * 18;
       targetZ = passer.z + (aimZ / aimLength) * 18;
     }
+    const receiver = target
+      ? team.find((player) => player.index === target.targetIndex) || null
+      : null;
+    const destination = computePassAimPoint(
+      passer.x, passer.z, targetX, targetZ,
+      receiver ? { x: receiver.x, z: receiver.z, vx: receiver.vx, vz: receiver.vz } : null,
+      passType, attackSign, Boolean(aimPoint),
+    );
+    targetX = destination.x;
+    targetZ = destination.z;
 
     targetX = clamp(targetX, -HALF_LENGTH + 1, HALF_LENGTH - 1);
     targetZ = clamp(targetZ, -HALF_WIDTH + 1, HALF_WIDTH - 1);
