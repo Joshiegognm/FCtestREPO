@@ -308,7 +308,11 @@ export class PlayCanvasMatchEngine {
     this.container.dataset.engineError = '';
     const matchStateReady = this.safeResetMatch();
     if (matchStateReady && this.walkoutRequested) this.beginWalkout();
-    void this.loadCharacterModels();
+    // Use the main-branch procedural player model by default. Imported GLB rigs remain
+    // available as an explicit opt-in with ?playerModels=1, but must not replace it silently.
+    if (new URLSearchParams(window.location.search).get('playerModels') === '1') {
+      void this.loadCharacterModels();
+    }
   }
 
   createPlayerStates() {
@@ -405,7 +409,7 @@ export class PlayCanvasMatchEngine {
     if (!this.characterModelCatalog.length || !this.players.length) return;
     const outfield = this.characterModelCatalog.filter((entry) => entry.role === 'outfield');
     const goalkeepers = this.characterModelCatalog.filter((entry) => entry.role === 'goalkeeper');
-    const standardHeight = 1.84;
+    const standardHeight = 1.94;
 
     for (const player of this.players) {
       const pool = player.index === 0 ? goalkeepers : outfield;
@@ -830,6 +834,14 @@ export class PlayCanvasMatchEngine {
   setMode(mode) {
     this.mode = mode;
     if (mode === 'playing' && this.pendingReset && this.ready) this.safeResetMatch();
+    if (!this.app || !this.ready || this.disposed) return;
+    if (mode === 'playing' || mode === 'walkout') {
+      this.onResize();
+      this.app.start();
+    } else {
+      // Keep the most recent frame frozen on title, pause and game-over screens.
+      this.app.stop();
+    }
   }
 
   setCameraPreset(preset) {
@@ -1197,7 +1209,11 @@ export class PlayCanvasMatchEngine {
       (sprinting ? 1.40 * rapidMultiplier * quickstepMultiplier : 1) *
       fatigueMultiplier;
     if (player === this.currentUser() && this.shielding) maxSpeed *= 0.72;
-    if (player.index === 0) maxSpeed = Math.min(maxSpeed * 0.78, 5.35);
+    if (player.index === 0) {
+      const rushTier = getPlayStyleTier(player.card.playstyles || [], 'rush_out');
+      const rushMultiplier = rushTier === 'gold_plus' ? 1.30 : rushTier === 'gold' ? 1.20 : rushTier === 'silver' ? 1.10 : 1;
+      maxSpeed = Math.min(maxSpeed * 0.78 * rushMultiplier, 5.35 * rushMultiplier);
+    }
     if (player.stumbleTimer > 0) maxSpeed *= 0.34;
     if (player.skillTimer > 0 && player.skillKind) {
       const skillMultiplier = player.skillKind === 'roulette' ? 1.16
@@ -2295,11 +2311,15 @@ export class PlayCanvasMatchEngine {
     this.keeperHoldElapsed = 0;
 
     const goalEndTeam = this.teamAttackSign(team) > 0 ? 'home' : 'away';
-    const target = computeGkTarget(goalEndTeam, this.ball.x, this.ball.z, this.ball.vx, this.ball.vz);
+    const rushOutTier = getPlayStyleTier(keeper.card.playstyles || [], 'rush_out');
+    const target = computeGkTarget(
+      goalEndTeam, this.ball.x, this.ball.z, this.ball.vx, this.ball.vz, rushOutTier
+    );
     const ownGoal = -this.teamAttackSign(team) * HALF_LENGTH;
     const minX = ownGoal < 0 ? -HALF_LENGTH + 2 : HALF_LENGTH - 8;
     const maxX = ownGoal < 0 ? -HALF_LENGTH + 8 : HALF_LENGTH - 2;
-    const sprintRead = Math.abs(this.ball.vx) > 8 && Math.abs(this.ball.vx) < 18;
+    const sprintRead = (Math.abs(this.ball.vx) > 8 && Math.abs(this.ball.vx) < 18) ||
+      (rushOutTier !== null && Math.abs(this.ball.x - ownGoal) < 18);
     this.movePlayer(keeper, clamp(target.x, minX, maxX), target.z, sprintRead, dt);
   }
 
@@ -2426,9 +2446,14 @@ export class PlayCanvasMatchEngine {
     const attackSign = this.teamAttackSign(shootingTeam);
     const keeperTeam = attackSign > 0 ? 'away' : 'home';
     const keeper = keeperTeam === 'home' ? this.home[0] : this.away[0];
-    if (!keeper || Math.hypot(this.ball.x - keeper.x, this.ball.z - keeper.z) > 1.35) return false;
+    if (!keeper) return false;
+    const farReachTier = getPlayStyleTier(keeper.card.playstyles || [], 'far_reach');
+    const farReachBonus = farReachTier === 'gold_plus' ? 0.52
+      : farReachTier === 'gold' ? 0.34 : farReachTier === 'silver' ? 0.18 : 0;
+    if (Math.hypot(this.ball.x - keeper.x, this.ball.z - keeper.z) > 1.35 + farReachBonus) return false;
     const result = resolveGkSaveContest({
       gkX: keeper.x, gkZ: keeper.z, gkOvr: keeper.card.ovr,
+      gkPlayStyles: keeper.card.playstyles || [],
       ballX: this.ball.x, ballY: this.ball.y, ballZ: this.ball.z,
       ballVx: this.ball.vx, ballVy: this.ball.vy, ballVz: this.ball.vz,
       ballSpinY: this.ball.spinY, attackSign,
@@ -2436,6 +2461,18 @@ export class PlayCanvasMatchEngine {
       shotPowerStyleTier: this.lastShotPowerTier,
       shotFinesseStyleTier: this.lastShotFinesseTier,
     });
+    if (result.triggeredPlayStyle) {
+      const triggered = result.triggeredPlayStyle;
+      const styleVisuals = {
+        far_reach: ['FAR REACH', '#38bdf8', 0x38bdf8],
+        footwork: ['FOOTWORK', '#22d3ee', 0x22d3ee],
+        rush_out: ['RUSH OUT', '#0ea5e9', 0x0ea5e9],
+        deflector: ['DEFLECTOR', '#6366f1', 0x6366f1],
+      };
+      const [label, color, particleColor] = styleVisuals[triggered.id] || ['GOALKEEPER', '#38bdf8', 0x38bdf8];
+      this.spawnParticles(this.ball.x, this.ball.y, this.ball.z, 10, particleColor, 3.8);
+      if (keeper.team === 'home') this.triggerPlayStyleFlash(label, triggered.tier, color, triggered.id, keeper);
+    }
     if (result.outcome === 'caught') {
       this.owner = keeper;
       this.keeperHoldElapsed = 0;
@@ -2712,6 +2749,7 @@ export class PlayCanvasMatchEngine {
     this.updateCamera(dt);
     this.updatePitchIndicators();
     this.pushHud(false);
+    if (this.mode === 'gameover' && this.app) this.app.stop();
   }
 
   particleMaterial(color) {
