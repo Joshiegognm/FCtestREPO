@@ -87,7 +87,7 @@ test('regulation goal and ball dimensions use full-ball frame clearance', () => 
   assert.equal(GOAL_WIDTH, 7.32);
   assert.equal(GOAL_HEIGHT, 2.44);
   assert.equal(GOAL_FRAME_RADIUS, 0.06);
-  assert.equal(BALL_RADIUS, 0.11);
+  assert.equal(BALL_RADIUS, 0.125);
 
   const outsidePostClearance: BallState = {
     x: HALF_LENGTH + 0.2,
@@ -170,6 +170,74 @@ test('pass trajectories distinguish ground, through and lofted deliveries', () =
   assert.ok(lob.flightTime > 1 && lob.flightTime < 2.5);
   assert.ok(curledGround.spinY > 0 && curledGround.vz < 0, 'Ground finesse pass should pre-bias for a controlled turf curve');
   assert.ok(curled.spinY > 0 && curled.vz < 0, 'Lofted curve should pre-bias against the expected Magnus bend');
+});
+
+test('ground and lofted passes decelerate into the intended receiving area', () => {
+  const ground = computePassVelocity(30, 0, 0.75, 90, 'pass');
+  const through = computePassVelocity(30, 0, 0.75, 90, 'through');
+  const lob = computePassVelocity(30, 0, 0.75, 90, 'lob');
+
+  const simulate = (velocity: ReturnType<typeof computePassVelocity>) => {
+    const ball: BallState = {
+      x: 0,
+      y: BALL_RADIUS,
+      z: 0,
+      vx: velocity.vx,
+      vy: velocity.vy,
+      vz: velocity.vz,
+      spinY: velocity.spinY,
+      rollingDeceleration: velocity.rollingDeceleration,
+      landingRetention: velocity.landingRetention,
+      lastTouchTeam: 'home',
+      lastTouchPlayerName: 'Passer',
+    };
+    for (let i = 0; i < 900; i += 1) {
+      stepBallPhysics(ball, 1 / 60);
+      if (Math.hypot(ball.vx, ball.vz) < 0.05 && ball.y <= BALL_RADIUS + 0.01) break;
+    }
+    return ball;
+  };
+
+  const groundEnd = simulate(ground);
+  const throughEnd = simulate(through);
+  const lobEnd = simulate(lob);
+  assert.ok(Math.abs(groundEnd.x - 30) < 1.5, 'Ground pass should roll out close to its target');
+  assert.ok(Math.abs(throughEnd.x - 30) < 2.0, 'Through pass should not keep travelling after the target');
+  assert.ok(Math.abs(lobEnd.x - 30) < 5.5, 'Lob should lose speed on landing and settle near the target zone');
+  assert.ok(through.vx > ground.vx, 'Through ball should have a clearly firmer launch');
+  assert.ok(lob.landingRetention < ground.landingRetention, 'Aerial pass should lose more speed on landing');
+});
+
+test('finesse curl strength scales distinctly by PlayStyle tier', () => {
+  const shot = (tier?: 'silver' | 'gold' | 'gold_plus') => computeShotVelocity(
+    30, 8, HALF_LENGTH, 1, -0.15, 0.82, 92, 'finesse', () => 0.5,
+    tier ? [{ id: 'finesse', tier }] : [],
+    'left',
+  );
+  const noStyle = shot();
+  const silver = shot('silver');
+  const gold = shot('gold');
+  const plusPlus = shot('gold_plus');
+  assert.ok(Math.abs(noStyle.spinY) < Math.abs(silver.spinY), 'No PlayStyle means only a subtle bend');
+  assert.ok(Math.abs(silver.spinY) < Math.abs(gold.spinY), 'Gold should bend more than Silver');
+  assert.ok(Math.abs(gold.spinY) < Math.abs(plusPlus.spinY), 'PlayStyle++ should produce the strongest bend');
+
+  const powerShot = computeShotVelocity(
+    30, 8, HALF_LENGTH, 1, -0.15, 0.9, 92, 'power', () => 0.5, [], 'left',
+  );
+  assert.ok(powerShot.vy > 3.4, 'Power shots must have a visible airborne trajectory');
+  assert.ok(powerShot.vy < 8.9, 'Power shots should not be launched into an unrealistic sky-high arc');
+});
+
+test('preferred-foot data is present on player cards and controls the strike foot', () => {
+  const messi = RETRO_EVENT_CARDS.find((card) => card.name === 'Lionel Messi');
+  const ronaldo = RETRO_EVENT_CARDS.find((card) => card.name === 'Cristiano Ronaldo');
+  assert.equal(messi?.preferredFoot, 'left');
+  assert.equal(ronaldo?.preferredFoot, 'right');
+  assert.equal(chooseStrikeFoot(1, 8, 'left'), 'left');
+  assert.equal(chooseStrikeFoot(1, 8, 'right'), 'right');
+  assert.equal(chooseStrikeFoot(1, 8, 'both'), 'left');
+  assert.equal(chooseStrikeFoot(1, -8, 'both'), 'right');
 });
 
 test('cursor through-pass destinations stay in open space and lead receivers when directly targeted', () => {
