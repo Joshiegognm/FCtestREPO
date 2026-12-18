@@ -67,7 +67,7 @@ jobs:
               --input "$source" \
               --output "public/assets/players/$id.glb" \
               --name "$id" \
-              --height 1.84
+              --height 1.94
 
             python3 tools/rigging/register_player.py --id "$id" --role "$role" --height 1.84
           done
