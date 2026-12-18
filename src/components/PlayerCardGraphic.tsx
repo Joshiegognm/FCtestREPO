@@ -261,6 +261,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
           <div className="flex flex-col items-end text-[9px] font-bold opacity-90 gap-0.5">
             <span>{card.nationCode}</span>
             <span>{card.clubShort}</span>
+            <span>{(card.preferredFoot || 'right').toUpperCase()} FOOT</span>
             {level > 0 && (
               <span className="px-1 py-0.5 rounded bg-emerald-500 text-slate-950 text-[8px] font-extrabold leading-none">
                 LV{level}
@@ -332,6 +333,12 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
         </div>
         <div className="text-[11px] font-medium opacity-80 truncate">
           {card.clubName} · {card.skillMoves}★ SM
+        </div>
+        <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-wider mt-1">
+          <span className="opacity-70">Preferred foot</span>
+          <span>{(card.preferredFoot || 'right') === 'both' ? 'Both' : (card.preferredFoot || 'right') === 'left' ? 'Left' : 'Right'}</span>
+          <span className="opacity-50">·</span>
+          <span className="opacity-70">Weak foot {card.weakFoot}/5</span>
         </div>
       </div>
 
