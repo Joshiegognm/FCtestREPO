@@ -541,16 +541,43 @@ export class PlayCanvasPackWalkoutScene {
     window.removeEventListener('resize', this.onResize);
     this.updateHandle?.off();
     this.updateHandle = null;
-    if (this.app) {
-      this.app.destroy();
-      this.app = null;
-    } else if (this.device) {
-      this.device.destroy();
+
+    // Release owned GPU resources while the graphics device is still active.
+    // AppBase.destroy() tears down the device, so destroying textures afterward
+    // can throw inside React's cleanup and leave the screen blank.
+    for (const resource of [
+      this.infoMaterial,
+      this.cardMaterial,
+      this.infoTexture,
+      this.cardTexture
+    ]) {
+      try {
+        resource?.destroy();
+      } catch (error) {
+        console.warn('Pack walkout resource cleanup failed:', error);
+      }
     }
-    this.infoTexture?.destroy();
-    this.cardTexture?.destroy();
-    this.infoMaterial?.destroy();
-    this.cardMaterial?.destroy();
+    this.infoMaterial = null;
+    this.cardMaterial = null;
+    this.infoTexture = null;
+    this.cardTexture = null;
+
+    if (this.app) {
+      try {
+        this.app.destroy();
+      } catch (error) {
+        console.warn('Pack walkout app cleanup failed:', error);
+      }
+      this.app = null;
+      this.device = null;
+    } else if (this.device) {
+      try {
+        this.device.destroy();
+      } catch (error) {
+        console.warn('Pack walkout device cleanup failed:', error);
+      }
+      this.device = null;
+    }
     this.canvas.remove();
   }
 }
