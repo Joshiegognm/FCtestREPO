@@ -12,6 +12,7 @@ import {
   computePassAimPoint,
   computePressureInterceptTarget,
   computeMouseMoveIntent,
+  computeAdaptiveRenderScale,
   computePassVelocity,
   computeAcceleratedVelocity,
   computeAiTacticalAction,
@@ -154,7 +155,16 @@ export class PlayCanvasMatchEngine {
     this.stadium = null;
     this.app = null;
     this.graphicsDevice = null;
+    // Keep high-DPI displays from rendering at a needlessly expensive native pixel ratio.
+    this.renderScale = Math.min(1, Math.max(0.7, window.devicePixelRatio || 1));
+    this.renderScaleMin = 0.7;
+    this.renderScaleMax = 1.15;
+    this.renderSampleElapsed = 0;
+    this.renderSampleFrames = 0;
+    this.renderStableWindows = 0;
+    this.lastAdaptiveFps = 0;
     this.particles = [];
+    this.particlePool = [];
     this.particleMaterials = new Map();
     this.runtimeFaulted = false;
     this.runtimePhase = 'startup';
@@ -288,9 +298,11 @@ export class PlayCanvasMatchEngine {
     ];
     this.app = new pc.AppBase(this.canvas);
     this.app.init(options);
+    device.maxPixelRatio = this.renderScale;
     this.app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     this.app.setCanvasResolution(pc.RESOLUTION_AUTO);
     this.app.maxDeltaTime = 0.05;
+    this.app.resizeCanvas();
 
     const camera = new pc.Entity('Broadcast camera');
     camera.addComponent('camera', {
@@ -2692,9 +2704,37 @@ export class PlayCanvasMatchEngine {
     }
   }
 
+  updateAdaptiveRenderScale(dt) {
+    if (!this.app || !this.graphicsDevice ||
+        (this.mode !== 'playing' && this.mode !== 'walkout')) return;
+
+    this.renderSampleElapsed += dt;
+    this.renderSampleFrames += 1;
+    if (this.renderSampleElapsed < 1.25) return;
+
+    const averageFps = this.renderSampleFrames / this.renderSampleElapsed;
+    this.lastAdaptiveFps = averageFps;
+    this.renderStableWindows = averageFps >= 58 ? this.renderStableWindows + 1 : 0;
+    const nextScale = computeAdaptiveRenderScale(
+      this.renderScale,
+      averageFps,
+      this.renderStableWindows,
+    );
+    if (Math.abs(nextScale - this.renderScale) >= 0.005) {
+      this.renderScale = nextScale;
+      this.graphicsDevice.maxPixelRatio = this.renderScale;
+      this.app.resizeCanvas();
+      this.container.dataset.renderScale = this.renderScale.toFixed(2);
+    }
+    this.container.dataset.renderFps = String(Math.round(averageFps));
+    this.renderSampleElapsed = 0;
+    this.renderSampleFrames = 0;
+  }
+
   update(dt) {
     if (this.disposed || !this.ready) return;
     dt = clamp(dt, 0.001, 0.05);
+    this.updateAdaptiveRenderScale(dt);
     this.elapsed += dt;
     this.runtimePhase = 'particles / ball effects';
     this.updateParticles(dt);
@@ -2831,24 +2871,24 @@ export class PlayCanvasMatchEngine {
           : [0.045 + Math.random() * 0.035, 0.045 + Math.random() * 0.035, 0.045 + Math.random() * 0.035];
         entity.setLocalScale(size[0], size[1], size[2]);
         entity.setEulerAngles(0, 0, mode === 'rain' ? 9 : 0);
-        entity.setPosition(
-          (Math.random() - 0.5) * 52,
-          2.5 + Math.random() * 18,
-          (Math.random() - 0.5) * 44
-        );
+        const x = (Math.random() - 0.5) * 52;
+        const y = 2.5 + Math.random() * 18;
+        const z = (Math.random() - 0.5) * 44;
+        entity.setPosition(x, y, z);
         entity.enabled = false;
         this.stadium.root.addChild(entity);
         this.weatherParticles.push({
-          entity, mode,
+          entity, mode, x, y, z,
           fallSpeed: mode === 'rain' ? 13 + Math.random() * 7 : 0.85 + Math.random() * 0.8,
           drift: (Math.random() - 0.5) * (mode === 'rain' ? 2.8 : 0.9),
           phase: Math.random() * Math.PI * 2,
-          baseY: 2.5 + Math.random() * 18,
         });
       }
     };
-    createDrops('rain', 118, rainMaterial);
-    createDrops('snow', 96, snowMaterial);
+    // Weather remains visible, but fewer individual render components avoid
+    // hundreds of tiny draw calls on integrated Chromebook GPUs.
+    createDrops('rain', 64, rainMaterial);
+    createDrops('snow', 48, snowMaterial);
   }
 
   applyWeather(weather = 'sunny') {
@@ -2906,19 +2946,21 @@ export class PlayCanvasMatchEngine {
     const activeMode = this.currentWeather;
     for (const particle of this.weatherParticles) {
       if (!particle.entity.enabled || particle.mode !== activeMode) continue;
-      const position = particle.entity.getPosition();
       const sway = particle.mode === 'snow'
         ? Math.sin(this.weatherTime * 0.8 + particle.phase) * 0.75
         : particle.drift * 0.28;
-      let x = position.x + (particle.drift * dt) + (particle.mode === 'snow' ? sway * dt : 0.22 * dt);
-      let y = position.y - particle.fallSpeed * dt;
-      let z = position.z + (particle.mode === 'rain' ? 1.05 : Math.cos(this.weatherTime + particle.phase) * 0.24) * dt;
+      let x = particle.x + (particle.drift * dt) + (particle.mode === 'snow' ? sway * dt : 0.22 * dt);
+      let y = particle.y - particle.fallSpeed * dt;
+      let z = particle.z + (particle.mode === 'rain' ? 1.05 : Math.cos(this.weatherTime + particle.phase) * 0.24) * dt;
       const tooFar = Math.hypot(x - focusX, z - focusZ) > 33;
       if (y < 0.25 || tooFar) {
         x = focusX + (Math.random() - 0.5) * 52;
         y = 10 + Math.random() * 13;
         z = focusZ + (Math.random() - 0.5) * 44;
       }
+      particle.x = x;
+      particle.y = y;
+      particle.z = z;
       particle.entity.setPosition(x, y, z);
     }
   }
@@ -2943,30 +2985,41 @@ export class PlayCanvasMatchEngine {
 
   spawnParticles(x, y, z, count = 8, color = 0xfacc15, speed = 3.5) {
     if (!this.app || this.disposed) return;
+    const maxActive = 64;
     const safeCount = Math.max(0, Math.min(26, Math.floor(count)));
     const material = this.particleMaterial(color);
     for (let index = 0; index < safeCount; index += 1) {
-      if (this.particles.length >= 96) {
+      if (this.particles.length >= maxActive) {
         const oldest = this.particles.shift();
-        oldest.entity.destroy();
+        oldest.entity.enabled = false;
+        this.particlePool.push(oldest);
       }
-      const entity = new pc.Entity('Match feedback particle');
-      entity.addComponent('render', { type: 'sphere', material });
+
+      let particle = this.particlePool.pop();
+      if (!particle) {
+        const entity = new pc.Entity('Match feedback particle');
+        entity.addComponent('render', { type: 'sphere', material });
+        this.app.root.addChild(entity);
+        particle = { entity, x, y, z, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.72, baseSize: 0.07 };
+      }
+      const entity = particle.entity;
+      entity.render.material = material;
+      entity.enabled = true;
       const size = 0.055 + Math.random() * 0.035;
       entity.setLocalScale(size, size, size);
       entity.setPosition(x, y, z);
-      this.app.root.addChild(entity);
       const angle = Math.random() * Math.PI * 2;
       const horizontal = speed * (0.28 + Math.random() * 0.72);
-      this.particles.push({
-        entity,
-        vx: Math.cos(angle) * horizontal,
-        vy: 0.8 + Math.random() * speed * 0.7,
-        vz: Math.sin(angle) * horizontal,
-        life: 0.34 + Math.random() * 0.38,
-        maxLife: 0.72,
-        baseSize: size,
-      });
+      particle.x = x;
+      particle.y = y;
+      particle.z = z;
+      particle.vx = Math.cos(angle) * horizontal;
+      particle.vy = 0.8 + Math.random() * speed * 0.7;
+      particle.vz = Math.sin(angle) * horizontal;
+      particle.life = 0.34 + Math.random() * 0.38;
+      particle.maxLife = 0.72;
+      particle.baseSize = size;
+      this.particles.push(particle);
     }
   }
 
@@ -2975,17 +3028,16 @@ export class PlayCanvasMatchEngine {
       const particle = this.particles[index];
       particle.life -= dt;
       if (particle.life <= 0) {
-        particle.entity.destroy();
+        particle.entity.enabled = false;
         this.particles.splice(index, 1);
+        this.particlePool.push(particle);
         continue;
       }
       particle.vy -= 7.8 * dt;
-      const position = particle.entity.getPosition();
-      particle.entity.setPosition(
-        position.x + particle.vx * dt,
-        Math.max(0.035, position.y + particle.vy * dt),
-        position.z + particle.vz * dt
-      );
+      particle.x += particle.vx * dt;
+      particle.y = Math.max(0.035, particle.y + particle.vy * dt);
+      particle.z += particle.vz * dt;
+      particle.entity.setPosition(particle.x, particle.y, particle.z);
       const scale = particle.baseSize * Math.max(0.2, particle.life / particle.maxLife);
       particle.entity.setLocalScale(scale, scale, scale);
     }
@@ -3143,7 +3195,9 @@ export class PlayCanvasMatchEngine {
     this.errorOverlay?.remove();
     this.playStyleBadgeLayer?.remove();
     for (const particle of this.particles) particle.entity.destroy();
+    for (const particle of this.particlePool) particle.entity.destroy();
     this.particles = [];
+    this.particlePool = [];
     for (const material of this.particleMaterials.values()) material.destroy();
     this.particleMaterials.clear();
     if (this.app) {
