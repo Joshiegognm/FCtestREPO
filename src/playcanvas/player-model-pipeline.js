@@ -258,6 +258,16 @@ export function animateImportedCharacter(unit, phase, intensity, action, directi
             rig.modelRoot.anim.speed = selectedAction === 'sprint' ? 1.08 : selectedAction === 'walk' ? 0.86 : 1;
         }
     } else {
+        // Stop the previous clip before applying a procedural pose for an action
+        // the imported model does not contain (for example, a custom tackle).
+        if (layer && rig.currentClip) {
+            try {
+                layer.pause();
+            } catch (error) {
+                console.warn('Could not pause imported player clip:', error);
+            }
+            rig.currentClip = null;
+        }
         applyFallbackPose(rig, selectedAction, phase, intensity, direction, kickData);
     }
     return true;
