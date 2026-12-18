@@ -22,6 +22,7 @@ import {
   computeMouseMoveIntent,
   chooseStrikeFoot,
   computeShotVelocity,
+  getMatchLoopPolicy,
   computeSmoothCameraTarget,
   createStarterOwnedPlayer,
   createStarterUltimateTeam,
@@ -162,6 +163,42 @@ test('ball flight uses earth gravity and a restrained Magnus curve', () => {
   assert.ok(Math.abs(straight.vz) < 0.001, 'A spin-free ball should not swerve');
   assert.ok(leftCurve.vz > 0 && leftCurve.vz < 0.2, 'A normal amount of side spin should create a modest airborne bend');
   assert.ok(rollingCurve.vz > 0 && rollingCurve.vz < 0.06, 'Grounded side spin should make a much subtler curve');
+});
+
+test('paused match loop keeps the stadium rendered without simulating', () => {
+  assert.deepEqual(getMatchLoopPolicy('playing'), { simulation: true, render: true });
+  assert.deepEqual(getMatchLoopPolicy('walkout'), { simulation: true, render: true });
+  assert.deepEqual(getMatchLoopPolicy('paused'), { simulation: false, render: true });
+  assert.deepEqual(getMatchLoopPolicy('gameover'), { simulation: false, render: false });
+  assert.deepEqual(getMatchLoopPolicy('title'), { simulation: false, render: false });
+});
+
+test('Blitz Curler requires a 50% finesse charge within 35 metres', () => {
+  const blitz = computeShotVelocity(25, 8, HALF_LENGTH, 1, -0.3, 0.5, 92, 'finesse', () => 0.5, [], 'right');
+  const underpowered = computeShotVelocity(25, 8, HALF_LENGTH, 1, -0.3, 0.49, 92, 'finesse', () => 0.5, [], 'right');
+  const tooFar = computeShotVelocity(0, 8, HALF_LENGTH, 1, -0.3, 0.9, 92, 'finesse', () => 0.5, [], 'right');
+  assert.equal(blitz.blitzCurler, true);
+  assert.ok(Math.abs(blitz.spinY) > 75, 'signature side-spin should be far stronger than a standard finesse shot');
+  assert.ok(blitz.topSpin > 60, 'signature shot should include forward topspin');
+  assert.equal(underpowered.blitzCurler, false);
+  assert.equal(tooFar.blitzCurler, false);
+});
+
+test('Blitz Curler produces a clear lateral bend and a stronger downward dip', () => {
+  const straight: BallState = {
+    x: 0, y: 3, z: 0, vx: 20, vy: 10, vz: 0, spinY: 0, topSpin: 0,
+    lastTouchTeam: 'home', lastTouchPlayerName: 'Straight',
+  };
+  const blitz: BallState = {
+    x: 0, y: 3, z: 0, vx: 20, vy: 10, vz: 0, spinY: 90, topSpin: 80,
+    lastTouchTeam: 'home', lastTouchPlayerName: 'Blitz Curler',
+  };
+  for (let frame = 0; frame < 60; frame += 1) {
+    stepBallPhysics(straight, 1 / 60);
+    stepBallPhysics(blitz, 1 / 60);
+  }
+  assert.ok(blitz.z > 2.5, 'side-spin should create a visible lateral bend');
+  assert.ok(blitz.y < straight.y - 1, 'topspin should pull the ball down more sharply');
 });
 
 test('pass trajectories distinguish ground, through and lofted deliveries', () => {
