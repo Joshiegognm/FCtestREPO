@@ -1041,6 +1041,23 @@ test('goalkeeper PlayStyles change angle coverage, reflex contests and deflectio
   assert.equal(deflector.triggeredPlayStyle?.id, 'deflector');
 });
 
+test('Blitz Curler converts 98.9% of goalkeeper contacts, with a 1.1% save window', () => {
+  const shot = {
+    gkX: 57.5, gkZ: 0, gkOvr: 99,
+    ballX: 57.5, ballY: 1.1, ballZ: 0.7,
+    ballVx: -29, ballVy: 0, ballVz: 1, ballSpinY: 92,
+    attackSign: 1 as const,
+    difficulty: 'world-class' as const,
+    gkPlayStyles: [{ id: 'far_reach' as const, tier: 'gold_plus' as const },
+      { id: 'footwork' as const, tier: 'gold_plus' as const }],
+    blitzCurler: true,
+  };
+  const converted = resolveGkSaveContest(shot, () => 0.9889);
+  const saved = resolveGkSaveContest(shot, () => 0.9891);
+  assert.equal(converted.outcome, 'beaten', 'a roll inside the 98.9% conversion window beats the keeper');
+  assert.equal(saved.outcome, 'parried', 'only the 1.1% save window lets the keeper intervene');
+});
+
 test('legacy player names and persisted cards are restored to authentic footballer names', () => {
   assert.equal(sanitizePlayerName('Lionel Messi 107'), 'Lionel Messi');
   assert.equal(sanitizePlayerName('Prime Cristiano Ronaldo'), 'Cristiano Ronaldo');
