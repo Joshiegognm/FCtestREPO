@@ -608,23 +608,26 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     unit.rig.torso.setLocalEulerAngles(
         -gait.torsoLeanRadians * toDegrees,
         0,
-        Math.sin(runCycle) * amount * 3.1 + (unit.__turnRate || 0) * 20
+        -(unit.__turnRate || 0) * toDegrees
     );
     unit.rig.leftLeg.setLocalEulerAngles(swing, 0, 0);
     unit.rig.rightLeg.setLocalEulerAngles(counterSwing, 0, 0);
     unit.rig.leftShin.setLocalEulerAngles(kneeLeft, 0, 0);
     unit.rig.rightShin.setLocalEulerAngles(kneeRight, 0, 0);
-    // Arms counter-swing the opposite leg, as in the Three.js source rig.
-    unit.rig.leftArm.setLocalEulerAngles(-swing * 0.78 - 7 * amount, 0, -5);
-    unit.rig.rightArm.setLocalEulerAngles(swing * 0.78 - 7 * amount, 0, 5);
-    unit.rig.leftForearm.setLocalEulerAngles(-24 + amount * 12, 0, 0);
-    unit.rig.rightForearm.setLocalEulerAngles(-24 + amount * 12, 0, 0);
+    // Counter-swing and forearm flex now use the same speed-dependent values as main.
+    const armSwing = swing * (0.72 + gait.sprintFactor * 0.12);
+    unit.rig.leftArm.setLocalEulerAngles(-armSwing, 0, (-0.035 - gait.sprintFactor * 0.045) * toDegrees);
+    unit.rig.rightArm.setLocalEulerAngles(armSwing, 0, (0.035 + gait.sprintFactor * 0.045) * toDegrees);
+    const leftForearm = -0.38 - Math.max(0, gait.swingRadians) * 0.25 - gait.sprintFactor * 0.08;
+    const rightForearm = -0.38 - Math.max(0, -gait.swingRadians) * 0.25 - gait.sprintFactor * 0.08;
+    unit.rig.leftForearm.setLocalEulerAngles(leftForearm * toDegrees, 0, 0);
+    unit.rig.rightForearm.setLocalEulerAngles(rightForearm * toDegrees, 0, 0);
     unit.rig.leftFoot?.setLocalEulerAngles(leftFlight * amount * 24 - amount * 8, 0, 0);
     unit.rig.rightFoot?.setLocalEulerAngles(rightFlight * amount * 26 - amount * 10, 0, 0);
     unit.rig.head.setLocalEulerAngles(
-        -Math.abs(Math.sin(runCycle * 2)) * amount * 1.5,
+        gait.torsoLeanRadians * 0.34 * toDegrees,
         Math.sin(runCycle * 0.5) * amount * 2.2,
-        0
+        (unit.__turnRate || 0) * 0.42 * toDegrees
     );
     unit.rig.torso.setLocalPosition(0, 1.30 + bodyBob, 0);
 }
