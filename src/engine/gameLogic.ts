@@ -1570,6 +1570,55 @@ export function computeGkTarget(
   };
 }
 
+
+/**
+ * Predicts a MMB pressure run. A defender trailing the carrier targets a
+ * point goal-side and across the carrier's path, rather than following their
+ * current coordinates from behind. The result is always clamped to the pitch.
+ */
+export function computePressureInterceptTarget(
+  userX: number,
+  userZ: number,
+  carrierX: number,
+  carrierZ: number,
+  carrierVx: number,
+  carrierVz: number,
+  carrierFacing: number,
+): { x: number; z: number; behind: boolean } {
+  const carrierSpeed = Math.hypot(carrierVx, carrierVz);
+  const forwardX = carrierSpeed > 0.85 ? carrierVx / carrierSpeed : Math.cos(carrierFacing);
+  const forwardZ = carrierSpeed > 0.85 ? carrierVz / carrierSpeed : Math.sin(carrierFacing);
+  const sideX = -forwardZ;
+  const sideZ = forwardX;
+  const relativeX = userX - carrierX;
+  const relativeZ = userZ - carrierZ;
+  const relativeLength = Math.hypot(relativeX, relativeZ) || 1;
+  const longitudinal = (relativeX * forwardX + relativeZ * forwardZ) / relativeLength;
+  const lateral = relativeX * sideX + relativeZ * sideZ;
+  const runTime = Math.max(0.12, Math.min(
+    0.34,
+    Math.hypot(relativeX, relativeZ) / Math.max(6.0, carrierSpeed + 4.8),
+  ));
+  const futureX = carrierX + carrierVx * runTime;
+  const futureZ = carrierZ + carrierVz * runTime;
+
+  if (longitudinal < -0.08) {
+    const crossLane = lateral >= 0 ? -0.48 : 0.48;
+    return {
+      x: Math.max(-HALF_LENGTH + 1, Math.min(HALF_LENGTH - 1, futureX + forwardX * 1.05 + sideX * crossLane)),
+      z: Math.max(-HALF_WIDTH + 1, Math.min(HALF_WIDTH - 1, futureZ + forwardZ * 1.05 + sideZ * crossLane)),
+      behind: true,
+    };
+  }
+
+  const nearSide = lateral >= 0 ? 0.38 : -0.38;
+  return {
+    x: Math.max(-HALF_LENGTH + 1, Math.min(HALF_LENGTH - 1, futureX - forwardX * 0.28 + sideX * nearSide)),
+    z: Math.max(-HALF_WIDTH + 1, Math.min(HALF_WIDTH - 1, futureZ - forwardZ * 0.28 + sideZ * nearSide)),
+    behind: false,
+  };
+}
+
 export interface GkSaveInput {
   gkX: number; gkZ: number; gkOvr: number; gkPlayStyles?: PlayerPlayStyle[];
   ballX: number; ballY: number; ballZ: number;
