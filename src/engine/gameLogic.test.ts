@@ -544,7 +544,7 @@ test('stepGoalCelebrationTimer expires straight to kickoff without running net g
 test('computeShotVelocity respects corner aim and resolveGkSaveContest lets power/finesse/corner shots beat GKs', () => {
   // Aiming toward upper-right corner from (35, 0) must produce meaningful +Z corner trajectory
   const cornerAim = computeShotVelocity(35, 0, HALF_LENGTH, 17, 3.2, 0.8, 90, 'normal', () => 0.5);
-  assert.ok(cornerAim.vz > 4.0, 'Corner aim should drive ball cleanly toward far post, not center');
+  assert.ok(cornerAim.vz / cornerAim.vx > 0.14, 'Corner aim should retain a clear far-post angle even at the reduced, more realistic shot speed');
 
   // Corner Power Shot 1.05m wide of GK should beat GK reliably
   const powerRes = resolveGkSaveContest(
