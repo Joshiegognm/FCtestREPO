@@ -1650,6 +1650,26 @@ export function computeMouseMoveIntent(
   };
 }
 
+
+/**
+ * Adapt render resolution to sustained frame rate without touching simulation
+ * timing. Low FPS lowers the pixel ratio quickly; recovery is deliberately
+ * slower to avoid resolution oscillation on variable Chromebook workloads.
+ */
+export function computeAdaptiveRenderScale(
+  currentScale: number,
+  averageFps: number,
+  stableWindows = 0,
+): number {
+  const scale = Math.max(0.7, Math.min(1.15, Number.isFinite(currentScale) ? currentScale : 1));
+  if (!Number.isFinite(averageFps) || averageFps <= 0) return scale;
+  if (averageFps < 36) return Math.max(0.7, scale - 0.1);
+  if (averageFps < 46) return Math.max(0.7, scale - 0.06);
+  if (averageFps < 52) return Math.max(0.7, scale - 0.03);
+  if (averageFps >= 58 && stableWindows >= 3) return Math.min(1.15, scale + 0.025);
+  return scale;
+}
+
 export interface GkSaveInput {
   gkX: number; gkZ: number; gkOvr: number; gkPlayStyles?: PlayerPlayStyle[];
   ballX: number; ballY: number; ballZ: number;
