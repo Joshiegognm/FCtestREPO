@@ -981,61 +981,6 @@ export function chooseStrikeFoot(
  * Builds a target-seeking pass velocity. Lofted passes use a ballistic vertical component;
  * finesse passes add a small, pre-compensated Magnus curve rather than a homing correction.
  */
-export function computePassVelocity(
-  dx: number,
-  dz: number,
-  power01: number,
-  passingStat: number,
-  type: PassTrajectoryType = 'pass',
-  curveSpin = 0,
-  speedMultiplier = 1,
-): { vx: number; vy: number; vz: number; spinY: number; flightTime: number } {
-  const distance = Math.max(0.1, Math.hypot(dx, dz));
-  const power = Math.max(0.12, Math.min(1, power01));
-  const statFactor = 0.9 + Math.max(35, Math.min(120, passingStat)) / 100 * 0.18;
-  const styleFactor = Math.max(0.94, Math.min(1.10, speedMultiplier));
-  let speed: number;
-
-  if (type === 'through') {
-    speed = Math.min(25, (10 + distance * 0.26 + power * 3.2) * statFactor * styleFactor);
-  } else if (type === 'lob') {
-    speed = Math.min(24, (10.8 + distance * 0.22 + power * 2.6) * statFactor * styleFactor);
-  } else if (type === 'keeper') {
-    speed = Math.min(25, (13 + distance * 0.18 + power * 2.4) * statFactor * styleFactor);
-  } else {
-    speed = Math.min(22, (8.2 + distance * 0.24 + power * 3.6) * statFactor * styleFactor);
-  }
-  speed = Math.max(7.5, speed);
-
-  const flightTime = distance / speed;
-  let vy = type === 'lob' || type === 'keeper'
-    ? 9.81 * Math.min(3.0, flightTime) / 2
-    : type === 'through'
-      ? 0.45 + power * 0.42
-      : 0.035;
-
-  const spinY = Math.max(-14, Math.min(14, curveSpin));
-  const dirX = dx / distance;
-  const dirZ = dz / distance;
-  const normalX = -dirZ;
-  const normalZ = dirX;
-  const curveAccel = Math.max(-1.8, Math.min(1.8, spinY * 0.06)) *
-    (type === 'lob' || type === 'keeper' ? 1 : 0.28);
-  const curveTime = Math.min(flightTime, 1.8);
-  const compensation = 0.5 * curveAccel * curveTime * curveTime;
-  const launchX = dx - normalX * compensation;
-  const launchZ = dz - normalZ * compensation;
-  const launchLength = Math.hypot(launchX, launchZ) || 1;
-
-  return {
-    vx: (launchX / launchLength) * speed,
-    vy,
-    vz: (launchZ / launchLength) * speed,
-    spinY,
-    flightTime,
-  };
-}
-
 export function computePassTarget(
   passerX: number,
   passerZ: number,
