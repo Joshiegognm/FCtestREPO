@@ -822,6 +822,55 @@ export interface PassCandidate {
 
 export type PassTrajectoryType = 'pass' | 'through' | 'lob' | 'keeper';
 
+export interface PassReceiverMotion {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+}
+
+/**
+ * Resolves a pass destination without snapping a cursor-directed through ball
+ * back onto a receiver standing behind the point the player actually aimed at.
+ */
+export function computePassAimPoint(
+  passerX: number,
+  passerZ: number,
+  directTargetX: number,
+  directTargetZ: number,
+  receiver: PassReceiverMotion | null,
+  passType: PassTrajectoryType,
+  attackSign: number,
+  cursorAimed: boolean,
+): { x: number; z: number; usedReceiver: boolean } {
+  if (!receiver) return { x: directTargetX, z: directTargetZ, usedReceiver: false };
+
+  const cursorDistance = Math.hypot(receiver.x - directTargetX, receiver.z - directTargetZ);
+  const receiverIntent = !cursorAimed ||
+    cursorDistance <= (passType === 'through' ? 5.5 : passType === 'lob' ? 3.8 : 3.8);
+  if (!receiverIntent) {
+    return { x: directTargetX, z: directTargetZ, usedReceiver: false };
+  }
+
+  const runDistance = Math.hypot(receiver.x - passerX, receiver.z - passerZ);
+  const nominalSpeed = passType === 'lob' ? 18 : passType === 'through' ? 21 : passType === 'keeper' ? 23 : 16;
+  const leadTime = Math.max(0, Math.min(
+    passType === 'through' ? 1.15 : 0.72,
+    runDistance / nominalSpeed * 0.72,
+  ));
+  let x = receiver.x + receiver.vx * leadTime;
+  let z = receiver.z + receiver.vz * leadTime;
+  if (cursorAimed) {
+    const cursorWeight = passType === 'through' ? 0.78 : passType === 'lob' ? 0.34 : 0.24;
+    x += (directTargetX - receiver.x) * cursorWeight;
+    z += (directTargetZ - receiver.z) * cursorWeight;
+  }
+  if (passType === 'through') {
+    x += (attackSign >= 0 ? 1 : -1) * Math.min(2.2, leadTime * 1.8);
+  }
+  return { x, z, usedReceiver: true };
+}
+
 /**
  * Selects the natural inside-foot strike for a player relative to their direction of attack:
  * the left foot on the attacker's right flank, and the right foot on the left flank.
