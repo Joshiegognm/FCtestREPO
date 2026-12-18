@@ -39,7 +39,8 @@ const freshStats = () => ({
 });
 const emptyBall = () => ({
   x: 0, y: BALL_RADIUS, z: 0, vx: 0, vy: 0, vz: 0,
-  spinY: 0, lastTouchTeam: null, lastTouchPlayerName: '',
+  spinY: 0, rollingDeceleration: 3.0, landingRetention: 0.48,
+  lastTouchTeam: null, lastTouchPlayerName: '',
 });
 const hexColor = (value) => {
   const hex = String(value || '#ffffff').replace('#', '');
@@ -1482,9 +1483,9 @@ export class PlayCanvasMatchEngine {
     const lateralIntent = Math.abs(lateralDelta) > 0.15 ? lateralDelta : inwardFallback;
     const curveDirection = Math.sign(lateralIntent * Math.sign(dx || attackSign));
     const curveSpin = finessePass
-      ? curveDirection * (5.8 + clamp(power01, 0.12, 1) * 1.6)
+      ? curveDirection * (9.5 + clamp(power01, 0.12, 1) * 3.0)
       : deadballTier && (passType === 'lob' || passType === 'keeper')
-        ? curveDirection * (deadballTier === 'gold_plus' ? 5.2 : deadballTier === 'gold' ? 4.2 : 3.2)
+        ? curveDirection * (deadballTier === 'gold_plus' ? 7.2 : deadballTier === 'gold' ? 5.8 : 4.4)
         : 0;
 
     const velocity = computePassVelocity(
@@ -1504,6 +1505,8 @@ export class PlayCanvasMatchEngine {
     this.ball.vy = velocity.vy;
     this.ball.vz = velocity.vz;
     this.ball.spinY = velocity.spinY;
+    this.ball.rollingDeceleration = velocity.rollingDeceleration;
+    this.ball.landingRetention = velocity.landingRetention;
     this.ball.lastTouchTeam = passer.team;
     this.ball.lastTouchPlayerName = passer.card.name;
     this.owner = null;
@@ -1513,7 +1516,7 @@ export class PlayCanvasMatchEngine {
     this.lastShotFinesseTier = null;
     this.keeperHoldElapsed = 0;
 
-    const strikingFoot = chooseStrikeFoot(attackSign, passer.z);
+    const strikingFoot = chooseStrikeFoot(attackSign, passer.z, passer.card.preferredFoot || 'right');
     const kickAnimation = passType === 'lob' || passType === 'keeper' ? 'lob' : 'pass';
     this.triggerKickAnimation(
       passer,
@@ -1558,7 +1561,7 @@ export class PlayCanvasMatchEngine {
     const finesseTier = getPlayStyleTier(shooter.card.playstyles || [], 'finesse');
     const powerTier = getPlayStyleTier(shooter.card.playstyles || [], 'powershot');
     const trivelaTier = getPlayStyleTier(shooter.card.playstyles || [], 'trivela');
-    const strikingFoot = chooseStrikeFoot(attackSign, shooter.z);
+    const strikingFoot = chooseStrikeFoot(attackSign, shooter.z, shooter.card.preferredFoot || 'right');
     const velocity = computeShotVelocity(
       shooter.x, shooter.z, attackSign * HALF_LENGTH, aimX, aimZ,
       clamp(power01, 0.15, 1), shooter.card.stats.sho, mode,
@@ -1589,6 +1592,8 @@ export class PlayCanvasMatchEngine {
     this.ball.vy = velocity.vy;
     this.ball.vz = velocity.vz;
     this.ball.spinY = velocity.spinY;
+    this.ball.rollingDeceleration = mode === 'power' ? 3.5 : 3.1;
+    this.ball.landingRetention = mode === 'power' ? 0.34 : mode === 'finesse' ? 0.46 : 0.42;
     this.ball.lastTouchTeam = shooter.team;
     this.ball.lastTouchPlayerName = shooter.card.name;
     this.owner = null;
@@ -2288,22 +2293,25 @@ export class PlayCanvasMatchEngine {
           : (homeAttacksRight ? 'away' : 'home');
         this.registerGoal(scoringTeam);
       } else if (result.outOfBounds && this.goalTimer <= 0) {
-        // Keep the match flowing with the original throw-in / corner restart behaviour.
+        // Stop at the boundary and let nearby players contest the restart. The old
+        // throw-in/corner impulse launched a second uncontrolled ball trajectory.
         this.owner = null;
         this.lastShotPowerTier = null;
         this.lastShotFinesseTier = null;
+        this.ball.vx = 0;
+        this.ball.vy = 0;
+        this.ball.vz = 0;
+        this.ball.spinY = 0;
+        this.ball.y = BALL_RADIUS;
+        this.ball.rollingDeceleration = 3.2;
+        this.ball.landingRetention = 0.46;
         if (result.outOfBounds === 'touchline') {
-          this.ball.z = Math.sign(this.ball.z || 1) * (HALF_WIDTH - 1.2);
-          this.ball.vx *= 0.2;
-          this.ball.vz = -Math.sign(this.ball.z) * 8;
-          this.ball.vy = 2.5;
+          this.ball.z = Math.sign(this.ball.z || 1) * (HALF_WIDTH - 0.18);
+          this.ball.x = clamp(this.ball.x, -HALF_LENGTH + 0.3, HALF_LENGTH - 0.3);
         } else {
-          const fromRight = result.outOfBounds === 'corner_home';
-          this.ball.x = fromRight ? HALF_LENGTH - 5.5 : -HALF_LENGTH + 5.5;
-          this.ball.z = clamp(this.ball.z, -12, 12);
-          this.ball.vx = fromRight ? -15 : 15;
-          this.ball.vy = 4.5;
-          this.ball.vz = -this.ball.z * 0.35;
+          const atRightGoalLine = result.outOfBounds === 'corner_home';
+          this.ball.x = atRightGoalLine ? HALF_LENGTH - 0.18 : -HALF_LENGTH + 0.18;
+          this.ball.z = clamp(this.ball.z, -HALF_WIDTH + 0.3, HALF_WIDTH - 0.3);
         }
         soundEngine.playWhistle(false);
       }
