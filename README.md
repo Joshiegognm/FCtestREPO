@@ -11,7 +11,8 @@ A browser-first 3D football game foundation built with the PlayCanvas Engine and
 - Player locomotion uses acceleration-limited movement, braking distance, inertia-aware turning and lower human-scale top speeds.
 - Ball movement with gravity, bounce, rolling friction and pitch boundaries.
 - Shoot, ground pass, through ball, lob pass/cross and finesse modifier.
-- Mouse left-click to shoot and right-click to ground pass while using the gameplay camera.
+- Hold left mouse to charge a ground pass; release to pass toward the cursor-selected teammate.
+- Hold right mouse to charge a shot; release to shoot. Hold middle mouse while defending to close down and pressure the opponent.
 - Directional skill-move shortcuts while the player has possession.
 - Simple goalkeeper tracking, defender pressure, goals, scoreboard, match clock and restart.
 - Gameplay, broadcast and aerial cameras, day/night lighting, graphics presets and touch controls.
@@ -91,7 +92,7 @@ This is a code-first PlayCanvas Engine project. It uses the PlayCanvas Engine th
 
 ## Next development stages
 
-1. Import licensed or original rigged footballer GLB assets and proper idle, run, sprint, turn, tackle, jump, celebration and goalkeeper animations.
+1. Expand the player library with inspected/licensed models, clean skin weights and authored in-place football locomotion, tackling, shooting, goalkeeper and celebration clips.
 2. Build player collision, physical challenges, foot/ball contact, shot variation, headers, goalkeeper saves and more complete match rules.
 3. Add verified historical squads, player attributes, club kits and season-accurate team data for the selected years.
 4. Implement complete league seasons, cup fixtures, group stages, knockout brackets and tournament progression.
