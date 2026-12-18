@@ -16,7 +16,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--id", required=True)
     parser.add_argument("--role", choices=("outfield", "goalkeeper"), required=True)
-    parser.add_argument("--height", type=float, default=1.84)
+    parser.add_argument("--height", type=float, default=1.94)
     args = parser.parse_args()
 
     model_id = re.sub(r"[^a-z0-9-]+", "-", args.id.lower()).strip("-")
