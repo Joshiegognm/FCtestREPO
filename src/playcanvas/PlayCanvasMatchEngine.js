@@ -1763,8 +1763,9 @@ export class PlayCanvasMatchEngine {
     if (!this.owner && !this.canUserPlayBall(shooter)) return;
     this.owner = shooter;
     const attackSign = this.teamAttackSign(shooter.team);
-    const shotOriginX = shooter.x + Math.cos(shooter.facing) * 0.75;
-    const shotOriginZ = shooter.z + Math.sin(shooter.facing) * 0.75;
+    // Launch from the ball's real close-control position, including inside-foot cut touches.
+    const shotOriginX = this.ball.x;
+    const shotOriginZ = this.ball.z;
     let aimX = attackSign;
     let aimZ = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
       ? this.mouseTarget.z - shotOriginZ
@@ -2144,8 +2145,8 @@ export class PlayCanvasMatchEngine {
           soundEngine.playKick(0.7);
           this.syncBall();
         } else if (decision.action === 'shoot') {
-          const shotOriginX = player.x + Math.cos(player.facing) * 0.75;
-          const shotOriginZ = player.z + Math.sin(player.facing) * 0.75;
+          const shotOriginX = this.ball.x;
+          const shotOriginZ = this.ball.z;
           const aimDx = goalX - shotOriginX;
           const aimDz = decision.aimCornerZ - shotOriginZ;
           const finesseTier = getPlayStyleTier(player.card.playstyles || [], 'finesse');
