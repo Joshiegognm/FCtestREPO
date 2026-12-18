@@ -16,6 +16,7 @@ import {
   computePassAimPoint,
   computePassVelocity,
   computePressureInterceptTarget,
+  computeMouseMoveIntent,
   chooseStrikeFoot,
   computeShotVelocity,
   computeSmoothCameraTarget,
@@ -1026,4 +1027,29 @@ test('weather profiles and pitch friction vary correctly for sunny, rain and sno
   const snowDistance = run('snow');
   assert.ok(rainDistance > sunnyDistance, 'wet turf should let the ball travel farther');
   assert.ok(sunnyDistance > snowDistance, 'snowy turf should slow the ball sooner');
+});
+
+
+test('mouse movement steers toward the pitch cursor with a dead-zone and progressive throttle', () => {
+  const stopped = computeMouseMoveIntent(4, 2, 4.4, 2.2, true, true);
+  assert.deepEqual(stopped, { ix: 0, iz: 0, len: 0, throttle: 0 });
+
+  const halfThrottle = computeMouseMoveIntent(0, 0, 1.68, 0, true, true);
+  assert.equal(halfThrottle.ix, 1);
+  assert.equal(halfThrottle.iz, 0);
+  assert.equal(halfThrottle.len, 1);
+  assert.ok(Math.abs(halfThrottle.throttle - 0.5) < 0.001);
+
+  const fullThrottle = computeMouseMoveIntent(0, 0, 8, 6, true, true);
+  assert.ok(Math.abs(Math.hypot(fullThrottle.ix, fullThrottle.iz) - 1) < 0.001);
+  assert.equal(fullThrottle.throttle, 1);
+
+  assert.deepEqual(
+    computeMouseMoveIntent(0, 0, 10, 0, false, true),
+    { ix: 0, iz: 0, len: 0, throttle: 0 },
+  );
+  assert.deepEqual(
+    computeMouseMoveIntent(0, 0, 10, 0, true, false),
+    { ix: 0, iz: 0, len: 0, throttle: 0 },
+  );
 });
