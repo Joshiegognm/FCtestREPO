@@ -47,14 +47,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between pointer-events-none select-none overflow-hidden">
-      {/* Subtle Top & Bottom Gradient Scrim leaving center-right stadium sky & pitch vibrantly visible */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(8,14,28,0.88) 0%, rgba(10,18,36,0.45) 38%, rgba(10,18,36,0.32) 72%, rgba(7,12,24,0.92) 100%)',
-        }}
-      />
+      {/* Lightweight CSS stadium-inspired floodlight backdrop; no WebGL scene runs behind menus. */}
+      <div className="absolute inset-0 pointer-events-none bg-gradient-to-br from-[#060b19] via-[#0c1a3a] to-[#061816]" />
 
       {/* Animated Floodlight Volumetric Cones */}
       <div
