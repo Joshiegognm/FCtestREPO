@@ -1807,7 +1807,9 @@ export function computeShotVelocity(
     trivelaTier === 'silver' ? 1.0 : 0;
   const goalDirSign = targetGoalX > 0 ? 1 : -1;
   const footCurveSign = strikingFoot === 'left' ? 1 : -1;
-  const inwardSpinSign = -goalDirSign * footCurveSign;
+  // In world space the boot's inside/outside contact determines spin direction;
+  // mirrored attacking directions are already accounted for by the player-facing foot.
+  const inwardSpinSign = strikingFoot === 'left' ? -1 : 1;
   const spinY =
     mode === 'finesse'
       ? inwardSpinSign * (13 + clampedPower * 5.5) * finesseMultiplier
