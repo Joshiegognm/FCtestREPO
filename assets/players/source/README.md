@@ -11,7 +11,7 @@ Do not put an already-rigged model in this folder. Upload existing skinned GLBs 
 
 The GitHub Actions workflow will:
 1. Import the source mesh with Blender.
-2. Normalize it to a 1.84 m standing height and a ground-level origin.
+2. Normalize it to a 1.94 m standing height and a ground-level origin.
 3. Add the FC Standard Humanoid armature (hips, spine, chest, neck, head, arms, hands, legs, feet and toes).
 4. Generate automatic skin weights.
 5. Export a skinned GLB to `public/assets/players/`.
