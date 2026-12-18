@@ -7,6 +7,7 @@ import {
   calculateTeamChemistry,
   calculateTeamRating,
   computeAcceleratedVelocity,
+  computeAdaptiveRenderScale,
   computeAiTacticalAction,
   computeBestSwitchTarget,
   computeBrakingLimitedSpeed,
@@ -1052,4 +1053,14 @@ test('mouse movement steers toward the pitch cursor with a dead-zone and progres
     computeMouseMoveIntent(0, 0, 10, 0, true, false),
     { ix: 0, iz: 0, len: 0, throttle: 0 },
   );
+});
+
+
+test('adaptive render scale reduces resolution quickly and restores it only after stable FPS', () => {
+  assert.equal(computeAdaptiveRenderScale(1, 34, 0), 0.9);
+  assert.ok(Math.abs(computeAdaptiveRenderScale(1, 42, 0) - 0.94) < 0.0001);
+  assert.equal(computeAdaptiveRenderScale(0.72, 30, 0), 0.7);
+  assert.equal(computeAdaptiveRenderScale(1, 60, 2), 1);
+  assert.ok(Math.abs(computeAdaptiveRenderScale(1, 60, 3) - 1.025) < 0.0001);
+  assert.equal(computeAdaptiveRenderScale(1, 50, 5), 0.97);
 });
