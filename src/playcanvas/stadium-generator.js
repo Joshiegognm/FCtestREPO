@@ -236,6 +236,7 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     possessionMarker.enabled = false;
     nextMarker.enabled = false;
     unit.__fcIndicators = { selected: selectedMarker, possession: possessionMarker, next: nextMarker };
+    sphere(unit, name + ' player contact shadow', [0, 0.018, 0], [0.96, 0.018, 0.56], mats.playerShadow);
 
     // Torso is split into a waist, abdomen and chest so the body has a readable
     // athletic silhouette instead of one oversized capsule.
@@ -267,8 +268,12 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     sphere(headPivot, name + ' right cheek', [0.16, -0.09, 0.22], [0.12, 0.15, 0.12], mats.skin);
     sphere(headPivot, name + ' left eye socket', [-0.13, 0.05, 0.285], [0.085, 0.07, 0.035], mats.skin);
     sphere(headPivot, name + ' right eye socket', [0.13, 0.05, 0.285], [0.085, 0.07, 0.035], mats.skin);
-    sphere(headPivot, name + ' left eye', [-0.13, 0.05, 0.315], [0.04, 0.045, 0.025], mats.eye);
-    sphere(headPivot, name + ' right eye', [0.13, 0.05, 0.315], [0.04, 0.045, 0.025], mats.eye);
+    sphere(headPivot, name + ' left eye white', [-0.13, 0.05, 0.294], [0.067, 0.050, 0.026], mats.eyeWhite);
+    sphere(headPivot, name + ' right eye white', [0.13, 0.05, 0.294], [0.067, 0.050, 0.026], mats.eyeWhite);
+    sphere(headPivot, name + ' left eye', [-0.13, 0.05, 0.317], [0.038, 0.041, 0.022], mats.iris);
+    sphere(headPivot, name + ' right eye', [0.13, 0.05, 0.317], [0.038, 0.041, 0.022], mats.iris);
+    sphere(headPivot, name + ' left pupil', [-0.13, 0.05, 0.334], [0.018, 0.023, 0.010], mats.eye);
+    sphere(headPivot, name + ' right pupil', [0.13, 0.05, 0.334], [0.018, 0.023, 0.010], mats.eye);
     box(headPivot, name + ' left eyebrow', [-0.13, 0.145, 0.31], [0.15, 0.035, 0.04], mats.hair);
     box(headPivot, name + ' right eyebrow', [0.13, 0.145, 0.31], [0.15, 0.035, 0.04], mats.hair);
     sphere(headPivot, name + ' nose bridge', [0, -0.035, 0.315], [0.065, 0.105, 0.075], mats.skin);
@@ -280,6 +285,19 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     sphere(headPivot, name + ' chin detail', [0, -0.285, 0.24], [0.12, 0.07, 0.06], mats.skin);
     sphere(headPivot, name + ' hair fringe', [0, 0.15, 0.245], [0.24, 0.085, 0.13], mats.hair);
     sphere(headPivot, name + ' hair volume', [0, 0.27, -0.045], [0.42, 0.27, 0.40], mats.hair);
+    // Individual afro curls mirror the main-branch card-specific hair silhouette.
+    for (let curl = 0; curl < 18; curl += 1) {
+        const angle = (curl / 18) * Math.PI * 2;
+        const radius = curl % 3 === 0 ? 0.105 : 0.078;
+        const curlMesh = sphere(
+            headPivot,
+            name + ' afro curl ' + curl,
+            [Math.cos(angle) * radius, 0.13 + (curl % 4) * 0.012, -0.012 + Math.sin(angle) * radius * 0.82],
+            [0.078, 0.078, 0.078],
+            mats.hair
+        );
+        curlMesh.enabled = false;
+    }
     capsule(headPivot, name + ' long hair back', [0, -0.10, -0.30], [0.29, 0.44, 0.20], mats.hair);
     sphere(headPivot, name + ' left sideburn', [-0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
     sphere(headPivot, name + ' right sideburn', [0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
@@ -404,10 +422,10 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     }
     // Main-branch style athletic gait: full hip extension, a visible recovery bend,
     // opposite arm drive and ankle flex through toe-off / heel recovery.
-    const swing = Math.sin(phase) * amount * 32;
+    const swing = Math.sin(phase) * amount * 34;
     const counterSwing = -swing;
-    const kneeLeft = Math.max(0, Math.sin(phase + 0.62)) * amount * 54;
-    const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.62)) * amount * 54;
+    const kneeLeft = Math.max(0, Math.sin(phase + 0.62)) * amount * 58;
+    const kneeRight = Math.max(0, Math.sin(phase + Math.PI + 0.62)) * amount * 58;
 
     if (action === 'walkout') {
         const stride = Math.sin(phase) * amount * 13;
@@ -593,7 +611,7 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     const runCycle = phase;
     const leftFlight = Math.max(0, Math.sin(runCycle + 0.28));
     const rightFlight = Math.max(0, Math.sin(runCycle + Math.PI + 0.28));
-    const bodyBob = Math.abs(Math.sin(runCycle * 2)) * amount * 0.065;
+    const bodyBob = Math.abs(Math.sin(runCycle * 2)) * amount * 0.035;
     unit.rig.torso.setLocalEulerAngles(
         -2.8 * amount,
         0,
@@ -608,7 +626,12 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
     unit.rig.leftForearm.setLocalEulerAngles(-24 + amount * 12, 0, 0);
     unit.rig.rightForearm.setLocalEulerAngles(-24 + amount * 12, 0, 0);
     unit.rig.leftFoot?.setLocalEulerAngles(leftFlight * amount * 24 - amount * 8, 0, 0);
-    unit.rig.rightFoot?.setLocalEulerAngles(rightFlight * amount * 24 - amount * 8, 0, 0);
+    unit.rig.rightFoot?.setLocalEulerAngles(rightFlight * amount * 26 - amount * 10, 0, 0);
+    unit.rig.head.setLocalEulerAngles(
+        -Math.abs(Math.sin(runCycle * 2)) * amount * 1.5,
+        Math.sin(runCycle * 0.5) * amount * 2.2,
+        0
+    );
     unit.rig.torso.setLocalPosition(0, 1.30 + bodyBob, 0);
 }
 
@@ -745,7 +768,9 @@ export function buildStadium(app) {
         awayShorts: material('Away shorts', '#f0f0eb'),
         skin: material('Player skin', '#bd8c6c'),
         hair: material('Player hair', '#17191e'),
-        eye: material('Player eyes', '#111820'),
+        eye: material('Player pupils', '#111820'),
+        eyeWhite: material('Player eye whites', '#f8fafc'),
+        iris: material('Player irises', '#4b3022'),
         trim: material('Kit trim', '#eaf0f7'),
         kitPattern: material('Kit pattern overlay', '#ffffff'),
         socks: material('Football socks', '#e8f0f7'),
@@ -764,6 +789,7 @@ export function buildStadium(app) {
         controlledShorts: material('Controlled player shorts', '#173c68'),
         ball: material('Match ball', '#f5f5f0', { shininess: 90 }),
         ballShadow: material('Ball contact shadow', '#101820'),
+        playerShadow: material('Footballer contact shadow', '#07130e', { opacity: 0.22 }),
         ground: material('Stadium surroundings', '#17252a'),
         selectedMarker: material('Selected player marker', '#facc15', { emissive: '#b7791f', opacity: 0.34 }),
         possessionMarker: material('Ball possession marker', '#22c55e', { emissive: '#16a34a', opacity: 0.38 }),
