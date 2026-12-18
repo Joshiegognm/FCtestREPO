@@ -10,9 +10,11 @@ A browser-first 3D football game foundation built with the PlayCanvas Engine and
 - Optional imported, skinned GLB footballers with automatic role-based assignment and authored animation clips.
 - Player locomotion uses acceleration-limited movement, braking distance, inertia-aware turning and lower human-scale top speeds.
 - Ball movement with gravity, bounce, rolling friction and pitch boundaries.
-- Shoot, ground pass, through ball, lob pass/cross and finesse modifier.
-- Hold left mouse to charge a ground pass; release to pass toward the cursor-selected teammate.
-- Hold right mouse to charge a shot; release to shoot. Hold middle mouse while defending to close down and pressure the opponent.
+- Driven shots, ground passes, through balls, lofted passes/crosses and finesse-curved deliveries.
+- Hold left mouse to charge a pass; release to send it toward the cursor. Aim at a teammate for a weighted pass, or into open grass for a through ball into space.
+- Hold the Finesse modifier while passing (before or during the charge) to add a controlled curve to ground or lofted deliveries.
+- Hold right mouse to charge a shot; release to shoot. The inside-foot strike is selected by attacking flank, so right-flank shots use the left foot and left-flank shots use the right foot.
+- Hold middle mouse while defending to close down and pressure the opponent. PlayStyle activations appear as a short badge over the player who triggered them.
 - Directional skill-move shortcuts while the player has possession.
 - Simple goalkeeper tracking, defender pressure, goals, scoreboard, match clock and restart.
 - Gameplay, broadcast and aerial cameras, day/night lighting, graphics presets and touch controls.
