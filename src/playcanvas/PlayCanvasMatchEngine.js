@@ -1691,10 +1691,21 @@ export class PlayCanvasMatchEngine {
     const carrierDz = carrier.z - tackler.z;
     const carrierDistance = Math.hypot(carrierDx, carrierDz);
     if (lunging && carrierDistance > 1.48) {
-      const targetDx = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
-        ? this.mouseTarget.x - tackler.x : carrierDx;
-      const targetDz = this.mouseTarget.valid && this.keyBindings.mouseAimEnabled
-        ? this.mouseTarget.z - tackler.z : carrierDz;
+      const pressTarget = this.middlePressing
+        ? computePressureInterceptTarget(
+            tackler.x, tackler.z,
+            carrier.x, carrier.z,
+            carrier.vx, carrier.vz,
+            carrier.facing,
+          )
+        : null;
+      const useMouseAim = !this.middlePressing && this.mouseTarget.valid && this.keyBindings.mouseAimEnabled;
+      const targetDx = pressTarget
+        ? pressTarget.x - tackler.x
+        : useMouseAim ? this.mouseTarget.x - tackler.x : carrierDx;
+      const targetDz = pressTarget
+        ? pressTarget.z - tackler.z
+        : useMouseAim ? this.mouseTarget.z - tackler.z : carrierDz;
       const targetLength = Math.hypot(targetDx, targetDz) || 1;
       const defensiveBoost = 1 + (tackler.card.stats.def / 100) * 0.2;
       tackler.vx += (targetDx / targetLength) * 7.4 * defensiveBoost;
