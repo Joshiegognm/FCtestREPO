@@ -128,6 +128,27 @@ function applyFallbackPose(rig, action, phase, intensity, direction, kickData) {
         if (bone) bone.setLocalEulerAngles(x, y, z);
     };
 
+    if (action === 'dribble') {
+        const turn = Math.max(-0.2, Math.min(0.2, unit?.__turnRate || 0));
+        const leftTap = Math.max(0, Math.sin(phase * 2 + 0.55));
+        const rightTap = Math.max(0, Math.sin(phase * 2 + Math.PI + 0.55));
+        const stride = Math.sin(phase) * amount * 17;
+        set(b.hips, -2, 0, -turn * 42);
+        set(b.spine, -3, 0, -turn * 58);
+        set(b.chest, -2, 0, -turn * 22);
+        set(b.leftUpLeg, stride, 0, -turn * 8);
+        set(b.rightUpLeg, -stride, 0, turn * 8);
+        set(b.leftLeg, 8 + leftTap * 15);
+        set(b.rightLeg, 8 + rightTap * 15);
+        set(b.leftFoot, -leftTap * 10);
+        set(b.rightFoot, -rightTap * 10);
+        set(b.leftArm, -18 - stride * 0.22, 0, -9 - turn * 16);
+        set(b.rightArm, -18 + stride * 0.22, 0, 9 - turn * 16);
+        set(b.leftForeArm, -24);
+        set(b.rightForeArm, -24);
+        return;
+    }
+
     if (action === 'kick') {
         const progress = Math.max(0, Math.min(1, kickData.progress ?? 0.5));
         const windup = Math.sin(Math.min(1, progress / 0.52) * Math.PI * 0.5);
