@@ -1199,13 +1199,13 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                         </div>
                       </div>
 
-                      {/* 15 Outfield & Goalkeeper PlayStyles + PlayStyle++ Foundry (Lv 15+) */}
+                      {/* 16 Outfield & Goalkeeper PlayStyles + PlayStyle++ Foundry (Lv 15+) */}
                       <div className="bg-slate-950/85 border border-white/10 rounded-xl p-4 space-y-3">
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <div className="flex items-center gap-2">
                             <Sparkles className="w-4 h-4 text-amber-400" />
                             <h3 className="font-display text-2xl font-extrabold uppercase text-white">
-                              PlayStyle++ Foundry ({PLAYSTYLE_LIST.length} Outfield &amp; GK · Silver → Gold+ → ++)
+                              PlayStyle++ Foundry ({PLAYSTYLE_LIST.length} Styles · Silver → Gold+ → ++)
                             </h3>
                           </div>
                           <div
@@ -1242,8 +1242,12 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                               : isSilver
                                 ? PLAYSTYLE_GOLD_TP_COST
                                 : PLAYSTYLE_SILVER_TP_COST;
+                            const isGoalkeeper = selectedEffectiveCard.posGroup === 'GK';
+                            const roleAllowed = ps.roleHint === 'any' ||
+                              (ps.roleHint === 'gk' && isGoalkeeper) ||
+                              (ps.roleHint === 'outfield' && !isGoalkeeper);
                             const canUpgrade =
-                              unlockedFoundry && !isPlusPlus && trainingPoints >= tpCost;
+                              unlockedFoundry && roleAllowed && !isPlusPlus && trainingPoints >= tpCost;
 
                             return (
                               <div
@@ -1270,9 +1274,13 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                                       >
                                         {ps.name}
                                       </span>
-                                      {ps.roleHint === 'gk' && (
-                                        <span className="px-1 py-0.5 rounded bg-sky-950 border border-sky-500/50 text-sky-300 text-[9px] font-black uppercase">
-                                          GK
+                                      {ps.roleHint !== 'any' && (
+                                        <span className={`px-1 py-0.5 rounded border text-[9px] font-black uppercase ${
+                                          ps.roleHint === 'gk'
+                                            ? 'bg-sky-950 border-sky-500/50 text-sky-300'
+                                            : 'bg-cyan-950 border-cyan-500/50 text-cyan-300'
+                                        }`}>
+                                          {ps.roleHint === 'gk' ? 'GK' : 'OUTFIELD'}
                                         </span>
                                       )}
                                     </div>
@@ -1333,9 +1341,11 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                                 >
                                   {isPlusPlus
                                     ? 'PlayStyle++ Maxed'
-                                    : !unlockedFoundry
-                                      ? `Unlock Lv ${PLAYSTYLE_UNLOCK_LEVEL}`
-                                      : isGold
+                                    : !roleAllowed
+                                      ? (ps.roleHint === 'gk' ? 'Goalkeepers Only' : 'Outfield Players Only')
+                                      : !unlockedFoundry
+                                        ? `Unlock Lv ${PLAYSTYLE_UNLOCK_LEVEL}`
+                                        : isGold
                                         ? `Upgrade ++ (${PLAYSTYLE_PLUS_PLUS_TP_COST} TP)`
                                         : isSilver
                                           ? `Upgrade Gold+ (${PLAYSTYLE_GOLD_TP_COST} TP)`
