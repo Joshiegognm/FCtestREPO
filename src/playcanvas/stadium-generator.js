@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { animateImportedCharacter } from './player-model-pipeline.js';
-import { GOAL_HEIGHT, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH, PITCH_LENGTH, PITCH_WIDTH } from '../engine/gameLogic';
+import { GOAL_FRAME_RADIUS, GOAL_HEIGHT, GOAL_WIDTH, GOAL_DEPTH, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH, PITCH_LENGTH, PITCH_WIDTH } from '../engine/gameLogic';
 
 const hex = (value) => {
     const clean = value.replace('#', '');
@@ -103,23 +103,26 @@ function createPitch(root, mats) {
 }
 
 function createGoal(root, mats, sign) {
-    const x = sign * (HALF_LENGTH + 0.55);
-    const backX = sign * (HALF_LENGTH + 0.55 + 2.8);
-    const postZ = HALF_GOAL_WIDTH;
-    const y = GOAL_HEIGHT / 2;
+    const x = sign * HALF_LENGTH;
+    const backX = sign * (HALF_LENGTH + GOAL_DEPTH);
+    // Goal dimensions describe the clear opening; frame centres sit one radius outside it.
+    const postZ = HALF_GOAL_WIDTH + GOAL_FRAME_RADIUS;
+    const crossbarY = GOAL_HEIGHT + GOAL_FRAME_RADIUS;
+    const postHeight = GOAL_HEIGHT + GOAL_FRAME_RADIUS * 2;
+    const postSize = GOAL_FRAME_RADIUS * 2;
     const frame = mats.goal;
-    box(root, `Goal ${sign} left post`, [x, y, -postZ], [0.24, GOAL_HEIGHT, 0.24], frame);
-    box(root, `Goal ${sign} right post`, [x, y, postZ], [0.24, GOAL_HEIGHT, 0.24], frame);
-    box(root, `Goal ${sign} crossbar`, [x, GOAL_HEIGHT - 0.12, 0], [0.24, 0.24, HALF_GOAL_WIDTH * 2], frame);
-    box(root, `Goal ${sign} net roof`, [backX, GOAL_HEIGHT - 0.18, 0], [0.14, 0.12, HALF_GOAL_WIDTH * 2 - 0.25], mats.net);
-    box(root, `Goal ${sign} net back`, [backX, y, 0], [0.12, GOAL_HEIGHT, HALF_GOAL_WIDTH * 2 - 0.25], mats.net);
-    box(root, `Goal ${sign} net side A`, [(x + backX) / 2, y, -postZ + 0.05], [Math.abs(backX - x), GOAL_HEIGHT, 0.12], mats.net);
-    box(root, `Goal ${sign} net side B`, [(x + backX) / 2, y, postZ - 0.05], [Math.abs(backX - x), GOAL_HEIGHT, 0.12], mats.net);
+    box(root, `Goal ${sign} left post`, [x, postHeight / 2, -postZ], [postSize, postHeight, postSize], frame);
+    box(root, `Goal ${sign} right post`, [x, postHeight / 2, postZ], [postSize, postHeight, postSize], frame);
+    box(root, `Goal ${sign} crossbar`, [x, crossbarY, 0], [postSize, postSize, GOAL_WIDTH + postSize], frame);
+    box(root, `Goal ${sign} net roof`, [backX, GOAL_HEIGHT + 0.04, 0], [0.10, 0.08, GOAL_WIDTH], mats.net);
+    box(root, `Goal ${sign} net back`, [backX, GOAL_HEIGHT / 2, 0], [0.10, GOAL_HEIGHT, GOAL_WIDTH], mats.net);
+    box(root, `Goal ${sign} net side A`, [(x + backX) / 2, GOAL_HEIGHT / 2, -HALF_GOAL_WIDTH], [GOAL_DEPTH, GOAL_HEIGHT, 0.08], mats.net);
+    box(root, `Goal ${sign} net side B`, [(x + backX) / 2, GOAL_HEIGHT / 2, HALF_GOAL_WIDTH], [GOAL_DEPTH, GOAL_HEIGHT, 0.08], mats.net);
     for (let z = -3; z <= 3; z += 1) {
-        box(root, `Goal ${sign} net vertical ${z}`, [backX, y, z], [0.08, GOAL_HEIGHT - 0.12, 0.035], mats.net);
+        box(root, `Goal ${sign} net vertical ${z}`, [backX, GOAL_HEIGHT / 2, z], [0.06, GOAL_HEIGHT - 0.08, 0.025], mats.net);
     }
     for (let h = 0; h < 4; h += 1) {
-        box(root, `Goal ${sign} net horizontal ${h}`, [backX, 0.35 + h * 0.58, 0], [0.08, 0.035, HALF_GOAL_WIDTH * 2 - 0.3], mats.net);
+        box(root, `Goal ${sign} net horizontal ${h}`, [backX, 0.35 + h * 0.56, 0], [0.06, 0.025, GOAL_WIDTH - 0.12], mats.net);
     }
 }
 
@@ -703,8 +706,8 @@ export function buildStadium(app) {
     const walkout = createWalkoutTunnel(root, mats);
     const aimMarker = createAimMarker(root, mats);
 
-    const ball = sphere(root, 'Match ball', [-2.8, 0.58, 0], [0.58, 0.58, 0.58], mats.ball);
-    const ballShadow = sphere(root, 'Ball ground shadow', [-2.8, 0.028, 0], [0.9, 0.028, 0.9], mats.ballShadow);
+    const ball = sphere(root, 'Match ball', [-2.8, 0.11, 0], [0.22, 0.22, 0.22], mats.ball);
+    const ballShadow = sphere(root, 'Ball ground shadow', [-2.8, 0.028, 0], [0.38, 0.028, 0.38], mats.ballShadow);
 
     const sun = new pc.Entity('Directional stadium sun');
     sun.addComponent('light', {
