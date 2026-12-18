@@ -186,6 +186,7 @@ export default function App() {
 
       setLastRewards({ coins: coinsEarned, tp: tpEarned, pack: packEarned });
       setFinalStats(stats);
+      engineRef.current?.setMode('gameover');
       setScreen('gameover');
     },
     [updateTournamentState, updateUtState],
