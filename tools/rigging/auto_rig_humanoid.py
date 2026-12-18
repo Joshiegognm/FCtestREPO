@@ -60,6 +60,13 @@ def import_mesh(path):
     else:
         raise RuntimeError("Unsupported input. Use GLB, GLTF, FBX or OBJ.")
 
+    armatures = [obj for obj in bpy.context.scene.objects if obj.type == "ARMATURE"]
+    if armatures:
+        raise RuntimeError(
+            "This source already contains an armature. Do not run the auto-rigger on it. "
+            "Upload the already-rigged GLB directly to public/assets/players/, run "
+            "register_player.py, and add any clip-name mappings to manifest.json."
+        )
     meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
     if not meshes:
         raise RuntimeError("The uploaded file contains no mesh objects.")
