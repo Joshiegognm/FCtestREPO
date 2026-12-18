@@ -452,11 +452,27 @@ export class PlayCanvasMatchEngine {
       if (previous !== source) previous.destroy();
     };
     tintChild(' torso / jersey', kitColour);
+    tintChild(' waist / lower torso', kitColour);
+    tintChild(' abdomen', kitColour);
+    tintChild(' chest', kitColour);
+    tintChild(' lower jersey hem', club.secondaryColor || '#ffffff');
+    tintChild(' jersey collar', club.secondaryColor || '#ffffff');
+    tintChild(' chest seam', club.secondaryColor || '#ffffff');
+    tintChild(' left clavicle', kitColour);
+    tintChild(' right clavicle', kitColour);
     tintChild(' left upper arm', kitColour);
     tintChild(' right upper arm', kitColour);
     tintChild(' shorts', shortsColour);
     tintChild(' head', skin);
+    tintChild(' jaw', skin);
+    tintChild(' chin', skin);
+    tintChild(' left cheek', skin);
+    tintChild(' right cheek', skin);
     tintChild(' nose', skin);
+    tintChild(' nose bridge', skin);
+    tintChild(' nose tip', skin);
+    tintChild(' upper lip', skin);
+    tintChild(' chin detail', skin);
     tintChild(' neck', skin);
     tintChild(' left ear', skin);
     tintChild(' right ear', skin);
@@ -474,6 +490,8 @@ export class PlayCanvasMatchEngine {
     tintChild(' long hair back', player.card.appearance?.hairColor);
     tintChild(' left sideburn', player.card.appearance?.hairColor);
     tintChild(' right sideburn', player.card.appearance?.hairColor);
+    tintChild(' moustache', player.card.appearance?.hairColor);
+    tintChild(' chin beard', player.card.appearance?.hairColor);
     tintChild(' left eyebrow', player.card.appearance?.hairColor);
     tintChild(' right eyebrow', player.card.appearance?.hairColor);
     tintChild(' left boot', player.card.appearance?.bootColor);
@@ -522,6 +540,21 @@ export class PlayCanvasMatchEngine {
         }
       }
     }
+    const faceSeed = Array.from(player.card.id || player.card.name || name).reduce(
+      (seed, character) => (Math.imul(seed, 31) + character.charCodeAt(0)) >>> 0,
+      17,
+    );
+    const bodyWidth = 0.96 + (faceSeed % 6) * 0.016;
+    const bodyHeight = 0.975 + ((faceSeed >>> 3) % 5) * 0.014;
+    unit.setLocalScale(0.70 * bodyWidth, 0.70 * bodyHeight, 0.70 * bodyWidth);
+    const head = unit.findByName(name + ' head');
+    if (head) {
+      head.setLocalScale(
+        0.35 * (0.88 + (faceSeed % 7) * 0.018),
+        0.43 * (1.02 + ((faceSeed >>> 4) % 6) * 0.025),
+        0.32 * (0.96 + ((faceSeed >>> 7) % 4) * 0.018),
+      );
+    }
     const hair = unit.findByName(name + ' hair');
     const hairStyle = player.card.appearance?.hairStyle || 'short';
     const hairFringe = unit.findByName(name + ' hair fringe');
@@ -529,6 +562,15 @@ export class PlayCanvasMatchEngine {
     const longHair = unit.findByName(name + ' long hair back');
     const leftSideburn = unit.findByName(name + ' left sideburn');
     const rightSideburn = unit.findByName(name + ' right sideburn');
+    const moustache = unit.findByName(name + ' moustache');
+    const chinBeard = unit.findByName(name + ' chin beard');
+    const facialHairStyle = faceSeed % 5;
+    if (moustache) moustache.enabled = facialHairStyle === 1 || facialHairStyle === 3;
+    if (chinBeard) chinBeard.enabled = facialHairStyle === 2 || facialHairStyle === 4;
+    const afroCurls = unit.children.flatMap((child) => child.children || [])
+      .flatMap((child) => child.children || [])
+      .filter((child) => child.name.startsWith(name + ' afro curl '));
+    for (const curl of afroCurls) curl.enabled = hairStyle === 'afro';
     if (hairFringe) hairFringe.enabled = hairStyle !== 'buzz';
     if (hairVolume) hairVolume.enabled = hairStyle === 'afro';
     if (longHair) longHair.enabled = hairStyle === 'long';
@@ -1263,11 +1305,10 @@ export class PlayCanvasMatchEngine {
 
     // Stride phase is distance-driven: about 2.2–2.6 full cycles/sec at match sprint speed.
     player.stride += moving * dt * (2.75 + (sprinting && moving > 5.8 ? 0.18 : 0));
-    const strideLift = moving > 1.1
-      ? Math.pow(Math.max(0, Math.sin(player.stride * 2)), 1.35) * Math.min(0.105, moving * 0.014)
-      : 0;
+    // Keep the root planted on the turf: the hips, knees and ankles create the
+    // running lift locally, instead of bouncing the whole footballer above the grass.
     let visualX = player.x;
-    let visualY = strideLift;
+    let visualY = 0;
     let visualZ = player.z;
     if (player.diveTimer > 0) {
       const progress = clamp(1 - player.diveTimer / Math.max(0.01, player.diveDuration), 0, 1);
