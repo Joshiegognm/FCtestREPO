@@ -15,7 +15,6 @@ import {
   RetroClub,
   PlayStyleTier,
   PreferredFoot,
-  RetroClub,
   SkillMoveType,
   SpecificPosition,
   TournamentMatch,
