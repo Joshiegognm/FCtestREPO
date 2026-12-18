@@ -10,6 +10,7 @@ import {
   HALF_WIDTH,
   chooseStrikeFoot,
   computePassAimPoint,
+  computePressureInterceptTarget,
   computePassVelocity,
   computeAcceleratedVelocity,
   computeAiTacticalAction,
@@ -2193,63 +2194,21 @@ export class PlayCanvasMatchEngine {
     }
 
     const pressureTarget = pressureCarrier
-      ? (() => {
-          // Read the carrier's path, not just their current position. If our defender
-          // is trailing, attack the space in front of the carrier and step across their
-          // run line; chasing their back indefinitely can never win goal-side possession.
-          const carrierSpeed = Math.hypot(pressureCarrier.vx, pressureCarrier.vz);
-          const forwardX = carrierSpeed > 0.85
-            ? pressureCarrier.vx / carrierSpeed
-            : Math.cos(pressureCarrier.facing);
-          const forwardZ = carrierSpeed > 0.85
-            ? pressureCarrier.vz / carrierSpeed
-            : Math.sin(pressureCarrier.facing);
-          const sideX = -forwardZ;
-          const sideZ = forwardX;
-          const relativeX = user.x - pressureCarrier.x;
-          const relativeZ = user.z - pressureCarrier.z;
-          const relativeLength = Math.hypot(relativeX, relativeZ) || 1;
-          const longitudinal = (relativeX * forwardX + relativeZ * forwardZ) / relativeLength;
-          const lateral = relativeX * sideX + relativeZ * sideZ;
-          const runTime = clamp(
-            Math.hypot(relativeX, relativeZ) / Math.max(6.0, carrierSpeed + 4.8),
-            0.12,
-            0.34
-          );
-          const futureX = pressureCarrier.x + pressureCarrier.vx * runTime;
-          const futureZ = pressureCarrier.z + pressureCarrier.vz * runTime;
-
-          if (longitudinal < -0.08) {
-            // Choose the opposite shoulder to the defender's current lane so they
-            // curve around the carrier and arrive in front rather than tailgating.
-            const crossLane = lateral >= 0 ? -0.48 : 0.48;
-            return {
-              x: clamp(futureX + forwardX * 1.05 + sideX * crossLane, -HALF_LENGTH + 1, HALF_LENGTH - 1),
-              z: clamp(futureZ + forwardZ * 1.05 + sideZ * crossLane, -HALF_WIDTH + 1, HALF_WIDTH - 1),
-            };
+      ? computePressureInterceptTarget(
+          user.x,
+          user.z,
+          pressureCarrier.x,
+          pressureCarrier.z,
+          pressureCarrier.vx,
+          pressureCarrier.vz,
+          pressureCarrier.facing,
+        )
+      : pressureBall
+        ? {
+            x: clamp(this.ball.x + this.ball.vx * 0.24, -HALF_LENGTH + 1, HALF_LENGTH - 1),
+            z: clamp(this.ball.z + this.ball.vz * 0.24, -HALF_WIDTH + 1, HALF_WIDTH - 1),
           }
-
-          // When already level / goal-side, stay close enough to challenge while
-          // avoiding a target point inside the carrier's collision capsule.
-          const nearSide = lateral >= 0 ? 0.38 : -0.38;
-          return {
-            x: clamp(futureX - forwardX * 0.28 + sideX * nearSide, -HALF_LENGTH + 1, HALF_LENGTH - 1),
-            z: clamp(futureZ - forwardZ * 0.28 + sideZ * nearSide, -HALF_WIDTH + 1, HALF_WIDTH - 1),
-          };
-        })()
-      : pressureBall ? {
-          x: clamp(this.ball.x + this.ball.vx * 0.24, -HALF_LENGTH + 1, HALF_LENGTH - 1),
-          z: clamp(this.ball.z + this.ball.vz * 0.24, -HALF_WIDTH + 1, HALF_WIDTH - 1),
-        } : null;
-    const targetX = pressureTarget ? pressureTarget.x : keyboardActive
-      ? user.x + xInput * 9
-      : this.keyBindings.mouseMoveEnabled && this.mouseTarget.valid && this.mouseMoved
-        ? this.mouseTarget.x : user.x + Math.cos(user.facing) * 0.01;
-    const targetZ = pressureTarget ? pressureTarget.z : keyboardActive
-      ? user.z + zInput * 9
-      : this.keyBindings.mouseMoveEnabled && this.mouseTarget.valid && this.mouseMoved
-        ? this.mouseTarget.z : user.z + Math.sin(user.facing) * 0.01;
-
+        : null;
     const sprint = (this.heldKeys.has(kb.sprint) || Boolean(pressureTarget)) && user.stamina > 8;
     const mouseFacingTarget = pressureTarget || (!keyboardActive && this.keyBindings.mouseAimEnabled &&
       this.mouseTarget.valid && this.mouseMoved ? { x: this.mouseTarget.x, z: this.mouseTarget.z } : null);
