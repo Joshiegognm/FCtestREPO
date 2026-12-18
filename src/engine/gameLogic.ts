@@ -32,6 +32,44 @@ export const GOAL_HEIGHT = 2.6;
 export const GOAL_DEPTH = 2.4;
 export const BALL_RADIUS = 0.23;
 
+/**
+ * Move a 2D velocity vector toward a desired velocity without exceeding the
+ * available acceleration for this frame. Units are metres and seconds.
+ */
+export function computeAcceleratedVelocity(
+  currentVx: number,
+  currentVz: number,
+  desiredVx: number,
+  desiredVz: number,
+  maxAcceleration: number,
+  dt: number,
+): { vx: number; vz: number } {
+  const deltaX = desiredVx - currentVx;
+  const deltaZ = desiredVz - currentVz;
+  const deltaLength = Math.hypot(deltaX, deltaZ);
+  const maxDelta = Math.max(0, maxAcceleration) * Math.max(0, dt);
+  if (deltaLength <= maxDelta || deltaLength < 0.000001) {
+    return { vx: desiredVx, vz: desiredVz };
+  }
+  const scale = maxDelta / deltaLength;
+  return {
+    vx: currentVx + deltaX * scale,
+    vz: currentVz + deltaZ * scale,
+  };
+}
+
+/** Limit target speed to the distance from which the player can actually brake. */
+export function computeBrakingLimitedSpeed(
+  maxSpeed: number,
+  distance: number,
+  deceleration: number,
+): number {
+  const safeMaxSpeed = Math.max(0, maxSpeed);
+  const safeDistance = Math.max(0, distance);
+  const safeDeceleration = Math.max(0, deceleration);
+  return Math.min(safeMaxSpeed, Math.sqrt(2 * safeDeceleration * safeDistance));
+}
+
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
   moveUp: 'ArrowUp',
   moveDown: 'ArrowDown',
