@@ -278,8 +278,8 @@ test('strike-foot selection and finesse curve reverse correctly across either at
   );
   assert.ok(leftFootRightFlank.spinY < 0, 'Left-footed strike from right flank curves inward');
   assert.ok(rightFootLeftFlank.spinY > 0, 'Right-footed strike from left flank curves inward');
-  assert.ok(leftFootForLeftGoal.spinY > 0, 'Foot curve mirrors when attacking the left goal');
-  assert.ok(rightFootForLeftGoal.spinY < 0, 'Opposite flank mirrors the curve too');
+  assert.ok(leftFootForLeftGoal.spinY < 0, 'Left-foot curl keeps its world-space bend when attacking the left goal');
+  assert.ok(rightFootForLeftGoal.spinY > 0, 'Right-foot curl keeps the opposite world-space bend on the left-goal attack');
 });
 
 test('computeDribbleTouch pushes ball via velocity rather than teleporting and respects sprint lead', () => {
