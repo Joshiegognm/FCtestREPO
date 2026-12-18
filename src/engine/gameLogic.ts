@@ -772,6 +772,7 @@ export interface BallState {
   vy: number;
   vz: number;
   spinY: number; // Magnus lateral curve spin
+  topSpin?: number; // extra forward spin for a controlled-shot dip
   rollingDeceleration?: number;
   landingRetention?: number;
   lastTouchTeam: 'home' | 'away' | null;
@@ -782,6 +783,11 @@ export interface BallStepResult {
   goalScored: 'home' | 'away' | null;
   outOfBounds: 'touchline' | 'corner_home' | 'corner_away' | null;
   hitPost: boolean;
+}
+
+export function getMatchLoopPolicy(mode: string): { simulation: boolean; render: boolean } {
+  const simulation = mode === 'playing' || mode === 'walkout';
+  return { simulation, render: simulation || mode === 'paused' };
 }
 
 export function stepBallPhysics(ball: BallState, dt: number, weather: MatchWeather = 'sunny'): BallStepResult {
@@ -797,20 +803,30 @@ export function stepBallPhysics(ball: BallState, dt: number, weather: MatchWeath
     const speedXZ = Math.hypot(ball.vx, ball.vz);
     const airborne = ball.y > BALL_RADIUS + 0.025;
 
-    // A restrained Magnus force creates visible but physically plausible swerve.
+    // Magnus side-spin bends the ball sideways. Blitz Curler carries a stronger,
+    // longer-lived spin than an ordinary finesse strike.
     if (Math.abs(ball.spinY) > 0.01 && speedXZ > 1.5) {
-      const curveAccel = Math.max(-4.0, Math.min(4.0, ball.spinY * 0.08)) *
-        (airborne ? 1 : 0.55);
+      const curveAccel = Math.max(-8.5, Math.min(8.5, ball.spinY * 0.085)) *
+        (airborne ? 1 : 0.34);
       const nx = -ball.vz / speedXZ;
       const nz = ball.vx / speedXZ;
       ball.vx += nx * curveAccel * stepDt;
       ball.vz += nz * curveAccel * stepDt;
-      ball.spinY *= Math.exp(-(airborne ? 0.36 : 0.72) * stepDt);
+      ball.spinY *= Math.exp(-(airborne ? 0.55 : 1.2) * stepDt);
     } else {
-      ball.spinY *= Math.exp(-1.9 * stepDt);
+      ball.spinY *= -0.0 + Math.exp(-1.9 * stepDt);
     }
 
-    // A small speed-dependent dip represents topspin without pulling ordinary shots down unnaturally.
+    // Forward topspin makes a controlled curler dip sharply after its flight apex.
+    const topSpin = Math.max(0, ball.topSpin ?? 0);
+    if (airborne && topSpin > 0.1 && speedXZ > 12) {
+      ball.vy -= Math.min(4.8, topSpin * 0.045) * stepDt;
+      ball.topSpin = topSpin * Math.exp(-0.42 * stepDt);
+    } else {
+      ball.topSpin = topSpin * Math.exp(-1.6 * stepDt);
+    }
+
+    // Ordinary fast shots retain a small extra dip, separate from signature topspin.
     if (airborne && speedXZ > 22) {
       const dipAccel = Math.min(1.15, (speedXZ - 22) * 0.045);
       ball.vy -= dipAccel * stepDt;
@@ -2013,21 +2029,17 @@ export function computeShotVelocity(
   rng: () => number = Math.random,
   playstyles?: PlayerPlayStyle[],
   strikingFoot: 'left' | 'right' = 'right',
-): { vx: number; vy: number; vz: number; spinY: number } {
+): { vx: number; vy: number; vz: number; spinY: number; topSpin: number; blitzCurler: boolean } {
   const mode: ShotMode =
     typeof shotModeOrFinesse === 'boolean'
-      ? shotModeOrFinesse
-        ? 'finesse'
-        : 'normal'
+      ? shotModeOrFinesse ? 'finesse' : 'normal'
       : shotModeOrFinesse;
-
   const finesseTier = getPlayStyleTier(playstyles, 'finesse');
   const powerTier = getPlayStyleTier(playstyles, 'powershot');
   const trivelaTier = getPlayStyleTier(playstyles, 'trivela');
-
   const clampedPower = Math.max(0.15, Math.min(1, power01));
-  const statFactor = 0.86 + (shootingStat / 100) * 0.28; // Scales naturally above 100 SHO too!
-  let modeSpeedMult = mode === 'power' ? 1.04 : mode === 'finesse' ? 0.96 : 1.0;
+  const statFactor = 0.86 + (shootingStat / 100) * 0.28;
+  let modeSpeedMult = mode === 'power' ? 1.04 : mode === 'finesse' ? 0.96 : 1;
   if (mode === 'power' || mode === 'normal') {
     if (powerTier === 'gold_plus') modeSpeedMult *= 1.08;
     else if (powerTier === 'gold') modeSpeedMult *= 1.05;
@@ -2038,106 +2050,84 @@ export function computeShotVelocity(
     else if (finesseTier === 'silver') modeSpeedMult *= 1.02;
   }
   if (trivelaTier && mode !== 'power') {
-    modeSpeedMult *=
-      trivelaTier === 'gold_plus' ? 1.06 : trivelaTier === 'gold' ? 1.04 : 1.02;
+    modeSpeedMult *= trivelaTier === 'gold_plus' ? 1.06 : trivelaTier === 'gold' ? 1.04 : 1.02;
   }
   const baseSpeed = (12 + clampedPower * 10) * statFactor * modeSpeedMult;
-
   const aimLen = Math.hypot(aimDirX, aimDirZ) || 1;
   const ax = aimDirX / aimLen;
   const az = aimDirZ / aimLen;
-
-  // Finesse without the PlayStyle remains a subtle bend. Silver, Gold and ++
-  // unlock progressively stronger Magnus curl for the signature outside-to-inside strike.
-  const finesseMultiplier =
-    finesseTier === 'gold_plus' ? 2.35 :
-    finesseTier === 'gold' ? 1.62 :
-    finesseTier === 'silver' ? 1.0 : 0.24;
-  const trivelaMultiplier =
-    trivelaTier === 'gold_plus' ? 2.0 :
-    trivelaTier === 'gold' ? 1.48 :
-    trivelaTier === 'silver' ? 1.0 : 0;
-  // In world space the boot's inside/outside contact determines spin direction;
-  // mirrored attacking directions are already accounted for by the player-facing foot.
-  const inwardSpinSign = strikingFoot === 'left' ? -1 : 1;
-  const spinY =
-    mode === 'finesse'
-      ? inwardSpinSign * (13 + clampedPower * 5.5) * finesseMultiplier
-      : mode === 'power'
-        ? (rng() - 0.5) * 0.55
-        : trivelaTier
-          ? -inwardSpinSign * (12 + clampedPower * 5) * trivelaMultiplier
-          : (rng() - 0.5) * 1.2;
-
-  // Project the cursor aim onto the goal line, then calculate how far the
-  // selected curl tier will move the ball before it reaches that plane.
   const toGoalX = targetGoalX - shooterX;
+  const attackDirection = Math.sign(toGoalX) || 1;
   const facingGoal = toGoalX * ax > 0 && Math.abs(ax) > 0.15;
   const projectedZ = facingGoal
     ? shooterZ + (az / ax) * toGoalX
-    : shooterZ + az * 8.0;
-  const desiredGoalZ = Math.max(
-    -HALF_GOAL_WIDTH * 0.94,
-    Math.min(HALF_GOAL_WIDTH * 0.94, projectedZ),
-  );
+    : shooterZ + az * 8;
+  const desiredGoalZ = Math.max(-HALF_GOAL_WIDTH * 0.94,
+    Math.min(HALF_GOAL_WIDTH * 0.94, projectedZ));
+  const lateralTarget = desiredGoalZ - shooterZ;
+  const goalDist = Math.hypot(toGoalX, lateralTarget) || 1;
 
-  const goalDist = Math.hypot(toGoalX, desiredGoalZ - shooterZ) || 1;
+  // eFootball-style Showtime trigger: finesse/controlled shot, 50%+ power,
+  // within 35 metres, with a deliberate lateral target to wrap the ball around.
+  const blitzCurler = mode === 'finesse' && clampedPower >= 0.5 &&
+    goalDist <= 35 && facingGoal && Math.abs(lateralTarget) >= 1;
+  const finesseMultiplier = finesseTier === 'gold_plus' ? 2.35 :
+    finesseTier === 'gold' ? 1.62 : finesseTier === 'silver' ? 1 : 0.24;
+  const trivelaMultiplier = trivelaTier === 'gold_plus' ? 2 :
+    trivelaTier === 'gold' ? 1.48 : trivelaTier === 'silver' ? 1 : 0;
+  const blitzTierMultiplier = finesseTier === 'gold_plus' ? 1.18 :
+    finesseTier === 'gold' ? 1.12 : finesseTier === 'silver' ? 1.05 : 1;
+  // The world-space sign mirrors for shots toward either goal and always bends toward the target.
+  const curveDirection = Math.sign(lateralTarget) || (shooterZ > 0 ? -1 : 1);
+  const spinY = mode === 'finesse'
+    ? attackDirection * curveDirection *
+      (blitzCurler ? (72 + clampedPower * 28) * blitzTierMultiplier :
+        (13 + clampedPower * 5.5) * finesseMultiplier)
+    : mode === 'power' ? (rng() - 0.5) * 0.55
+      : trivelaTier
+        ? -attackDirection * (strikingFoot === 'left' ? -1 : 1) *
+          (12 + clampedPower * 5) * trivelaMultiplier
+        : (rng() - 0.5) * 1.2;
+  const topSpin = blitzCurler ? (58 + clampedPower * 24) * blitzTierMultiplier : 0;
+
   const estimatedFlightTime = Math.max(0.35, Math.min(2.2, goalDist / baseSpeed));
-  const curveAcceleration = Math.max(-4.0, Math.min(4.0, spinY * 0.08));
-  const curveDecay = 0.36;
+  const curveAcceleration = Math.max(-8.5, Math.min(8.5, spinY * 0.085 * attackDirection));
+  const curveDecay = blitzCurler ? 0.55 : 0.36;
   const curveDisplacement = curveAcceleration / (curveDecay * curveDecay) *
-    (curveDecay * estimatedFlightTime -
-      (1 - Math.exp(-curveDecay * estimatedFlightTime)));
-  const launchGoalZ = Math.max(
-    -HALF_GOAL_WIDTH * 1.35,
-    Math.min(HALF_GOAL_WIDTH * 1.35, desiredGoalZ - curveDisplacement),
-  );
-
-  const toGoalZ = launchGoalZ - shooterZ;
-  const launchDistance = Math.hypot(toGoalX, toGoalZ) || 1;
+    (curveDecay * estimatedFlightTime - (1 - Math.exp(-curveDecay * estimatedFlightTime)));
+  const launchGoalZ = Math.max(-HALF_GOAL_WIDTH * 1.35,
+    Math.min(HALF_GOAL_WIDTH * 1.35, desiredGoalZ - curveDisplacement));
+  const launchDistance = Math.hypot(toGoalX, launchGoalZ - shooterZ) || 1;
   const gx = toGoalX / launchDistance;
-  const gz = toGoalZ / launchDistance;
+  const gz = (launchGoalZ - shooterZ) / launchDistance;
   const forwardDot = gx * ax + gz * az;
-  // Preserve deliberate far-post aim instead of pulling every shot back toward
-  // the centre of the goal; the goal-plane vector remains the stronger guide.
-  let dirX = forwardDot > 0.15 ? gx * 0.58 + ax * 0.42 : ax;
-  let dirZ = forwardDot > 0.15 ? gz * 0.58 + az * 0.42 : az;
+  let dirX = blitzCurler ? gx : forwardDot > 0.15 ? gx * 0.58 + ax * 0.42 : ax;
+  let dirZ = blitzCurler ? gz : forwardDot > 0.15 ? gz * 0.58 + az * 0.42 : az;
 
-  // Slight human variance reduced by shooting stat (safe for 100+ shooting) & Finesse/Trivela tier
-  const precisionMult =
-    mode === 'finesse' && finesseTier === 'gold_plus'
-      ? 0.22
-      : mode === 'finesse' && finesseTier === 'gold'
-        ? 0.4
-        : mode === 'finesse' && finesseTier === 'silver'
-          ? 0.68
-          : 1.0;
+  const precisionMult = mode === 'finesse' && finesseTier === 'gold_plus' ? 0.22 :
+    mode === 'finesse' && finesseTier === 'gold' ? 0.4 :
+    mode === 'finesse' && finesseTier === 'silver' ? 0.68 : 1;
   const clampedStatSpread = Math.max(4, 100 - Math.min(96, shootingStat));
-  const spread = (clampedStatSpread / 100) * 0.07 * precisionMult * (rng() - 0.5);
-  dirZ += spread;
+  dirZ += (clampedStatSpread / 100) * 0.07 * precisionMult * (rng() - 0.5);
   const norm = Math.hypot(dirX, dirZ) || 1;
   dirX /= norm;
   dirZ /= norm;
 
-  // Give every shot a real airborne flight toward the goal plane. Close-range
-  // strikes stay controlled; longer-range and power strikes get a higher, dipping arc.
   const shotFlightTime = Math.max(0.38, Math.min(1.85, launchDistance / Math.max(1, baseSpeed) * 1.05));
-  const targetBallHeight = mode === 'finesse' ? 1.08 : mode === 'power' ? 0.92 : 0.98;
+  const targetBallHeight = blitzCurler ? 1.12 : mode === 'finesse' ? 1.08 : mode === 'power' ? 0.92 : 0.98;
   const launchBallHeight = BALL_RADIUS + 0.08;
-  const ballisticLift = (
-    targetBallHeight - launchBallHeight + 0.5 * 9.81 * shotFlightTime * shotFlightTime
-  ) / shotFlightTime;
-  const loft = Math.max(
-    mode === 'power' ? 3.5 : 3.4,
-    Math.min(mode === 'finesse' ? 9.2 : 8.8, ballisticLift),
-  );
+  const topSpinAccel = Math.min(4.8, topSpin * 0.045);
+  const topSpinDecay = 0.42;
+  const topSpinDisplacement = topSpinAccel > 0
+    ? topSpinAccel / (topSpinDecay * topSpinDecay) *
+      (topSpinDecay * shotFlightTime - (1 - Math.exp(-topSpinDecay * shotFlightTime)))
+    : 0;
+  const ballisticLift = (targetBallHeight - launchBallHeight +
+    0.5 * 9.81 * shotFlightTime * shotFlightTime + topSpinDisplacement) / shotFlightTime;
+  const loft = Math.max(mode === 'power' ? 3.5 : 3.4,
+    Math.min(blitzCurler ? 11.8 : mode === 'finesse' ? 9.2 : 8.8, ballisticLift));
 
-  return {
-    vx: dirX * baseSpeed,
-    vy: loft,
-    vz: dirZ * baseSpeed,
-    spinY,
-  };
+  return { vx: dirX * baseSpeed, vy: loft, vz: dirZ * baseSpeed, spinY, topSpin, blitzCurler };
 }
 
 export interface SkillMoveProfile {
