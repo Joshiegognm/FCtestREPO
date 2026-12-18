@@ -1805,8 +1805,6 @@ export function computeShotVelocity(
     trivelaTier === 'gold_plus' ? 2.0 :
     trivelaTier === 'gold' ? 1.48 :
     trivelaTier === 'silver' ? 1.0 : 0;
-  const goalDirSign = targetGoalX > 0 ? 1 : -1;
-  const footCurveSign = strikingFoot === 'left' ? 1 : -1;
   // In world space the boot's inside/outside contact determines spin direction;
   // mirrored attacking directions are already accounted for by the player-facing foot.
   const inwardSpinSign = strikingFoot === 'left' ? -1 : 1;
