@@ -6,8 +6,10 @@ import {
   calculateQuickSellValue,
   calculateTeamChemistry,
   calculateTeamRating,
+  computeAcceleratedVelocity,
   computeAiTacticalAction,
   computeBestSwitchTarget,
+  computeBrakingLimitedSpeed,
   computeDribbleTouch,
   computeGkTarget,
   computePassTarget,
@@ -167,6 +169,24 @@ test('computePassTarget follows the mouse-selected teammate when cursor intent i
   const target = computePassTarget(0, 0, 1, 0, mates, 5, { x: 15, z: 14 });
   assert.ok(target !== null);
   assert.equal(target.targetIndex, 9);
+});
+
+test('player acceleration is bounded and braking speed respects stopping distance', () => {
+  const firstStep = computeAcceleratedVelocity(0, 0, 8, 0, 4.5, 0.02);
+  assert.ok(Math.hypot(firstStep.vx, firstStep.vz) <= 0.091);
+  assert.ok(firstStep.vx > 0 && firstStep.vx < 0.1, 'A footballer builds speed over time');
+
+  const turningStep = computeAcceleratedVelocity(4, 0, 0, 4, 5, 0.02);
+  assert.ok(Math.hypot(turningStep.vx - 4, turningStep.vz) <= 0.101,
+    'A sharp turn cannot instantly redirect the full velocity vector');
+
+  const brakingStep = computeAcceleratedVelocity(8, 0, 0, 0, 7.2, 0.02);
+  assert.ok(brakingStep.vx < 8 && brakingStep.vx > 7.85,
+    'Braking reduces speed progressively without reversing it');
+
+  const stoppingEnvelope = computeBrakingLimitedSpeed(8, 1, 6);
+  assert.ok(Math.abs(stoppingEnvelope - Math.sqrt(12)) < 0.0001);
+  assert.equal(computeBrakingLimitedSpeed(8, 0, 6), 0);
 });
 
 test('computeBestSwitchTarget favors goal-side defender and respects directional input', () => {
