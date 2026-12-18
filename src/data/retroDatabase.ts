@@ -21,10 +21,10 @@ const APPEARANCE_PRESETS: Record<string, PlayerAppearance> = {
 
 const LEFT_FOOTED_NAMES = new Set([
   'angel di maria', 'arjen robben', 'david silva', 'diego maradona',
-  'edinson cavani', 'gareth bale', 'hiroshi nakata', 'james rodriguez',
+  'gareth bale', 'james rodriguez',
   'lionel messi', 'marcelo', 'mesut ozil', 'mohamed salah',
   'robin van persie', 'roberto carlos', 'ryan giggs', 'rivaldo',
-  'stoichkov', 'alessandro del piero', 'recoba',
+  'stoichkov', 'recoba',
 ]);
 const TWO_FOOTED_NAMES = new Set(['santi cazorla', 'ousmane dembele']);
 
