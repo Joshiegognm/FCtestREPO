@@ -1304,8 +1304,10 @@ export class PlayCanvasMatchEngine {
     const moving = Math.hypot(player.vx, player.vz);
     this.updatePlayerFacing(player, faceTarget, dt, moving);
 
-    // Stride phase is distance-driven: about 2.2–2.6 full cycles/sec at match sprint speed.
-    player.stride += moving * dt * (2.75 + (sprinting && moving > 5.8 ? 0.18 : 0));
+    // Match the main-branch cadence: cadence rises only with sprint speed, not
+    // at a fixed treadmill rate when the player is jogging or changing direction.
+    const sprintFactor = clamp((moving - 5.8) / 3.6, 0, 1);
+    player.stride += moving * dt * (2.05 + sprintFactor * 0.62);
     // Keep the root planted on the turf: the hips, knees and ankles create the
     // running lift locally, instead of bouncing the whole footballer above the grass.
     let visualX = player.x;
@@ -1447,11 +1449,10 @@ export class PlayCanvasMatchEngine {
         }
         const aSpeed = Math.hypot(a.vx, a.vz);
         const bSpeed = Math.hypot(b.vx, b.vz);
-        const aLift = aSpeed > 1.1 ? Math.pow(Math.max(0, Math.sin(a.stride * 2)), 1.35) * Math.min(0.105, aSpeed * 0.014) : 0;
-        const bLift = bSpeed > 1.1 ? Math.pow(Math.max(0, Math.sin(b.stride * 2)), 1.35) * Math.min(0.105, bSpeed * 0.014) : 0;
-        // Keep the goalkeeper's visual-only full-extension offset while still resolving body-space collisions.
-        if (a.diveTimer <= 0) a.entity.setPosition(a.x, aLift, a.z);
-        if (b.diveTimer <= 0) b.entity.setPosition(b.x, bLift, b.z);
+        // Collision separation adjusts ground-plane coordinates only. Never reapply
+        // stride lift to the whole character after movePlayer has planted the root.
+        if (a.diveTimer <= 0) a.entity.setPosition(a.x, 0, a.z);
+        if (b.diveTimer <= 0) b.entity.setPosition(b.x, 0, b.z);
       }
     }
   }
