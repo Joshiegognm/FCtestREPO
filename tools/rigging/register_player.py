@@ -33,7 +33,7 @@ def main():
     if MANIFEST.is_file():
         manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     else:
-        manifest = {"version": 1, "standardHeightM": 1.84, "models": []}
+        manifest = {"version": 1, "standardHeightM": 1.94, "models": []}
 
     models = manifest.setdefault("models", [])
     entry = {
