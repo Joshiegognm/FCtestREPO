@@ -998,12 +998,14 @@ export class PlayCanvasMatchEngine {
     if (code === kb.switchPlayer || code === 'Tab') this.switchPlayer();
     if (code === kb.pass) {
       const type = this.heldKeys.has(kb.finesseMod) ? 'finesse-pass' : 'pass';
-      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'key');
+      if (this.chargingAction === 'finesse' && this.chargeSource === 'key') this.chargingAction = 'finesse-pass';
+      else if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'key');
       else this.requestPass(type);
     }
     if (code === kb.throughBall) {
       const type = this.heldKeys.has(kb.finesseMod) ? 'finesse-through' : 'through';
-      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'key');
+      if (this.chargingAction === 'finesse' && this.chargeSource === 'key') this.chargingAction = 'finesse-through';
+      else if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'key');
       else this.requestPass(type);
     }
 
@@ -1020,7 +1022,8 @@ export class PlayCanvasMatchEngine {
       this.beginCharge('power', 'key');
     } else if (code === kb.lobCross) {
       const type = this.heldKeys.has(kb.finesseMod) ? 'finesse-lob' : 'lob';
-      this.beginCharge(type, 'key');
+      if (this.chargingAction === 'finesse' && this.chargeSource === 'key') this.chargingAction = 'finesse-lob';
+      else this.beginCharge(type, 'key');
     }
 
     if (code === kb.tackle) {
@@ -1448,6 +1451,11 @@ export class PlayCanvasMatchEngine {
         const leadTime = clamp(runDistance / nominalSpeed * 0.72, 0, passType === 'through' ? 1.15 : 0.72);
         targetX = receiver.x + receiver.vx * leadTime;
         targetZ = receiver.z + receiver.vz * leadTime;
+        if (aimPoint) {
+          const cursorWeight = passType === 'through' ? 0.78 : passType === 'lob' ? 0.34 : 0.24;
+          targetX += (aimPoint.x - receiver.x) * cursorWeight;
+          targetZ += (aimPoint.z - receiver.z) * cursorWeight;
+        }
         if (passType === 'through') {
           targetX += attackSign * Math.min(2.2, leadTime * 1.8);
         }
@@ -2176,7 +2184,7 @@ export class PlayCanvasMatchEngine {
       this.ball.lastTouchTeam = 'home';
       this.ball.lastTouchPlayerName = user.card.shortName;
       if (wasAwayBall && interceptTier) {
-        this.triggerPlayStyleFlash('INTERCEPT', interceptTier, '#14b8a6');
+        this.triggerPlayStyleFlash('INTERCEPT', interceptTier, '#14b8a6', 'intercept', user);
         this.spawnParticles(this.ball.x, 0.2, this.ball.z, interceptTier === 'gold_plus' ? 12 : 8, 0x14b8a6, 4.4);
       }
     } else if (
