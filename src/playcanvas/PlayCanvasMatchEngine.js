@@ -940,7 +940,10 @@ export class PlayCanvasMatchEngine {
         ? 'lob'
         : this.heldKeys.has(this.keyBindings.throughBall) ? 'through' : 'pass';
       const type = this.heldKeys.has(this.keyBindings.finesseMod) ? 'finesse-' + baseType : baseType;
-      if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'mouse-left');
+      if (this.chargingAction === 'finesse' && this.chargeSource === 'key') {
+        this.chargingAction = type.startsWith('finesse-') ? type : 'finesse-' + baseType;
+        this.chargeSource = 'mouse-left';
+      } else if (user && (this.owner === user || this.canUserPlayBall(user))) this.beginCharge(type, 'mouse-left');
       else this.requestPass(type);
       return;
     }
@@ -2806,12 +2809,13 @@ export class PlayCanvasMatchEngine {
     const worldPosition = player.entity.getPosition().clone();
     worldPosition.y += 2.28;
     const screenPosition = new pc.Vec3();
+    const viewPosition = new pc.Vec3();
     camera.worldToScreen(worldPosition, screenPosition);
-    const scaleX = bounds.width / Math.max(1, this.canvas.width);
-    const scaleY = bounds.height / Math.max(1, this.canvas.height);
-    const left = screenPosition.x * scaleX;
-    const top = screenPosition.y * scaleY;
-    const visible = Number.isFinite(left) && Number.isFinite(top) &&
+    camera.viewMatrix.transformPoint(worldPosition, viewPosition);
+    // worldToScreen already returns CSS pixels relative to the canvas element.
+    const left = screenPosition.x;
+    const top = screenPosition.y;
+    const visible = viewPosition.z < 0 && Number.isFinite(left) && Number.isFinite(top) &&
       left >= -80 && left <= bounds.width + 80 && top >= -70 && top <= bounds.height + 30;
     badge.style.display = visible ? 'flex' : 'none';
     if (visible) {
