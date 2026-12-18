@@ -814,7 +814,7 @@ export function stepBallPhysics(ball: BallState, dt: number, weather: MatchWeath
       ball.vz += nz * curveAccel * stepDt;
       ball.spinY *= Math.exp(-(airborne ? 0.55 : 1.2) * stepDt);
     } else {
-      ball.spinY *= -0.0 + Math.exp(-1.9 * stepDt);
+      ball.spinY *= Math.exp(-1.9 * stepDt);
     }
 
     // Forward topspin makes a controlled curler dip sharply after its flight apex.
