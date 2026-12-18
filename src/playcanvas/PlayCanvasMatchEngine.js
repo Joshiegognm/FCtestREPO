@@ -2144,8 +2144,10 @@ export class PlayCanvasMatchEngine {
           soundEngine.playKick(0.7);
           this.syncBall();
         } else if (decision.action === 'shoot') {
-          const aimDx = goalX - player.x;
-          const aimDz = decision.aimCornerZ - player.z;
+          const shotOriginX = player.x + Math.cos(player.facing) * 0.75;
+          const shotOriginZ = player.z + Math.sin(player.facing) * 0.75;
+          const aimDx = goalX - shotOriginX;
+          const aimDz = decision.aimCornerZ - shotOriginZ;
           const finesseTier = getPlayStyleTier(player.card.playstyles || [], 'finesse');
           const blitzCurlerTier = getPlayStyleTier(player.card.playstyles || [], 'blitz_curler');
           const powerTier = getPlayStyleTier(player.card.playstyles || [], 'powershot');
@@ -2153,7 +2155,7 @@ export class PlayCanvasMatchEngine {
             ? 'power'
             : blitzCurlerTier || finesseTier || Math.random() > 0.5 ? 'finesse' : 'normal';
           const shot = computeShotVelocity(
-            player.x, player.z, goalX, aimDx, aimDz,
+            shotOriginX, shotOriginZ, goalX, aimDx, aimDz,
             0.72 + Math.random() * 0.24,
             player.card.stats.sho,
             shotMode,
@@ -2167,9 +2169,9 @@ export class PlayCanvasMatchEngine {
           this.lastShotWasBlitzCurler = Boolean(shot.blitzCurler);
           this.lastShotPlayerName = player.card.shortName;
           this.owner = null;
-          this.ball.x = player.x + Math.cos(player.facing) * 0.75;
+          this.ball.x = shotOriginX;
           this.ball.y = BALL_RADIUS + 0.08;
-          this.ball.z = player.z + Math.sin(player.facing) * 0.75;
+          this.ball.z = shotOriginZ;
           this.ball.vx = shot.vx;
           this.ball.vy = shot.vy;
           this.ball.vz = shot.vz;
