@@ -18,6 +18,7 @@ import {
   KeyBindings,
   MatchConfig,
   MatchStats,
+  MatchWeather,
   PackType,
   TournamentState,
   UltimateTeamState,
@@ -26,11 +27,13 @@ import {
   loadCameraPreset,
   loadKeyBindings,
   loadMuted,
+  loadWeather,
   loadTournament,
   loadUltimateTeam,
   saveCameraPreset,
   saveKeyBindings,
   saveMuted,
+  saveWeather,
   saveTournament,
   saveUltimateTeam,
 } from './utils/storage';
@@ -81,6 +84,7 @@ export default function App() {
   const [returnScreenAfterControls, setReturnScreenAfterControls] = useState<AppScreen>('title');
   const [keyBindings, setKeyBindings] = useState<KeyBindings>(() => loadKeyBindings());
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>(() => loadCameraPreset());
+  const [weather, setWeather] = useState<MatchWeather>(() => loadWeather());
   const [muted, setMuted] = useState<boolean>(() => {
     const m = loadMuted();
     soundEngine.setMuted(m);
@@ -90,7 +94,7 @@ export default function App() {
   const [ut, setUt] = useState<UltimateTeamState>(() => loadUltimateTeam());
   const [tournament, setTournament] = useState<TournamentState | null>(() => loadTournament());
 
-  const [activeMatch, setActiveMatch] = useState<MatchConfig>(DEFAULT_MATCH_CONFIG);
+  const [activeMatch, setActiveMatch] = useState<MatchConfig>(() => ({ ...DEFAULT_MATCH_CONFIG, weather: loadWeather() }));
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [finalStats, setFinalStats] = useState<MatchStats | null>(null);
   const [lastRewards, setLastRewards] = useState<{ coins: number; tp: number; pack: PackType | null }>({
@@ -108,6 +112,15 @@ export default function App() {
   tournamentRef.current = tournament;
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  const keyBindingsRef = useRef(keyBindings);
+  keyBindingsRef.current = keyBindings;
+  const cameraPresetRef = useRef(cameraPreset);
+  cameraPresetRef.current = cameraPreset;
+
+  const handleChangeWeather = useCallback((next: MatchWeather) => {
+    setWeather(next);
+    saveWeather(next);
+  }, []);
 
   const updateUtState = useCallback((next: UltimateTeamState) => {
     setUt(next);
@@ -202,6 +215,7 @@ export default function App() {
       document.body.dataset.state = 'walkout';
     } else if (screen === 'playing') {
       document.body.dataset.state = 'playing';
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
     } else if (screen === 'paused') {
       document.body.dataset.state = 'paused';
     } else if (screen === 'gameover') {
@@ -211,11 +225,11 @@ export default function App() {
     }
   }, [screen]);
 
-  // Mount the PlayCanvas match engine once
-  useEffect(() => {
+  // Create WebGL only when a match starts or ?autostart=1 is requested.
+  const ensureEngine = useCallback(() => {
+    if (engineRef.current) return engineRef.current;
     const container = canvasMountRef.current;
-    if (!container) return;
-
+    if (!container) return null;
     const engine = new PlayCanvasMatchEngine(
       container,
       {
@@ -224,26 +238,34 @@ export default function App() {
         onPauseToggle: handlePauseToggle,
         onWalkoutComplete: handleWalkoutComplete,
       },
-      keyBindings,
-      cameraPreset,
+      keyBindingsRef.current,
+      cameraPresetRef.current,
     );
     engineRef.current = engine;
+    return engine;
+  }, [handleMatchEnd, handlePauseToggle, handleWalkoutComplete]);
 
-    // Load default teams onto pitch for live Title Screen exhibition tour
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const autostart = params.get('autostart') === '1';
-
-    engine.loadMatch(DEFAULT_MATCH_CONFIG, autostart);
-    if (autostart) {
+    if (params.get('autostart') === '1') {
+      const weatherParam = params.get('weather');
+      const bootWeather: MatchWeather =
+        weatherParam === 'rain' || weatherParam === 'snow' || weatherParam === 'sunny'
+          ? weatherParam
+          : weather;
+      const config = { ...DEFAULT_MATCH_CONFIG, weather: bootWeather };
+      setWeather(bootWeather);
+      saveWeather(bootWeather);
+      setActiveMatch(config);
+      ensureEngine()?.loadMatch(config, true);
       setScreen('walkout');
-    } else {
-      engine.setMode('title');
     }
 
     return () => {
-      engine.dispose();
+      engineRef.current?.dispose();
       engineRef.current = null;
     };
+    // Refs provide the current settings without recreating the engine.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -279,14 +301,15 @@ export default function App() {
   }, [cycleCamera, toggleMute]);
 
   const startMatch = useCallback((config: MatchConfig) => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-    setActiveMatch(config);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const matchConfig: MatchConfig = { ...config, weather: config.weather ?? weather };
+    setActiveMatch(matchConfig);
     setFinalStats(null);
     setScreen('walkout');
-    engineRef.current?.loadMatch(config, true);
-  }, []);
+    const engine = ensureEngine();
+    engine?.loadMatch(matchConfig, true);
+    engine?.setMode('walkout');
+  }, [ensureEngine, weather]);
 
   const handleQuickKickOff = useCallback(() => {
     startMatch(DEFAULT_MATCH_CONFIG);
@@ -294,6 +317,7 @@ export default function App() {
 
   const handleSaveKeyBindings = useCallback((next: KeyBindings) => {
     setKeyBindings(next);
+    keyBindingsRef.current = next;
     saveKeyBindings(next);
     engineRef.current?.updateKeyBindings(next);
   }, []);
@@ -304,7 +328,11 @@ export default function App() {
       <div
         ref={canvasMountRef}
         data-testid="stadium-canvas-container"
-        className="absolute inset-0 w-full h-full"
+        className={
+          screen === 'walkout' || screen === 'playing' || screen === 'paused'
+            ? 'absolute inset-0 w-full h-full'
+            : 'hidden'
+        }
       />
 
       {screen === 'title' && (
@@ -328,6 +356,8 @@ export default function App() {
         <ClubTournamentModal
           initialTab={screen === 'tournaments' ? 'tournaments' : 'kickoff'}
           tournament={tournament}
+          weather={weather}
+          onChangeWeather={handleChangeWeather}
           onUpdateTournament={updateTournamentState}
           onStartMatch={startMatch}
           onClose={() => setScreen('title')}
@@ -347,6 +377,8 @@ export default function App() {
           ut={ut}
           onUpdateUt={updateUtState}
           onStartFutMatch={startMatch}
+          weather={weather}
+          onChangeWeather={handleChangeWeather}
           onClose={() => setScreen('title')}
         />
       )}
@@ -365,6 +397,7 @@ export default function App() {
           homeClub={activeMatch.homeClub}
           awayClub={activeMatch.awayClub}
           cameraPreset={cameraPreset}
+          weather={activeMatch.weather ?? weather}
           muted={muted}
           keyBindings={keyBindings}
           onCycleCamera={cycleCamera}
@@ -394,7 +427,6 @@ export default function App() {
           }}
           onRestart={() => startMatch(activeMatch)}
           onQuitToMenu={() => {
-            engineRef.current?.loadMatch(DEFAULT_MATCH_CONFIG, false);
             engineRef.current?.setMode('title');
             setScreen('title');
           }}
@@ -410,7 +442,6 @@ export default function App() {
           packEarned={lastRewards.pack}
           onPlayAgain={() => startMatch(activeMatch)}
           onReturnHub={() => {
-            engineRef.current?.loadMatch(DEFAULT_MATCH_CONFIG, false);
             engineRef.current?.setMode('title');
             if (activeMatch.mode === 'ultimate_team') {
               setScreen('ultimate_team');
