@@ -1209,7 +1209,7 @@ test('Iconics event pack guarantees ATT, MID and DEF and stays in the 101–106 
   assert.equal(new Set(cards.map((card) => card.id)).size, cards.length);
   assert.equal(ICONICS_EVENT_CARDS.length, 56);
   const youngEditions = ICONICS_EVENT_CARDS.filter((card) => card.eventEdition === 'young');
-  assert.equal(youngEditions.length, 12);
+  assert.equal(youngEditions.length, 13);
   assert.ok(youngEditions.every((card) => card.ovr >= 101 && card.ovr <= 103));
   assert.ok(ICONICS_EVENT_CARDS.every((card) => card.rarity === 'iconics'));
 });
