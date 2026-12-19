@@ -108,6 +108,26 @@ const RARITY_STYLES: Record<
     badgeBg: 'bg-pink-400/25 text-pink-200',
     isEvent: true,
   },
+  iconics: {
+    bg: 'bg-gradient-to-b from-[#f5f0df] via-[#1a1a1c] to-[#050505]',
+    border: 'border-[#d8c28a]',
+    accent: '#e7d7ad',
+    text: 'text-[#fff9e8]',
+    label: 'ICONICS',
+    jerseyFill: '#101014',
+    badgeBg: 'bg-[#d8c28a]/25 text-[#fff2cf]',
+    isEvent: true,
+  },
+  tropical_splash: {
+    bg: 'bg-gradient-to-b from-[#0d9693] via-[#064c5a] to-[#041c29]',
+    border: 'border-[#7af0d7]',
+    accent: '#fce28d',
+    text: 'text-[#e8fff9]',
+    label: 'TROPICAL',
+    jerseyFill: '#07a5a0',
+    badgeBg: 'bg-[#5de7d1]/25 text-[#d2fff6]',
+    isEvent: true,
+  },
 };
 
 function renderEventWatermark(rarity: PlayerCard['rarity']) {
@@ -144,6 +164,26 @@ function renderEventWatermark(rarity: PlayerCard['rarity']) {
         <circle cx="24" cy="24" r="2.2" fill="#facc15" />
         <circle cx="78" cy="26" r="2.2" fill="#38bdf8" />
         <circle cx="74" cy="96" r="2.2" fill="#f472b6" />
+      </svg>
+    );
+  }
+  if (rarity === 'iconics') {
+    return (
+      <svg viewBox="0 0 100 120" className="absolute inset-0 w-full h-full opacity-25 pointer-events-none" aria-hidden="true">
+        <path d="M16 105 C4 82 10 52 30 33 C26 56 31 79 45 98" fill="none" stroke="#e5d2a0" strokeWidth="2" />
+        <path d="M84 105 C96 82 90 52 70 33 C74 56 69 79 55 98" fill="none" stroke="#e5d2a0" strokeWidth="2" />
+        <path d="M30 74 Q50 62 70 74 M27 56 Q50 45 73 56 M35 36 Q50 25 65 36" fill="none" stroke="#e5d2a0" strokeWidth="1.2" />
+        <path d="M50 8 L56 20 L70 22 L60 32 L62 46 L50 39 L38 46 L40 32 L30 22 L44 20 Z" fill="none" stroke="#f9f2df" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (rarity === 'tropical_splash') {
+    return (
+      <svg viewBox="0 0 100 120" className="absolute inset-0 w-full h-full opacity-25 pointer-events-none" aria-hidden="true">
+        <circle cx="50" cy="38" r="19" fill="none" stroke="#ffe99c" strokeWidth="1.8" />
+        <path d="M5 78 Q24 65 43 78 T81 78 T119 78 M-6 92 Q13 79 32 92 T70 92 T108 92" fill="none" stroke="#65f1d5" strokeWidth="2" />
+        <path d="M18 78 Q25 58 14 43 Q30 48 34 62 Q36 44 50 35 Q49 55 39 69 Q54 57 67 61 Q51 78 36 80" fill="none" stroke="#b8f39a" strokeWidth="1.8" />
+        <path d="M79 79 Q87 58 77 45 Q92 49 96 63 Q96 46 109 39 Q108 57 99 69" fill="none" stroke="#b8f39a" strokeWidth="1.8" />
       </svg>
     );
   }
