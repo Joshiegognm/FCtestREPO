@@ -1077,7 +1077,7 @@ export const TROPICAL_SPLASH_EVENT_CARDS: PlayerCard[] = [
   { ...makePlayer('evt_tropical_james', 'James Rodriguez', 'CAM', 'COL', 'Colombia', 'Premier League', 'Everton', 'EVE', '2020/21', 100, [91, 104, 112, 105, 51, 74], 19, 'mediterranean', 5, 'tropical_splash', [
     { id: 'field_general', tier: 'gold' }, { id: 'joga_bonito', tier: 'gold' },
   ]), eventId: 'tropical_splash' },
-  { ...makePlayer('evt_tropical_caicedo', 'Moises Caicedo', 'CDM', 'ECU', 'Ecuador', 'Premier League', 'Chelsea', 'CHE', '2024/25', 102, [102, 80, 104, 103, 110, 105], 25, 'afroDark', 3, 'tropical_splash', [
+  { ...makePlayer('evt_tropical_caicedo', 'Moises Caicedo', 'CDM', 'ECU', 'Ecuador', 'Premier League', 'Chelsea', 'CHE', '2025/26', 102, [102, 80, 104, 103, 110, 105], 25, 'afroDark', 3, 'tropical_splash', [
     { id: 'island_engine', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold' },
   ]), eventId: 'tropical_splash' },
 
@@ -1088,16 +1088,16 @@ export const TROPICAL_SPLASH_EVENT_CARDS: PlayerCard[] = [
   { ...makePlayer('evt_tropical_haaland', 'Erling Haaland', 'ST', 'NOR', 'Norway', 'Premier League', 'Man City', 'MCI', '2022/23', 105, [118, 121, 93, 108, 46, 119], 9, 'nordicBlonde', 4, 'tropical_splash', [
     { id: 'aerial_threat', tier: 'gold_plus' }, { id: 'island_engine', tier: 'gold' },
   ]), eventId: 'tropical_splash' },
-  { ...makePlayer('evt_tropical_foden', 'Phil Foden', 'RW', 'ENG', 'England', 'Premier League', 'Man City', 'MCI', '2023/24', 104, [110, 103, 108, 116, 61, 81], 47, 'euroLight', 5, 'tropical_splash', [
+  { ...makePlayer('evt_tropical_foden', 'Phil Foden', 'RW', 'ENG', 'England', 'Premier League', 'Man City', 'MCI', '2025/26', 104, [110, 103, 108, 116, 61, 81], 47, 'euroLight', 5, 'tropical_splash', [
     { id: 'joga_bonito', tier: 'gold' }, { id: 'silk_touch', tier: 'gold' },
   ]), eventId: 'tropical_splash' },
   { ...makePlayer('evt_tropical_palmer', 'Cole Palmer', 'CAM', 'ENG', 'England', 'Premier League', 'Chelsea', 'CHE', '2024/25', 104, [101, 114, 109, 111, 62, 91], 20, 'euroLight', 4, 'tropical_splash', [
     { id: 'field_general', tier: 'gold' }, { id: 'finesse', tier: 'gold_plus' },
   ]), eventId: 'tropical_splash' },
-  { ...makePlayer('evt_tropical_james', 'Reece James', 'RB', 'ENG', 'England', 'Premier League', 'Chelsea', 'CHE', '2020/21', 101, [105, 82, 97, 99, 106, 108], 24, 'euroLight', 3, 'tropical_splash', [
+  { ...makePlayer('evt_tropical_reece_james', 'Reece James', 'RB', 'ENG', 'England', 'Premier League', 'Chelsea', 'CHE', '2025/26', 101, [105, 82, 97, 99, 106, 108], 24, 'euroLight', 3, 'tropical_splash', [
     { id: 'island_engine', tier: 'gold' }, { id: 'bruiser', tier: 'gold' },
   ]), eventId: 'tropical_splash' },
-  { ...makePlayer('evt_tropical_bruno', 'Bruno Fernandes', 'CAM', 'POR', 'Portugal', 'Premier League', 'Manchester Utd', 'MUN', '2020/21', 103, [98, 112, 115, 110, 72, 93], 18, 'mediterranean', 4, 'tropical_splash', [
+  { ...makePlayer('evt_tropical_bruno', 'Bruno Fernandes', 'CAM', 'POR', 'Portugal', 'Premier League', 'Manchester Utd', 'MUN', '2025/26', 103, [98, 112, 115, 110, 72, 93], 18, 'mediterranean', 4, 'tropical_splash', [
     { id: 'field_general', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold' },
   ]), eventId: 'tropical_splash' },
   { ...makePlayer('evt_tropical_rashford', 'Marcus Rashford', 'LW', 'ENG', 'England', 'Premier League', 'Manchester Utd', 'MUN', '2022/23', 102, [116, 106, 93, 107, 42, 92], 10, 'afroDark', 4, 'tropical_splash', [
