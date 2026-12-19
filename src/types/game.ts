@@ -142,6 +142,7 @@ export interface PlayerCard {
   appearance: PlayerAppearance;
   eventId?: PackEventId;
   eventCategory?: 'ATT' | 'MID' | 'DEF';
+  eventEdition?: 'young' | 'prime';
   playstyles?: PlayerPlayStyle[];
   level?: number;
 }
