@@ -325,7 +325,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
             {card.shortName}
           </div>
           <div className="text-[8px] opacity-80 truncate">
-            {st.isEvent ? st.label : card.eraSeason}
+            {card.eventEdition === 'young' ? 'YOUNG ICON' : st.isEvent ? st.label : card.eraSeason}
           </div>
         </div>
       </button>
@@ -374,6 +374,11 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
         <div className="text-[11px] font-medium opacity-80 truncate">
           {card.clubName} · {card.skillMoves}★ SM
         </div>
+        {card.eventEdition === 'young' && (
+          <div className="mt-1 inline-flex items-center rounded-full border border-[#e4d1a0]/70 bg-black/35 px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.18em] text-[#f6e7bd]">
+            Young Icon · Early Career
+          </div>
+        )}
         <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-wider mt-1">
           <span className="opacity-70">Preferred foot</span>
           <span>{(card.preferredFoot || 'right') === 'both' ? 'Both' : (card.preferredFoot || 'right') === 'left' ? 'Left' : 'Right'}</span>
