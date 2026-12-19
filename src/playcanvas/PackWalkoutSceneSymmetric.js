@@ -34,21 +34,27 @@ const ease = (value) => {
  */
 export class PlayCanvasSymmetricPackWalkoutScene extends BaseWalkoutScene {
   buildScene() {
+    const isIconics = this.eventTheme === 'iconics';
+    const isTropical = this.eventTheme === 'tropical_splash';
     const accentHex = this.theme[1];
     const baseHex = this.theme[0];
-    const floor = sceneMaterial('#050d19');
-    const metal = sceneMaterial('#101e31', true);
-    const trim = sceneMaterial(accentHex, true);
-    const glow = sceneMaterial(baseHex, true);
-    const softGlow = sceneMaterial(accentHex, true);
-    const seatA = sceneMaterial('#17283c');
-    const seatB = sceneMaterial('#223951');
+    const floor = sceneMaterial(isIconics ? '#07080b' : isTropical ? '#063846' : '#050d19');
+    const metal = sceneMaterial(isIconics ? '#171719' : isTropical ? '#0a4650' : '#101e31', true);
+    const trim = sceneMaterial(isIconics ? '#d9c17f' : isTropical ? '#f7dc7e' : accentHex, true);
+    const glow = sceneMaterial(isIconics ? '#f4efdf' : isTropical ? '#22cdbb' : baseHex, true);
+    const softGlow = sceneMaterial(isIconics ? '#ffffff' : isTropical ? '#ff9375' : accentHex, true);
+    const seatA = sceneMaterial(isIconics ? '#141416' : isTropical ? '#075460' : '#17283c');
+    const seatB = sceneMaterial(isIconics ? '#252321' : isTropical ? '#0a6b66' : '#223951');
     const eventMaterials = [trim, glow, softGlow];
+    const runwayMaterial = sceneMaterial(isIconics ? '#141311' : isTropical ? '#d8c18a' : baseHex);
+    const clothMaterial = sceneMaterial('#f7f2e5');
+    const palmWood = sceneMaterial('#6a492a');
+    const palmLeaf = sceneMaterial('#159b77', true);
 
     // A single central runway and circular reveal platform establish the axis.
     this.addPrimitive('Walkout arena floor', 'box', floor, this.app.root,
       [0, -0.32, -1.3], [42, 0.55, 38]);
-    this.addPrimitive('Central event runway', 'box', glow, this.app.root,
+    this.addPrimitive('Central event runway', 'box', runwayMaterial, this.app.root,
       [0, 0.015, -4.4], [4.25, 0.08, 23]);
     this.addPrimitive('Central reveal platform', 'cylinder', metal, this.app.root,
       [0, 0.12, 0.75], [5.9, 0.32, 5.9]);
@@ -141,6 +147,67 @@ export class PlayCanvasSymmetricPackWalkoutScene extends BaseWalkoutScene {
     this.addPrimitive('Centre crest right wing', 'box', softGlow, this.app.root,
       [0.92, 5.68, 0.65], [0.1, 0.42, 0.1]);
 
+    if (isIconics) {
+      // Iconics: black marble, royal-white silk drapes and restrained gold
+      // architecture create a ceremonial hall around the central card axis.
+      for (const side of [-1, 1]) {
+        const column = this.addPrimitive('Iconics gold ceremonial column ' + side,
+          'cylinder', trim, this.app.root, [side * 5.45, 2.85, 0.3], [0.28, 5.7, 0.28]);
+        this.addPrimitive('Iconics column foot ' + side, 'cylinder', trim,
+          this.app.root, [side * 5.45, 0.18, 0.3], [0.62, 0.20, 0.62]);
+        const cloth = this.addPrimitive('Iconics royal-white silk drape ' + side,
+          'box', clothMaterial, this.app.root, [side * 6.65, 3.0, -0.55], [1.2, 5.2, 0.10]);
+        cloth.setEulerAngles(0, 0, side * -5.5);
+        const goldFold = this.addPrimitive('Iconics gold silk fold ' + side,
+          'box', trim, this.app.root, [side * 6.0, 3.15, -0.35], [0.07, 4.9, 0.08]);
+        goldFold.setEulerAngles(0, 0, side * -5.5);
+      }
+      this.addPrimitive('Iconics royal lintel', 'box', trim, this.app.root,
+        [0, 6.15, 0.45], [11.5, 0.16, 0.20]);
+      this.addPrimitive('Iconics white inner lintel', 'box', clothMaterial, this.app.root,
+        [0, 5.97, 0.45], [8.5, 0.065, 0.12]);
+      this.addPrimitive('Iconics silk stage runner', 'box', clothMaterial, this.app.root,
+        [0, 0.075, 0.72], [3.5, 0.05, 6.8]);
+    }
+
+    if (isTropical) {
+      // Tropical Splash: lagoon water, warm sand and paired palms frame the
+      // walkout without obscuring the card or increasing the crowd draw cost.
+      const lagoon = sceneMaterial('#087e87', true);
+      const sand = sceneMaterial('#e6cd91');
+      this.addPrimitive('Tropical lagoon stage pool', 'box', lagoon, this.app.root,
+        [0, -0.005, 0.45], [30, 0.055, 15]);
+      this.addPrimitive('Tropical sand runway inset', 'box', sand, this.app.root,
+        [0, 0.055, -4.3], [3.35, 0.045, 21]);
+      for (const side of [-1, 1]) {
+        for (let palm = 0; palm < 2; palm += 1) {
+          const x = side * (7.5 + palm * 1.05);
+          const z = 1.0 - palm * 7.4;
+          this.addPrimitive('Tropical palm trunk ' + side + ' ' + palm,
+            'cylinder', palmWood, this.app.root, [x, 2.0, z], [0.20, 4.0, 0.20]);
+          for (let leaf = 0; leaf < 4; leaf += 1) {
+            const angle = -64 + leaf * 42;
+            const radians = angle * Math.PI / 180;
+            const leafEntity = this.addPrimitive('Tropical palm frond ' + side + ' ' + palm + ' ' + leaf,
+              'box', palmLeaf, this.app.root,
+              [x + Math.sin(radians) * 1.0, 4.0 + Math.cos(radians) * 0.22, z],
+              [0.16, 0.07, 2.45]);
+            leafEntity.setEulerAngles(0, side * (angle - 90), side * (angle * 0.28));
+          }
+        }
+        for (let wave = 0; wave < 4; wave += 1) {
+          this.addPrimitive('Tropical water ripple ' + side + ' ' + wave,
+            'box', softGlow, this.app.root,
+            [side * (5.25 + wave * 0.28), 0.105, -9.2 + wave * 5.7],
+            [0.07, 0.035, 2.4]);
+        }
+      }
+      this.addPrimitive('Tropical sun halo', 'torus', trim, this.app.root,
+        [0, 5.15, -10.3], [2.2, 0.06, 2.2]);
+      this.addPrimitive('Tropical coral centre crest', 'box', softGlow, this.app.root,
+        [0, 5.55, -10.25], [1.2, 0.11, 0.12]);
+    }
+
     const infoCanvas = this.createTextureCanvas(1024, 512);
     this.infoCanvas = infoCanvas;
     this.infoTexture = this.makeCanvasTexture(infoCanvas);
@@ -156,11 +223,12 @@ export class PlayCanvasSymmetricPackWalkoutScene extends BaseWalkoutScene {
     this.cardMaterial = this.makeCanvasMaterial(this.cardTexture);
     this.cardRoot = new pc.Entity('Central 3D player card');
     this.app.root.addChild(this.cardRoot);
-    this.cardRoot.setPosition(0, 2.12, 0.9);
+    this.cardRoot.setPosition(0, 2.18, 0.9);
+    const cardBackingMaterial = sceneMaterial(isIconics ? '#08090b' : isTropical ? '#06414a' : '#111827', true);
     this.cardBack = this.addPrimitive('Central player card backing', 'box',
-      sceneMaterial('#111827', true), this.cardRoot, [0, 0, -0.045], [2.62, 3.92, 0.09]);
+      cardBackingMaterial, this.cardRoot, [0, 0, -0.055], [2.98, 4.48, 0.11]);
     this.cardFace = this.addPrimitive('Central player card face', 'box',
-      this.cardMaterial, this.cardRoot, [0, 0, 0.012], [2.58, 3.88, 0.035]);
+      this.cardMaterial, this.cardRoot, [0, 0, 0.012], [2.92, 4.42, 0.035]);
     this.cardRoot.enabled = false;
 
     // Sparkles are authored as mirrored pairs to preserve the centreline.
@@ -248,9 +316,10 @@ export class PlayCanvasSymmetricPackWalkoutScene extends BaseWalkoutScene {
       this.infoBoard.enabled = false;
       this.drawCardFace();
       this.cardRoot.enabled = true;
-      this.cardRoot.setPosition(0, 2.12, 0.9);
-      this.cardRoot.setLocalScale(0.58, 0.58, 0.58);
-      this.cardRoot.setEulerAngles(0, 164, 0);
+      this.cardRoot.setPosition(0, 2.18, 0.9);
+      this.cardRoot.setLocalScale(0.68, 0.68, 0.68);
+      this.cardRoot.setEulerAngles(0, 174, 0);
+      this.camera.camera.fov = 36;
     } else {
       this.infoBoard.enabled = false;
       this.cardRoot.enabled = false;
@@ -266,11 +335,13 @@ export class PlayCanvasSymmetricPackWalkoutScene extends BaseWalkoutScene {
     const approach = ease(this.elapsed / 5.8);
     if (this.stage === 'card') {
       const reveal = ease(this.stageElapsed / 1.2);
-      this.camera.setPosition(0, 3.95, 10.15 - reveal * 0.7);
-      this.camera.lookAt(0, 2.08, 0.9);
-      this.cardRoot.setPosition(0, 2.12 + reveal * 0.08, 0.9);
-      this.cardRoot.setEulerAngles(0, 164 * (1 - reveal), Math.sin(this.stageElapsed * 1.4) * 0.6);
-      const scale = 0.58 + reveal * 0.42;
+      // A straight-on, near-eye-level reveal keeps the card genuinely centred
+      // and large enough to dominate the frame instead of floating in the tunnel.
+      this.camera.setPosition(0, 2.32, 8.2);
+      this.camera.lookAt(0, 2.18, 0.9);
+      this.cardRoot.setPosition(0, 2.18, 0.9);
+      this.cardRoot.setEulerAngles(0, 174 * (1 - reveal), Math.sin(this.stageElapsed * 1.1) * 0.25);
+      const scale = 0.68 + reveal * 0.32;
       this.cardRoot.setLocalScale(scale, scale, scale);
     } else {
       this.camera.setPosition(0, 4.75 - approach * 0.75, 19.5 - approach * 11.8);
