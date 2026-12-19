@@ -214,6 +214,8 @@ test('pass trajectories distinguish ground, through and lofted deliveries', () =
   const lob = computePassVelocity(30, 0, 0.75, 90, 'lob');
   const curledGround = computePassVelocity(30, 0, 0.75, 90, 'pass', 8);
   const curled = computePassVelocity(30, 0, 0.75, 90, 'lob', 8);
+  const longLob = computePassVelocity(65, 0, 0.75, 90, 'lob');
+  const longLobApex = (longLob.vy * longLob.vy) / (2 * 9.81);
 
   assert.ok(ground.vy < 0.1, 'Ground pass should stay on the turf');
   assert.ok(ground.vx > 8 && ground.vx < 22, 'Ground pass speed should stay within a football range');
@@ -221,6 +223,8 @@ test('pass trajectories distinguish ground, through and lofted deliveries', () =
   assert.equal(through.vy, 0, 'Driven through balls should stay low instead of floating past the receiver');
   assert.ok(lob.vy > 5 && lob.vy < 14, 'Lob should have a controlled ballistic arc');
   assert.ok(lob.flightTime > 1 && lob.flightTime < 2.5);
+  assert.ok(longLobApex < 6.5, 'long lobs should stay below the high stadium roof line');
+  assert.ok(longLob.vx <= 35, 'long lobs should remain within a controlled launch speed');
   assert.ok(curledGround.spinY > 0 && curledGround.vz < 0, 'Ground finesse pass should pre-bias for a controlled turf curve');
   assert.ok(curled.spinY > 0 && curled.vz < 0, 'Lofted curve should pre-bias against the expected Magnus bend');
 });

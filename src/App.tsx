@@ -314,6 +314,19 @@ export default function App() {
 
   const startMatch = useCallback((config: MatchConfig) => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+
+    // The gameover renderer has autoRender disabled. Recreate it for Play Again
+    // instead of attempting to resume its frozen end-of-match scene.
+    if (screenRef.current === 'gameover') {
+      try {
+        engineRef.current?.dispose();
+      } catch (error) {
+        console.warn('Previous match renderer cleanup failed:', error);
+      }
+      engineRef.current = null;
+      setHud(INITIAL_HUD);
+    }
+
     const selectedStadium = config.stadiumId ?? stadiumId;
     const matchConfig: MatchConfig = {
       ...config,

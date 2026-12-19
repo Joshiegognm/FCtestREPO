@@ -135,6 +135,14 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
             Event tunnel · themed card reveal
           </div>
         </div>
+        {stage === 'card' && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(2,8,22,0.12)_0%,rgba(2,8,22,0.64)_68%,rgba(2,8,22,0.2)_100%)]" />
+            <div className="relative w-[min(58vw,320px)] origin-center scale-[0.88] sm:scale-100 drop-shadow-[0_0_38px_rgba(255,207,90,0.38)]">
+              <PlayerCardGraphic card={topCard} />
+            </div>
+          </div>
+        )}
         <div className="absolute bottom-5 left-5 z-10 text-xs font-semibold uppercase tracking-[0.18em] text-white/75 pointer-events-none">
           {stage === 'tunnel' && 'Entering the stadium'}
           {stage === 'country' && 'Country identified'}

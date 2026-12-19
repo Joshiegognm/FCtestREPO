@@ -100,6 +100,7 @@ export class PlayCanvasMatchEngine {
     this.snowOverlay = null;
     this.nextSelectionIndex = null;
     this.keeperHoldElapsed = 0;
+    this.ballPickupGraceTimer = 0;
     this.aiChasers = { home: -1, away: -1 };
     // Renderer entities are kept separately from simulation player states.
     this.homeEntities = [];
@@ -792,6 +793,7 @@ export class PlayCanvasMatchEngine {
     this.lastShotWasBlitzCurler = false;
     this.lastShotPlayerName = '';
     this.ball = emptyBall();
+    this.ballPickupGraceTimer = 0;
     this.ballTrailTimer = 0;
     this.ballTrailAccum = 0;
     this.ballTrailStyle = 'normal';
@@ -1726,6 +1728,7 @@ export class PlayCanvasMatchEngine {
     this.ball.lastTouchTeam = passer.team;
     this.ball.lastTouchPlayerName = passer.card.name;
     this.owner = null;
+    this.ballPickupGraceTimer = Math.max(this.ballPickupGraceTimer, 0.24);
     this.passBufferTimer = 0;
     this.passBufferMode = null;
     this.lastShotPowerTier = null;
@@ -1940,7 +1943,7 @@ export class PlayCanvasMatchEngine {
   }
 
   tryCollectLooseBall(player) {
-    if (!player || this.owner) return;
+    if (!player || this.owner || this.ballPickupGraceTimer > 0) return;
     const distance = Math.hypot(this.ball.x - player.x, this.ball.z - player.z);
     if (distance < 2.25 && this.ball.y < 2.2) {
       this.owner = player;
@@ -2010,6 +2013,7 @@ export class PlayCanvasMatchEngine {
       let justHandedToUser = false;
       if (
         !this.owner &&
+        this.ballPickupGraceTimer <= 0 &&
         player.kickTimer <= 0 &&
         player.touchCooldown <= 0 &&
         player.stumbleTimer <= 0 &&
@@ -2217,6 +2221,7 @@ export class PlayCanvasMatchEngine {
             const distance = Math.hypot(dx, dz) || 1;
             const speed = Math.min(24, Math.max(13, distance * 1.15));
             this.owner = null;
+            this.ballPickupGraceTimer = Math.max(this.ballPickupGraceTimer, 0.24);
             this.ball.vx = (dx / distance) * speed;
             this.ball.vz = (dz / distance) * speed;
             this.ball.vy = 0.45;
@@ -2586,7 +2591,7 @@ export class PlayCanvasMatchEngine {
         }
         soundEngine.playWhistle(false);
       }
-      if (!this.owner && this.goalTimer <= 0) {
+      if (!this.owner && this.goalTimer <= 0 && this.ballPickupGraceTimer <= 0) {
         const nearestHome = this.nearestToBall(this.home);
         const nearestAway = this.nearestToBall(this.away);
         const homeDistance = nearestHome ? Math.hypot(nearestHome.x - this.ball.x, nearestHome.z - this.ball.z) : Infinity;
@@ -2889,6 +2894,7 @@ export class PlayCanvasMatchEngine {
   update(dt) {
     if (this.disposed || !this.ready) return;
     dt = clamp(dt, 0.001, 0.05);
+    this.ballPickupGraceTimer = Math.max(0, this.ballPickupGraceTimer - dt);
     this.updateAdaptiveRenderScale(dt);
     this.elapsed += dt;
     this.runtimePhase = 'particles / ball effects';

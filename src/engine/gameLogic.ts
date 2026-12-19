@@ -1037,13 +1037,14 @@ export function computePassVelocity(
   let landingRetention = 0.48;
 
   if (type === 'lob' || type === 'keeper') {
-    // Solve the horizontal speed against the same exponential air drag as the physics step.
-    flightTime = Math.min(2.9, Math.max(1.05, 0.82 + distance / 28));
+    // Keep long aerial passes on a flatter, driven arc below the roof line.
+    // Solve horizontal launch speed against the same exponential air drag.
+    flightTime = Math.min(2.25, Math.max(0.95, 0.68 + distance / 38));
     const effectiveAirTime = (1 - Math.exp(-BALL_AIR_DRAG * flightTime)) / BALL_AIR_DRAG;
-    speed = distance / Math.max(0.1, effectiveAirTime);
-    speed *= (0.93 + power * 0.07) * statFactor * styleFactor;
-    speed = Math.max(11, Math.min(type === 'keeper' ? 26 : 24, speed));
-    // The high point and landing time are set by a real ballistic arc.
+    const speedFactor = (0.93 + power * 0.07) * statFactor * styleFactor;
+    speed = distance / Math.max(0.1, effectiveAirTime * speedFactor);
+    speed = Math.max(11, Math.min(type === 'keeper' ? 26 : 35, speed));
+    // Long lob apex is now approximately 6.2m rather than exceeding 10m.
     vy = 9.81 * flightTime * 0.5;
     rollingDeceleration = 3.4;
     landingRetention = type === 'keeper' ? 0.24 : 0.30;

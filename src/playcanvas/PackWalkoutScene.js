@@ -284,7 +284,7 @@ export class PlayCanvasPackWalkoutScene {
     this.infoTexture = this.makeCanvasTexture(infoCanvas);
     this.infoMaterial = this.makeCanvasMaterial(this.infoTexture);
     this.infoBoard = this.addPrimitive('3D player information slab', 'box', this.infoMaterial,
-      this.app.root, [0.85, 3.55, -0.25], [4.8, 2.35, 0.13]);
+      this.app.root, [0, 3.55, -0.25], [4.8, 2.35, 0.13]);
     this.infoBoard.enabled = false;
 
     // The player card is a thin, textured 3D object that turns into the camera at reveal.
@@ -543,11 +543,9 @@ export class PlayCanvasPackWalkoutScene {
       this.infoBoard.enabled = true;
       this.cardRoot.enabled = false;
     } else if (stage === 'card') {
-      this.drawCardFace();
+      // The exact React card component is overlaid centrally during this stage.
       this.infoBoard.enabled = false;
-      this.cardRoot.enabled = true;
-      this.cardRoot.setEulerAngles(0, 178, 0);
-      this.cardRoot.setLocalScale(0.52, 0.52, 0.52);
+      this.cardRoot.enabled = false;
     } else {
       this.infoBoard.enabled = false;
       this.cardRoot.enabled = false;
@@ -562,13 +560,17 @@ export class PlayCanvasPackWalkoutScene {
     // Travel down the event tunnel rather than following a footballer.
     const approach = smoothstep(this.elapsed / 5.8);
     const reveal = this.stage === 'card' ? smoothstep(this.stageElapsed / 1.15) : 0;
-    this.camera.setPosition(0, 4.7 - approach * 0.75 - reveal * 0.22,
-      19.5 - approach * 11.8 - reveal * 0.75);
-    this.camera.lookAt(0, 2.05, -7 + approach * 7.1);
+    if (this.stage === 'card') {
+      this.camera.setPosition(0, 3.95, 9.5 - reveal * 0.65);
+      this.camera.lookAt(0, 2.05, 0.8);
+    } else {
+      this.camera.setPosition(0, 4.7 - approach * 0.75, 19.5 - approach * 11.8);
+      this.camera.lookAt(0, 2.05, -7 + approach * 7.1);
+    }
 
     if (this.infoBoard?.enabled) {
       const rise = smoothstep(this.stageElapsed / 0.48);
-      this.infoBoard.setLocalPosition(1.05, 3.3 + rise * 0.16, -0.25);
+      this.infoBoard.setLocalPosition(0, 3.3 + rise * 0.16, -0.25);
       this.infoBoard.setLocalScale(4.8 * (0.82 + rise * 0.18), 2.35 * (0.82 + rise * 0.18), 0.13);
     }
     if (this.cardRoot?.enabled) {
