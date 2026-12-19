@@ -361,7 +361,7 @@ export function getPackRevealTier(card: PlayerCard): PackRevealTier {
     card.rarity === 'tots' ||
     card.rarity === 'ucl_hero' ||
     card.rarity === 'record_breaker' ||
-    card.rarity === 'fut_birthday';
+    card.rarity === 'fut_birthday' ||
     card.rarity === 'iconics' ||
     card.rarity === 'tropical_splash';
   if (card.ovr >= 86 || isSpecial) return 'walkout';
