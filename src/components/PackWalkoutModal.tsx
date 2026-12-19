@@ -4,7 +4,7 @@ import { soundEngine } from '../engine/audioEngine';
 import { calculateQuickSellValue, getPackRevealTier } from '../engine/gameLogic';
 import { PlayerCard } from '../types/game';
 import { PlayerCardGraphic } from './PlayerCardGraphic';
-import { PlayCanvasPackWalkoutScene } from '../playcanvas/PackWalkoutScene.js';
+import { PlayCanvasSymmetricPackWalkoutScene } from '../playcanvas/PackWalkoutSceneSymmetric.js';
 
 interface PackWalkoutModalProps {
   packName: string;
@@ -43,20 +43,19 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
   const tier = useMemo(() => getPackRevealTier(topCard), [topCard]);
   const walkoutLabel = useMemo(() => getWalkoutLabel(tier, topCard), [tier, topCard]);
   const sceneMountRef = useRef<HTMLDivElement | null>(null);
-  const sceneRef = useRef<PlayCanvasPackWalkoutScene | null>(null);
+  const sceneRef = useRef<PlayCanvasSymmetricPackWalkoutScene | null>(null);
   const [stage, setStage] = useState<RevealStage>('tunnel');
   const stageRef = useRef<RevealStage>(stage);
   stageRef.current = stage;
 
-  // The entire walkout sequence is rendered by PlayCanvas. React only owns the
-  // stage timing and the post-reveal pack-management controls.
+  // PlayCanvas owns the complete cinematic, including the final 3D card reveal.
   useEffect(() => {
     // Do not restart WebGL when the summary list changes after a quick sell.
     if (stageRef.current === 'summary') return;
     const container = sceneMountRef.current;
     if (!container || !topCard) return;
 
-    const scene = new PlayCanvasPackWalkoutScene(container, topCard, tier);
+    const scene = new PlayCanvasSymmetricPackWalkoutScene(container, topCard, tier);
     sceneRef.current = scene;
     return () => {
       if (sceneRef.current === scene) sceneRef.current = null;
@@ -127,23 +126,15 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
     >
       <div className={`relative w-full max-w-7xl h-[min(84vh,820px)] min-h-[420px] overflow-hidden rounded-3xl border border-amber-300/50 bg-[#050914] shadow-[0_0_90px_rgba(20,120,220,0.18)] ${stage === 'summary' ? 'hidden' : ''}`}>
         <div ref={sceneMountRef} className="absolute inset-0" />
-        <div className="absolute left-5 top-5 z-10 rounded-lg border border-white/15 bg-[#050914]/70 px-4 py-2 backdrop-blur-sm pointer-events-none">
+        <div className="pointer-events-none absolute left-1/2 top-5 z-10 w-[min(72%,760px)] -translate-x-1/2 rounded-lg border border-white/15 bg-[#050914]/70 px-4 py-2 text-center backdrop-blur-sm">
           <div className="text-[10px] font-bold uppercase tracking-[0.28em] text-amber-300">
             {packName} · {walkoutLabel}
           </div>
           <div className="mt-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-300/80">
-            Event tunnel · themed card reveal
+            Event tunnel · centred 3D card reveal
           </div>
         </div>
-        {stage === 'card' && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(2,8,22,0.12)_0%,rgba(2,8,22,0.64)_68%,rgba(2,8,22,0.2)_100%)]" />
-            <div className="relative w-[min(58vw,320px)] origin-center scale-[0.88] sm:scale-100 drop-shadow-[0_0_38px_rgba(255,207,90,0.38)]">
-              <PlayerCardGraphic card={topCard} />
-            </div>
-          </div>
-        )}
-        <div className="absolute bottom-5 left-5 z-10 text-xs font-semibold uppercase tracking-[0.18em] text-white/75 pointer-events-none">
+        <div className="absolute bottom-5 left-1/2 z-10 -translate-x-1/2 text-center text-xs font-semibold uppercase tracking-[0.18em] text-white/75 pointer-events-none">
           {stage === 'tunnel' && 'Entering the stadium'}
           {stage === 'country' && 'Country identified'}
           {stage === 'position' && 'Position identified'}
@@ -157,7 +148,7 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
             soundEngine.playMenuClick();
             setStage('summary');
           }}
-          className="absolute bottom-5 right-5 z-20 inline-flex items-center gap-2 rounded-lg border border-white/25 bg-slate-950/85 px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-white transition-colors hover:bg-slate-800"
+          className="absolute right-5 top-5 z-20 inline-flex items-center gap-2 rounded-lg border border-white/25 bg-slate-950/85 px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-white transition-colors hover:bg-slate-800"
         >
           Skip Animation
           <span className="rounded bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-black text-slate-950">
