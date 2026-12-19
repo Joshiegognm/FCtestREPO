@@ -6,6 +6,22 @@ export type LeagueName =
   | 'Ligue 1';
 
 export type EraSeason =
+  | '1965/66'
+  | '1967/68'
+  | '1970/71'
+  | '1973/74'
+  | '1981/82'
+  | '1984/85'
+  | '1986/87'
+  | '1987/88'
+  | '1989/90'
+  | '1990/91'
+  | '1993/94'
+  | '1994/95'
+  | '2001/02'
+  | '2002/03'
+  | '2003/04'
+  | '2005/06'
   | '2008/09'
   | '2009/10'
   | '2010/11'
@@ -14,7 +30,13 @@ export type EraSeason =
   | '2013/14'
   | '2014/15'
   | '2015/16'
-  | '2016/17';
+  | '2016/17'
+  | '2020/21'
+  | '2021/22'
+  | '2022/23'
+  | '2023/24'
+  | '2024/25'
+  | '2025/26';
 
 export type PositionGroup = 'GK' | 'DEF' | 'MID' | 'FWD';
 
@@ -39,7 +61,11 @@ export type CardRarity =
   | 'tots'
   | 'ucl_hero'
   | 'record_breaker'
-  | 'fut_birthday';
+  | 'fut_birthday'
+  | 'iconics'
+  | 'tropical_splash';
+
+export type PackEventId = 'iconics' | 'tropical_splash';
 
 export type PlayStyleId =
   | 'finesse'
@@ -57,7 +83,12 @@ export type PlayStyleId =
   | 'far_reach'
   | 'footwork'
   | 'rush_out'
-  | 'deflector';
+  | 'deflector'
+  | 'silk_touch'
+  | 'field_general'
+  | 'aerial_threat'
+  | 'joga_bonito'
+  | 'island_engine';
 
 export type PlayStyleTier = 'silver' | 'gold' | 'gold_plus';
 
@@ -107,6 +138,8 @@ export interface PlayerCard {
   basePrice: number;
   jerseyNumber: number;
   appearance: PlayerAppearance;
+  eventId?: PackEventId;
+  eventCategory?: 'ATT' | 'MID' | 'DEF';
   playstyles?: PlayerPlayStyle[];
   level?: number;
 }
@@ -159,7 +192,9 @@ export type PackType =
   | 'legend'
   | 'event_ucl'
   | 'event_tots'
-  | 'event_festival';
+  | 'event_festival'
+  | 'event_iconics'
+  | 'event_tropical_splash';
 
 export interface PackDefinition {
   id: PackType;
@@ -171,6 +206,7 @@ export interface PackDefinition {
   accentColor: string;
   isEvent?: boolean;
   badgeText?: string;
+  eventTheme?: PackEventId;
 }
 
 export type TpPackType = 'tp_academy' | 'tp_mastery' | 'tp_champions';
