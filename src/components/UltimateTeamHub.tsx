@@ -16,7 +16,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { RETRO_CLUBS } from '../data/retroDatabase';
+import { ICONICS_EVENT_CARDS, RETRO_CLUBS, TROPICAL_SPLASH_EVENT_CARDS } from '../data/retroDatabase';
 import { soundEngine } from '../engine/audioEngine';
 import {
   applyBotOverdriveClub,
@@ -49,6 +49,7 @@ import {
   MatchConfig,
   MatchWeather,
   OwnedPlayer,
+  PackEventId,
   PackType,
   PlayerCard,
   PlayerStats,
@@ -113,6 +114,8 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
   const [statFocus, setStatFocus] = useState<keyof PlayerStats | 'balanced'>('balanced');
   const [openedPackCards, setOpenedPackCards] = useState<PlayerCard[] | null>(null);
   const [openedPackName, setOpenedPackName] = useState<string>('');
+  const [openedPackEventTheme, setOpenedPackEventTheme] = useState<PackEventId | null>(null);
+  const [iconicsCategory, setIconicsCategory] = useState<'ATT' | 'MID' | 'DEF'>('ATT');
   const [tpRewardModal, setTpRewardModal] = useState<{ packName: string; awardedTp: number } | null>(
     null,
   );
@@ -218,6 +221,14 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
   const eventPacks = useMemo(() => PACK_CATALOG.filter((p) => p.isEvent), []);
   const standardPacks = useMemo(() => PACK_CATALOG.filter((p) => !p.isEvent), []);
+  const iconicsPreviewCards = useMemo(
+    () => ICONICS_EVENT_CARDS.filter((card) => card.eventCategory === iconicsCategory).sort((a, b) => b.ovr - a.ovr).slice(0, 3),
+    [iconicsCategory],
+  );
+  const tropicalPreviewCards = useMemo(
+    () => [...TROPICAL_SPLASH_EVENT_CARDS].sort((a, b) => b.ovr - a.ovr).slice(0, 4),
+    [],
+  );
 
   const showToast = (msg: string) => {
     setFeedbackMsg(msg);
@@ -347,6 +358,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
     setOpenedPackName(def.name);
     setOpenedPackCards(cards);
+    setOpenedPackEventTheme(def.eventTheme ?? null);
     soundEngine.playMenuClick();
   };
 
@@ -1469,7 +1481,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
               <div className="flex items-center gap-2 mb-3">
                 <Sparkles className="w-5 h-5 text-cyan-400" />
                 <h3 className="font-display text-2xl font-extrabold text-white uppercase">
-                  Limited Event Packs (90–97 OVR + Innate PlayStyles / ++)
+                  Limited Event Packs · Special Rosters & Themed Walkouts
                 </h3>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1525,6 +1537,61 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                     </div>
                   );
                 })}
+              </div>
+              <div className="mt-5 grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <div className="rounded-xl border border-[#d8c28a]/50 bg-gradient-to-br from-[#101012] via-[#171719] to-[#050505] p-4">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <div>
+                      <div className="text-[10px] font-black uppercase tracking-[0.24em] text-[#e4d1a0]">Gold · Black · Royal White</div>
+                      <h4 className="font-display text-xl font-extrabold uppercase text-white">Iconics · ATT / MID / DEF</h4>
+                      <p className="text-[11px] text-slate-300 mt-1">101–106 OVR · Legends and retired greats</p>
+                    </div>
+                    <span className="rounded-full border border-[#d8c28a]/50 px-2 py-1 text-[9px] font-black text-[#f4e5bc]">3 LANES</span>
+                  </div>
+                  <div className="flex gap-2 mb-3">
+                    {(['ATT', 'MID', 'DEF'] as const).map((category) => (
+                      <button
+                        key={category}
+                        type="button"
+                        onClick={() => setIconicsCategory(category)}
+                        className={`flex-1 rounded-lg border px-3 py-2 text-xs font-black tracking-wider transition-colors cursor-pointer ${
+                          iconicsCategory === category
+                            ? 'border-[#e4d1a0] bg-[#d8c28a] text-[#141414]'
+                            : 'border-white/15 bg-black/30 text-slate-300 hover:border-[#d8c28a]/70'
+                        }`}
+                      >
+                        {category}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {iconicsPreviewCards.map((card) => (
+                      <div key={card.id} className="min-w-0">
+                        <PlayerCardGraphic card={card} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#45dcc9]/45 bg-gradient-to-br from-[#052f3c] via-[#075b62] to-[#052b38] p-4">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <div>
+                      <div className="text-[10px] font-black uppercase tracking-[0.24em] text-[#f8df91]">Caribbean · Coast · Colour · Flair</div>
+                      <h4 className="font-display text-xl font-extrabold uppercase text-white">Tropical Splash</h4>
+                      <p className="text-[11px] text-teal-50/80 mt-1">99–105 OVR · 2020/21–2025/26 player seasons · No Argentina</p>
+                    </div>
+                    <span className="rounded-full border border-teal-100/30 px-2 py-1 text-[9px] font-black text-[#b9fff1]">LIMITED</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {tropicalPreviewCards.map((card) => (
+                      <div key={card.id} className="min-w-0">
+                        <PlayerCardGraphic card={card} />
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-3 text-[10px] leading-relaxed text-teal-50/75">
+                    Brazilian, Uruguayan, Chilean and other South American flair, alongside selected Man City, Chelsea, Manchester United and Leicester stars. Joga Bonito and Island Engine remain event-exclusive.
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1747,8 +1814,12 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
         <PackWalkoutModal
           packName={openedPackName}
           cards={openedPackCards}
+          eventTheme={openedPackEventTheme}
           onQuickSellCard={handleQuickSellCardFromPack}
-          onClose={() => setOpenedPackCards(null)}
+          onClose={() => {
+            setOpenedPackCards(null);
+            setOpenedPackEventTheme(null);
+          }}
         />
       )}
 
