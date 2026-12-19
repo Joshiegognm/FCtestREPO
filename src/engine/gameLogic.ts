@@ -2455,15 +2455,14 @@ export function generatePackCards(
     }
   }
 
-  const pool = secondaryPool.length ? secondaryPool : ordinaryCards;
-  let guard = 0;
-  while (picked.length < packDef.cardCount && guard < 100) {
-    guard++;
-    const candidate = pick(pool);
-    if (candidate && !usedIds.has(candidate.id)) {
-      picked.push(candidate);
-      usedIds.add(candidate.id);
-    }
+  const remainingPool = [...(secondaryPool.length ? secondaryPool : ordinaryCards)]
+    .filter((card) => !usedIds.has(card.id));
+  while (picked.length < packDef.cardCount && remainingPool.length) {
+    const candidate = pick(remainingPool);
+    if (!candidate) break;
+    picked.push(candidate);
+    usedIds.add(candidate.id);
+    remainingPool.splice(remainingPool.findIndex((card) => card.id === candidate.id), 1);
   }
 
   return picked.sort((a, b) => b.ovr - a.ovr);
