@@ -1207,7 +1207,10 @@ test('Iconics event pack guarantees ATT, MID and DEF and stays in the 101–106 
   assert.ok(cards.some((card) => card.eventCategory === 'MID'));
   assert.ok(cards.some((card) => card.eventCategory === 'DEF'));
   assert.equal(new Set(cards.map((card) => card.id)).size, cards.length);
-  assert.equal(ICONICS_EVENT_CARDS.length, 28);
+  assert.equal(ICONICS_EVENT_CARDS.length, 56);
+  const youngEditions = ICONICS_EVENT_CARDS.filter((card) => card.eventEdition === 'young');
+  assert.equal(youngEditions.length, 12);
+  assert.ok(youngEditions.every((card) => card.ovr >= 101 && card.ovr <= 103));
   assert.ok(ICONICS_EVENT_CARDS.every((card) => card.rarity === 'iconics'));
 });
 
@@ -1220,7 +1223,7 @@ test('Tropical Splash pack is sealed to non-Argentine 2020/21–2025/26 cards at
   assert.ok(cards.every((card) => card.nationCode !== 'ARG'));
   assert.ok(cards.every((card) => /^202[0-5]\//.test(card.eraSeason)));
   assert.equal(new Set(cards.map((card) => card.id)).size, cards.length);
-  assert.equal(TROPICAL_SPLASH_EVENT_CARDS.length, 26);
+  assert.equal(TROPICAL_SPLASH_EVENT_CARDS.length, 46);
   assert.ok(TROPICAL_SPLASH_EVENT_CARDS.some((card) => card.eraSeason === '2025/26'));
   assert.ok(TROPICAL_SPLASH_EVENT_CARDS.every((card) => card.nationCode !== 'ARG'));
 });
