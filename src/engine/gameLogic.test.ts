@@ -55,7 +55,7 @@ import {
   trainOwnedPlayerPlayStyle,
   type BallState,
 } from './gameLogic';
-import { ALL_PLAYER_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS } from '../data/retroDatabase';
+import { ALL_PLAYER_CARDS, ICONICS_EVENT_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS, TROPICAL_SPLASH_EVENT_CARDS } from '../data/retroDatabase';
 
 test('stepBallPhysics applies turf friction and detects home goal without clipping outOfBounds', () => {
   const ball: BallState = {
@@ -1195,4 +1195,52 @@ test('player detail LOD prioritises the selected player and ball carrier', () =>
   assert.equal(shouldUseHighDetailPlayer(33, false, false), true);
   assert.equal(shouldUseHighDetailPlayer(35, false, false), false);
   assert.equal(shouldUseHighDetailPlayer(Number.NaN, false, false), false);
+});
+
+
+test('Iconics event pack guarantees ATT, MID and DEF and stays in the 101–106 OVR range', () => {
+  const cards = generatePackCards('event_iconics', () => 0);
+  assert.equal(cards.length, 5);
+  assert.ok(cards.every((card) => card.eventId === 'iconics'));
+  assert.ok(cards.every((card) => card.ovr >= 101 && card.ovr <= 106));
+  assert.ok(cards.some((card) => card.eventCategory === 'ATT'));
+  assert.ok(cards.some((card) => card.eventCategory === 'MID'));
+  assert.ok(cards.some((card) => card.eventCategory === 'DEF'));
+  assert.equal(new Set(cards.map((card) => card.id)).size, cards.length);
+  assert.equal(ICONICS_EVENT_CARDS.length, 28);
+  assert.ok(ICONICS_EVENT_CARDS.every((card) => card.rarity === 'iconics'));
+});
+
+test('Tropical Splash pack is sealed to non-Argentine 2020/21–2025/26 cards at 99–105 OVR', () => {
+  const cards = generatePackCards('event_tropical_splash', () => 0.37);
+  assert.equal(cards.length, 5);
+  assert.ok(cards.every((card) => card.eventId === 'tropical_splash'));
+  assert.ok(cards.every((card) => card.rarity === 'tropical_splash'));
+  assert.ok(cards.every((card) => card.ovr >= 99 && card.ovr <= 105));
+  assert.ok(cards.every((card) => card.nationCode !== 'ARG'));
+  assert.ok(cards.every((card) => /^202[0-5]\//.test(card.eraSeason)));
+  assert.equal(new Set(cards.map((card) => card.id)).size, cards.length);
+  assert.equal(TROPICAL_SPLASH_EVENT_CARDS.length, 26);
+  assert.ok(TROPICAL_SPLASH_EVENT_CARDS.some((card) => card.eraSeason === '2025/26'));
+  assert.ok(TROPICAL_SPLASH_EVENT_CARDS.every((card) => card.nationCode !== 'ARG'));
+});
+
+test('regular packs cannot contain the two new event-exclusive player pools', () => {
+  const regular = generatePackCards('gold', () => 0.41);
+  assert.ok(regular.length > 0);
+  assert.ok(regular.every((card) => card.eventId !== 'iconics' && card.eventId !== 'tropical_splash'));
+});
+
+test('Iconics styles can be trained generally but Tropical Splash styles stay event-exclusive', () => {
+  const ordinaryCard = ALL_PLAYER_CARDS.find((card) => !card.eventId && card.position !== 'GK');
+  const tropicalCard = TROPICAL_SPLASH_EVENT_CARDS.find((card) => card.position !== 'GK');
+  assert.ok(ordinaryCard);
+  assert.ok(tropicalCard);
+
+  const ordinaryOwned = { ...createStarterOwnedPlayer(ordinaryCard, 'test_silk_owner'), level: PLAYSTYLE_UNLOCK_LEVEL };
+  const tropicalOwned = { ...createStarterOwnedPlayer(tropicalCard, 'test_joga_owner'), level: PLAYSTYLE_UNLOCK_LEVEL };
+
+  assert.ok(trainOwnedPlayerPlayStyle(ordinaryOwned, 'silk_touch', 100));
+  assert.equal(trainOwnedPlayerPlayStyle(tropicalOwned, 'joga_bonito', 100), null);
+  assert.equal(trainOwnedPlayerPlayStyle(tropicalOwned, 'island_engine', 100), null);
 });
