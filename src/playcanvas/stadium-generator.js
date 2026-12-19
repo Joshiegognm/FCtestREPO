@@ -911,24 +911,15 @@ export function buildStadium(app) {
             // to the same 120 x 80 m coordinate space used by the match engine;
             // fitting the outer mesh bounds places both imported goals ~4 m too
             // far inside, leaving the goalkeeper beyond the visible goal.
-            const sourcePlayingLength = 105;
-            const sourcePlayingWidth = 68;
-            const scaleX = PITCH_LENGTH / sourcePlayingLength;
-            const scaleZ = PITCH_WIDTH / sourcePlayingWidth;
-            const scaleY = Math.sqrt(scaleX * scaleZ);
-            importedArena.setLocalScale(scaleX, scaleY, scaleZ);
-            importedArena.setLocalPosition(
-                -((pitchMinX + pitchMaxX) / 2) * scaleX,
-                0.024 - pitchMinY * scaleY,
-                -((pitchMinZ + pitchMaxZ) / 2) * scaleZ
-            );
-
-            // Preserve regulation goal width and height while the playing field
-            // is expanded to match the existing stadium dimensions. Both goal
-            // frames and nets are authored as separate GLB render nodes.
-            const goalNodePattern = /football[_ ](goals|goal[_ ]nets)/i;
-            let compensatedGoalNodes = 0;
-            for (const component of renderComponents) {
+            // The GLB's Football_Goals_And_CornerPoles mesh is authored with
+            // goal-line centres at approximately +/-54.8 m and corner poles at
+            // +/-34.032 m. FC Stadium uses goal lines at +/-60 m and touchlines
+            // at +/-40 m. Scale the entire imported stadium from those actual
+            // playing landmarks so the GLB's own goals land on the gameplay
+            // goal lines. Do not inverse-scale the goal node: its vertices are
+            // authored in stadium coordinates around the origin, so doing that
+            // would cancel the root scale and leave the goals behind the keepers.
+            const goalComponent = renderComponents.find((component) => {
                 const names = [
                     component.entity?.name || '',
                     ...(component.meshInstances || []).flatMap((instance) => [
@@ -936,22 +927,51 @@ export function buildStadium(app) {
                         instance.mesh?.name || ''
                     ])
                 ];
-                if (!names.some((name) => goalNodePattern.test(name))) continue;
-                const goalEntity = component.entity;
-                if (!goalEntity || goalEntity === importedArena) continue;
-                const localScale = goalEntity.getLocalScale();
-                goalEntity.setLocalScale(
-                    localScale.x / scaleX,
-                    localScale.y / scaleY,
-                    localScale.z / scaleZ
-                );
-                compensatedGoalNodes += 1;
+                return names.some((name) => /Football_Goals_And_CornerPoles/i.test(name));
+            });
+
+            let goalMinX = Infinity, goalMaxX = -Infinity;
+            let goalMinZ = Infinity, goalMaxZ = -Infinity;
+            for (const instance of goalComponent?.meshInstances || []) {
+                const bounds = instance.aabb;
+                if (!bounds) continue;
+                const min = bounds.getMin();
+                const max = bounds.getMax();
+                goalMinX = Math.min(goalMinX, min.x);
+                goalMaxX = Math.max(goalMaxX, max.x);
+                goalMinZ = Math.min(goalMinZ, min.z);
+                goalMaxZ = Math.max(goalMaxZ, max.z);
             }
-            console.info('Allianz Arena fitted to gameplay pitch', {
-                playingArea: [sourcePlayingLength, sourcePlayingWidth],
-                targetArea: [PITCH_LENGTH, PITCH_WIDTH],
-                scale: [scaleX, scaleY, scaleZ],
-                compensatedGoalNodes
+
+            // These values are read from this exact GLB's geometry bounds.
+            // Keep fallbacks explicit so an importer change cannot silently
+            // revert to fitting the oversized 121 x 84 m outer pitch apron.
+            if (!Number.isFinite(goalMinX) || !Number.isFinite(goalMaxX) ||
+                !Number.isFinite(goalMinZ) || !Number.isFinite(goalMaxZ)) {
+                goalMinX = -54.8; goalMaxX = 54.8;
+                goalMinZ = -34.032; goalMaxZ = 34.032;
+                console.warn('Allianz goal landmarks unavailable; using measured GLB goal and corner-pole bounds.');
+            }
+
+            const sourceGoalLineHalfLength = Math.max(Math.abs(goalMinX), Math.abs(goalMaxX));
+            const sourceTouchlineHalfWidth = Math.max(Math.abs(goalMinZ), Math.abs(goalMaxZ));
+            const scaleX = HALF_LENGTH / sourceGoalLineHalfLength;
+            const scaleZ = HALF_WIDTH / sourceTouchlineHalfWidth;
+            // Keep goal height and pitch elevation in the same metre scale.
+            const scaleY = 1;
+            importedArena.setLocalScale(scaleX, scaleY, scaleZ);
+            importedArena.setLocalPosition(
+                -((goalMinX + goalMaxX) / 2) * scaleX,
+                0.024 - pitchMinY * scaleY,
+                -((goalMinZ + goalMaxZ) / 2) * scaleZ
+            );
+
+            console.info('Allianz Arena aligned to FC Stadium goal lines', {
+                sourceGoalLineX: [-sourceGoalLineHalfLength, sourceGoalLineHalfLength],
+                targetGoalLineX: [-HALF_LENGTH, HALF_LENGTH],
+                sourceTouchlinesZ: [-sourceTouchlineHalfWidth, sourceTouchlineHalfWidth],
+                targetTouchlinesZ: [-HALF_WIDTH, HALF_WIDTH],
+                scale: [scaleX, scaleY, scaleZ]
             });
             importedArena.enabled = activeVenue === 'allianz_arena';
             proceduralArchitecture.enabled = !importedArena.enabled;
