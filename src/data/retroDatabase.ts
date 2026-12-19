@@ -67,7 +67,9 @@ function makePlayer(
     rarity === 'tots' ||
     rarity === 'ucl_hero' ||
     rarity === 'record_breaker' ||
-    rarity === 'fut_birthday';
+    rarity === 'fut_birthday' ||
+    rarity === 'iconics' ||
+    rarity === 'tropical_splash';
   const basePrice =
     rarity === 'icon'
       ? Math.round(120000 + (ovr - 85) * 45000)
@@ -917,11 +919,205 @@ export const RETRO_EVENT_CARDS: PlayerCard[] = [
   makePlayer('evt_ucl_casillas_93', 'Iker Casillas', 'GK', 'ESP', 'Spain', 'La Liga', 'Real Madrid 11/12', 'RMA', '2011/12', 93, [91, 86, 82, 93, 56, 90], 1, 'mediterranean', 1, 'ucl_hero'),
 ];
 
+
+/**
+ * ICONICS EVENT — three position lanes. This is a separate event pool:
+ * ATT = forwards/attacking creators, MID = midfield conductors,
+ * DEF = defenders and goalkeepers. Ratings are intentionally 101–106.
+ */
+const markIconic = (card: PlayerCard, category: 'ATT' | 'MID' | 'DEF'): PlayerCard => ({
+  ...card,
+  eventId: 'iconics',
+  eventCategory: category,
+});
+
+export const ICONICS_EVENT_CARDS: PlayerCard[] = [
+  // ATT
+  markIconic(makePlayer('evt_iconics_cruyff', 'Johan Cruyff', 'ST', 'NED', 'Netherlands', 'Global Legends', 'Iconics XI', 'ICN', '1973/74', 106, [110, 108, 112, 116, 48, 91], 14, 'longHair', 5, 'iconics', [
+    { id: 'silk_touch', tier: 'gold_plus' }, { id: 'field_general', tier: 'gold' }, { id: 'finesse', tier: 'gold' },
+  ]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_pele', 'Pele', 'ST', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '1970/71', 106, [112, 116, 108, 113, 54, 99], 10, 'brazilian', 5, 'iconics', [
+    { id: 'aerial_threat', tier: 'gold_plus' }, { id: 'finesse', tier: 'gold' }, { id: 'technical', tier: 'gold' },
+  ]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_maradona', 'Diego Maradona', 'CAM', 'ARG', 'Argentina', 'Global Legends', 'Iconics XI', 'ICN', '1986/87', 106, [108, 110, 116, 120, 42, 88], 10, 'longHair', 5, 'iconics', [
+    { id: 'silk_touch', tier: 'gold_plus' }, { id: 'technical', tier: 'gold_plus' }, { id: 'finesse', tier: 'gold' },
+  ]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_ronaldo', 'Ronaldo Nazario', 'ST', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '1997/98', 105, [118, 114, 96, 118, 42, 101], 9, 'brazilian', 5, 'iconics', [
+    { id: 'aerial_threat', tier: 'gold_plus' }, { id: 'rapid', tier: 'gold_plus' }, { id: 'technical', tier: 'gold' },
+  ]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_ronaldinho', 'Ronaldinho', 'LW', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '2005/06', 105, [110, 104, 113, 120, 42, 90], 10, 'longHair', 5, 'iconics', [
+    { id: 'silk_touch', tier: 'gold_plus' }, { id: 'technical', tier: 'gold_plus' }, { id: 'trivela', tier: 'gold' },
+  ]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_henry', 'Thierry Henry', 'ST', 'FRA', 'France', 'Global Legends', 'Iconics XI', 'ICN', '2003/04', 104, [116, 110, 101, 112, 50, 93], 14, 'afroDark', 5, 'iconics', [
+    { id: 'aerial_threat', tier: 'gold' }, { id: 'rapid', tier: 'gold_plus' }, { id: 'finesse', tier: 'gold' },
+  ]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_eusebio', 'Eusebio', 'ST', 'POR', 'Portugal', 'Global Legends', 'Iconics XI', 'ICN', '1965/66', 103, [112, 113, 101, 108, 48, 93], 13, 'afroDark', 5, 'iconics', [
+    { id: 'powershot', tier: 'gold_plus' }, { id: 'rapid', tier: 'gold' }, { id: 'finesse', tier: 'gold' },
+  ]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_best', 'George Best', 'RW', 'NIR', 'Northern Ireland', 'Global Legends', 'Iconics XI', 'ICN', '1967/68', 103, [113, 105, 104, 118, 44, 84], 7, 'longHair', 5, 'iconics', [
+    { id: 'silk_touch', tier: 'gold' }, { id: 'technical', tier: 'gold_plus' }, { id: 'rapid', tier: 'gold' },
+  ]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_zico', 'Zico', 'CAM', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '1981/82', 102, [101, 109, 114, 111, 45, 83], 10, 'brazilian', 5, 'iconics', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'finesse', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold' },
+  ]), 'ATT'),
+
+  // MID
+  markIconic(makePlayer('evt_iconics_zidane', 'Zinedine Zidane', 'CAM', 'FRA', 'France', 'Global Legends', 'Iconics XI', 'ICN', '2001/02', 106, [101, 108, 119, 118, 76, 98], 10, 'mediterranean', 5, 'iconics', [
+    { id: 'silk_touch', tier: 'gold_plus' }, { id: 'field_general', tier: 'gold_plus' }, { id: 'technical', tier: 'gold' },
+  ]), 'MID'),
+  markIconic(makePlayer('evt_iconics_platini', 'Michel Platini', 'CAM', 'FRA', 'France', 'Global Legends', 'Iconics XI', 'ICN', '1984/85', 105, [99, 114, 119, 109, 56, 86], 10, 'euroLight', 5, 'iconics', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold_plus' }, { id: 'finesse', tier: 'gold' },
+  ]), 'MID'),
+  markIconic(makePlayer('evt_iconics_matthaus', 'Lothar Matthaus', 'CM', 'GER', 'Germany', 'Global Legends', 'Iconics XI', 'ICN', '1990/91', 104, [105, 102, 108, 105, 103, 108], 10, 'euroLight', 4, 'iconics', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'bruiser', tier: 'gold' }, { id: 'aerial_threat', tier: 'gold' },
+  ]), 'MID'),
+  markIconic(makePlayer('evt_iconics_gullit', 'Ruud Gullit', 'CM', 'NED', 'Netherlands', 'Global Legends', 'Iconics XI', 'ICN', '1987/88', 104, [108, 106, 107, 108, 94, 115], 10, 'afroDark', 5, 'iconics', [
+    { id: 'aerial_threat', tier: 'gold_plus' }, { id: 'bruiser', tier: 'gold_plus' }, { id: 'technical', tier: 'gold' },
+  ]), 'MID'),
+  markIconic(makePlayer('evt_iconics_xavi', 'Xavi Hernandez', 'CM', 'ESP', 'Spain', 'Global Legends', 'Iconics XI', 'ICN', '2008/09', 104, [91, 90, 124, 116, 79, 82], 6, 'mediterranean', 4, 'iconics', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'tikitaka', tier: 'gold_plus' }, { id: 'silk_touch', tier: 'gold' },
+  ]), 'MID'),
+  markIconic(makePlayer('evt_iconics_iniesta', 'Andres Iniesta', 'CM', 'ESP', 'Spain', 'Global Legends', 'Iconics XI', 'ICN', '2010/11', 103, [99, 91, 118, 121, 73, 79], 8, 'euroLight', 5, 'iconics', [
+    { id: 'silk_touch', tier: 'gold_plus' }, { id: 'technical', tier: 'gold_plus' }, { id: 'field_general', tier: 'gold' },
+  ]), 'MID'),
+  markIconic(makePlayer('evt_iconics_pirlo', 'Andrea Pirlo', 'CDM', 'ITA', 'Italy', 'Global Legends', 'Iconics XI', 'ICN', '2011/12', 102, [84, 96, 122, 104, 88, 80], 21, 'longHair', 4, 'iconics', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold_plus' }, { id: 'tikitaka', tier: 'gold' },
+  ]), 'MID'),
+  markIconic(makePlayer('evt_iconics_vieira', 'Patrick Vieira', 'CDM', 'FRA', 'France', 'Global Legends', 'Iconics XI', 'ICN', '2003/04', 102, [99, 87, 101, 98, 112, 115], 4, 'afroDark', 4, 'iconics', [
+    { id: 'aerial_threat', tier: 'gold_plus' }, { id: 'bruiser', tier: 'gold_plus' }, { id: 'field_general', tier: 'gold' },
+  ]), 'MID'),
+
+  // DEF (including elite goalkeepers)
+  markIconic(makePlayer('evt_iconics_beckenbauer', 'Franz Beckenbauer', 'CB', 'GER', 'Germany', 'Global Legends', 'Iconics XI', 'ICN', '1973/74', 106, [107, 90, 117, 108, 120, 112], 5, 'euroLight', 4, 'iconics', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'aerial_threat', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_maldini', 'Paolo Maldini', 'CB', 'ITA', 'Italy', 'Global Legends', 'Iconics XI', 'ICN', '1993/94', 105, [104, 75, 104, 101, 122, 108], 3, 'mediterranean', 3, 'iconics', [
+    { id: 'silk_touch', tier: 'gold' }, { id: 'intercept', tier: 'gold_plus' }, { id: 'bruiser', tier: 'gold' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_baresi', 'Franco Baresi', 'CB', 'ITA', 'Italy', 'Global Legends', 'Iconics XI', 'ICN', '1989/90', 104, [97, 66, 112, 96, 125, 103], 6, 'mediterranean', 3, 'iconics', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'aerial_threat', tier: 'gold' }, { id: 'intercept', tier: 'gold_plus' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_roberto_carlos', 'Roberto Carlos', 'LB', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '2001/02', 104, [119, 102, 107, 110, 104, 102], 3, 'brazilian', 5, 'iconics', [
+    { id: 'powershot', tier: 'gold_plus' }, { id: 'rapid', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_cafu', 'Cafu', 'RB', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '2001/02', 104, [116, 91, 105, 108, 108, 104], 2, 'brazilian', 4, 'iconics', [
+    { id: 'rapid', tier: 'gold_plus' }, { id: 'relentless', tier: 'gold_plus' }, { id: 'field_general', tier: 'gold' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_nesta', 'Alessandro Nesta', 'CB', 'ITA', 'Italy', 'Global Legends', 'Iconics XI', 'ICN', '2002/03', 103, [99, 66, 102, 97, 122, 105], 13, 'mediterranean', 3, 'iconics', [
+    { id: 'intercept', tier: 'gold_plus' }, { id: 'aerial_threat', tier: 'gold' }, { id: 'bruiser', tier: 'gold' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_cannavaro', 'Fabio Cannavaro', 'CB', 'ITA', 'Italy', 'Global Legends', 'Iconics XI', 'ICN', '2005/06', 103, [104, 72, 98, 99, 125, 105], 5, 'mediterranean', 3, 'iconics', [
+    { id: 'aerial_threat', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold_plus' }, { id: 'bruiser', tier: 'gold' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_lahm', 'Philipp Lahm', 'RB', 'GER', 'Germany', 'Global Legends', 'Iconics XI', 'ICN', '2012/13', 102, [106, 74, 114, 110, 114, 87], 21, 'euroLight', 4, 'iconics', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'silk_touch', tier: 'gold' }, { id: 'intercept', tier: 'gold' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_yashin', 'Lev Yashin', 'GK', 'URS', 'Soviet Union', 'Global Legends', 'Iconics XI', 'ICN', '1965/66', 104, [102, 99, 106, 104, 63, 105], 1, 'euroLight', 1, 'iconics', [
+    { id: 'far_reach', tier: 'gold_plus' }, { id: 'footwork', tier: 'gold_plus' }, { id: 'rush_out', tier: 'gold' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_schmeichel', 'Peter Schmeichel', 'GK', 'DEN', 'Denmark', 'Global Legends', 'Iconics XI', 'ICN', '1994/95', 103, [99, 98, 103, 101, 60, 108], 1, 'nordicBlonde', 1, 'iconics', [
+    { id: 'far_reach', tier: 'gold' }, { id: 'footwork', tier: 'gold_plus' }, { id: 'deflector', tier: 'gold' },
+  ]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_buffon', 'Gianluigi Buffon', 'GK', 'ITA', 'Italy', 'Global Legends', 'Iconics XI', 'ICN', '2002/03', 103, [101, 100, 103, 104, 61, 105], 1, 'mediterranean', 1, 'iconics', [
+    { id: 'far_reach', tier: 'gold_plus' }, { id: 'footwork', tier: 'gold' }, { id: 'rush_out', tier: 'gold' },
+  ]), 'DEF'),
+];
+
+/**
+ * TROPICAL SPLASH — all entries are 2020/21–2025/26 players and all are
+ * non-Argentinian. South American talent is the majority of the pool; the
+ * remaining slots represent the blue-kit clubs named for this event.
+ */
+export const TROPICAL_SPLASH_EVENT_CARDS: PlayerCard[] = [
+  // South America: Brazil, Uruguay, Chile, Colombia and Ecuador
+  { ...makePlayer('evt_tropical_neymar', 'Neymar Jr', 'LW', 'BRA', 'Brazil', 'Ligue 1', 'Paris Saint-Germain', 'PSG', '2021/22', 104, [111, 108, 109, 118, 42, 82], 10, 'brazilian', 5, 'tropical_splash', [
+    { id: 'joga_bonito', tier: 'gold_plus' }, { id: 'technical', tier: 'gold' }, { id: 'trivela', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_vinicius', 'Vinicius Jr', 'LW', 'BRA', 'Brazil', 'La Liga', 'Real Madrid', 'RMA', '2024/25', 105, [120, 108, 101, 120, 38, 85], 7, 'brazilian', 5, 'tropical_splash', [
+    { id: 'joga_bonito', tier: 'gold_plus' }, { id: 'rapid', tier: 'gold_plus' }, { id: 'technical', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_raphinha', 'Raphinha', 'RW', 'BRA', 'Brazil', 'La Liga', 'FC Barcelona', 'BAR', '2024/25', 104, [111, 108, 109, 113, 54, 88], 11, 'brazilian', 5, 'tropical_splash', [
+    { id: 'joga_bonito', tier: 'gold' }, { id: 'finesse', tier: 'gold' }, { id: 'rapid', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_rodrygo', 'Rodrygo', 'RW', 'BRA', 'Brazil', 'La Liga', 'Real Madrid', 'RMA', '2024/25', 102, [110, 103, 101, 112, 42, 77], 11, 'brazilian', 5, 'tropical_splash', [
+    { id: 'joga_bonito', tier: 'gold' }, { id: 'technical', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_martinelli', 'Gabriel Martinelli', 'LW', 'BRA', 'Brazil', 'Premier League', 'Arsenal', 'ARS', '2022/23', 101, [114, 100, 93, 107, 48, 82], 11, 'brazilian', 4, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold' }, { id: 'rapid', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_casemiro', 'Casemiro', 'CDM', 'BRA', 'Brazil', 'Premier League', 'Manchester Utd', 'MUN', '2022/23', 102, [91, 96, 101, 97, 108, 111], 18, 'brazilian', 3, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold_plus' }, { id: 'bruiser', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_ederson', 'Ederson', 'GK', 'BRA', 'Brazil', 'Premier League', 'Man City', 'MCI', '2022/23', 102, [105, 98, 111, 104, 66, 99], 31, 'brazilian', 1, 'tropical_splash'), eventId: 'tropical_splash' },
+
+  { ...makePlayer('evt_tropical_valverde', 'Federico Valverde', 'CM', 'URU', 'Uruguay', 'La Liga', 'Real Madrid', 'RMA', '2024/25', 104, [113, 105, 108, 107, 97, 111], 8, 'mediterranean', 4, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold_plus' }, { id: 'rapid', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_suarez', 'Luis Suarez', 'ST', 'URU', 'Uruguay', 'La Liga', 'Atletico Madrid', 'ATM', '2020/21', 104, [99, 113, 106, 106, 54, 107], 9, 'mediterranean', 4, 'tropical_splash', [
+    { id: 'aerial_threat', tier: 'gold' }, { id: 'finesse', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_darwin', 'Darwin Nunez', 'ST', 'URU', 'Uruguay', 'Premier League', 'Liverpool', 'LIV', '2022/23', 102, [115, 106, 92, 105, 42, 106], 27, 'brazilian', 4, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold' }, { id: 'aerial_threat', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_araujo', 'Ronald Araujo', 'CB', 'URU', 'Uruguay', 'La Liga', 'FC Barcelona', 'BAR', '2023/24', 102, [105, 69, 92, 91, 112, 113], 4, 'mediterranean', 3, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold' }, { id: 'bruiser', tier: 'gold_plus' },
+  ]), eventId: 'tropical_splash' },
+
+  { ...makePlayer('evt_tropical_alexis', 'Alexis Sanchez', 'LW', 'CHI', 'Chile', 'Serie A', 'Inter Milan', 'INT', '2020/21', 101, [107, 101, 102, 110, 50, 78], 7, 'mediterranean', 5, 'tropical_splash', [
+    { id: 'joga_bonito', tier: 'gold' }, { id: 'technical', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_vidal', 'Arturo Vidal', 'CM', 'CHI', 'Chile', 'Serie A', 'Inter Milan', 'INT', '2020/21', 100, [94, 99, 103, 99, 106, 111], 22, 'mediterranean', 4, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold' }, { id: 'bruiser', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_bravo', 'Claudio Bravo', 'GK', 'CHI', 'Chile', 'La Liga', 'Real Betis', 'BET', '2020/21', 99, [99, 97, 101, 101, 58, 97], 1, 'mediterranean', 1, 'tropical_splash'), eventId: 'tropical_splash' },
+
+  { ...makePlayer('evt_tropical_luis_diaz', 'Luis Diaz', 'LW', 'COL', 'Colombia', 'Premier League', 'Liverpool', 'LIV', '2023/24', 103, [114, 101, 99, 113, 48, 84], 7, 'brazilian', 5, 'tropical_splash', [
+    { id: 'joga_bonito', tier: 'gold_plus' }, { id: 'rapid', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_james', 'James Rodriguez', 'CAM', 'COL', 'Colombia', 'Premier League', 'Everton', 'EVE', '2020/21', 100, [91, 104, 112, 105, 51, 74], 19, 'mediterranean', 5, 'tropical_splash', [
+    { id: 'field_general', tier: 'gold' }, { id: 'joga_bonito', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_caicedo', 'Moises Caicedo', 'CDM', 'ECU', 'Ecuador', 'Premier League', 'Chelsea', 'CHE', '2024/25', 102, [102, 80, 104, 103, 110, 105], 25, 'afroDark', 3, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+
+  // Blue-kit club selections named for the event
+  { ...makePlayer('evt_tropical_debruyne', 'Kevin De Bruyne', 'CM', 'BEL', 'Belgium', 'Premier League', 'Man City', 'MCI', '2022/23', 105, [99, 111, 123, 111, 76, 98], 17, 'nordicBlonde', 4, 'tropical_splash', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_haaland', 'Erling Haaland', 'ST', 'NOR', 'Norway', 'Premier League', 'Man City', 'MCI', '2022/23', 105, [118, 121, 93, 108, 46, 119], 9, 'nordicBlonde', 4, 'tropical_splash', [
+    { id: 'aerial_threat', tier: 'gold_plus' }, { id: 'island_engine', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_foden', 'Phil Foden', 'RW', 'ENG', 'England', 'Premier League', 'Man City', 'MCI', '2023/24', 104, [110, 103, 108, 116, 61, 81], 47, 'euroLight', 5, 'tropical_splash', [
+    { id: 'joga_bonito', tier: 'gold' }, { id: 'silk_touch', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_palmer', 'Cole Palmer', 'CAM', 'ENG', 'England', 'Premier League', 'Chelsea', 'CHE', '2024/25', 104, [101, 114, 109, 111, 62, 91], 20, 'euroLight', 4, 'tropical_splash', [
+    { id: 'field_general', tier: 'gold' }, { id: 'finesse', tier: 'gold_plus' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_james', 'Reece James', 'RB', 'ENG', 'England', 'Premier League', 'Chelsea', 'CHE', '2020/21', 101, [105, 82, 97, 99, 106, 108], 24, 'euroLight', 3, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold' }, { id: 'bruiser', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_bruno', 'Bruno Fernandes', 'CAM', 'POR', 'Portugal', 'Premier League', 'Manchester Utd', 'MUN', '2020/21', 103, [98, 112, 115, 110, 72, 93], 18, 'mediterranean', 4, 'tropical_splash', [
+    { id: 'field_general', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_rashford', 'Marcus Rashford', 'LW', 'ENG', 'England', 'Premier League', 'Manchester Utd', 'MUN', '2022/23', 102, [116, 106, 93, 107, 42, 92], 10, 'afroDark', 4, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold' }, { id: 'rapid', tier: 'gold_plus' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_vardy', 'Jamie Vardy', 'ST', 'ENG', 'England', 'Premier League', 'Leicester City', 'LEI', '2020/21', 101, [116, 106, 86, 98, 46, 91], 9, 'euroLight', 3, 'tropical_splash', [
+    { id: 'island_engine', tier: 'gold' }, { id: 'rapid', tier: 'gold' },
+  ]), eventId: 'tropical_splash' },
+  { ...makePlayer('evt_tropical_tielemans', 'Youri Tielemans', 'CM', 'BEL', 'Belgium', 'Premier League', 'Leicester City', 'LEI', '2020/21', 101, [90, 100, 111, 101, 81, 96], 8, 'euroLight', 3, 'tropical_splash', [
+    { id: 'field_general', tier: 'gold' }, { id: 'island_engine', tier: 'silver' },
+  ]), eventId: 'tropical_splash' },
+];
+
 export const ALL_PLAYER_CARDS: PlayerCard[] = [
   ...RETRO_CLUBS.flatMap((c) => c.players),
   ...RETRO_ICONS_AND_SPECIALS,
   ...RETRO_EVENT_CARDS,
-  // Additional Silver & Bronze retro squad depth for Ultimate Team starter packs & market variety
+  ...ICONICS_EVENT_CARDS,
+  ...TROPICAL_SPLASH_EVENT_CARDS,
+  // Additional Silver & Bronze retro squad depth for Ultimate Team starter packs & market variety & Bronze retro squad depth for Ultimate Team starter packs & market variety
   makePlayer('sil_1', 'Micah Richards', 'RB', 'ENG', 'England', 'Premier League', 'Man City 11/12', 'MCI', '2011/12', 74, [84, 58, 68, 70, 74, 84], 2, 'afroDark', 2, 'silver'),
   makePlayer('sil_2', 'Bojan Krkic', 'ST', 'ESP', 'Spain', 'La Liga', 'FC Barcelona 09/10', 'BAR', '2009/10', 74, [83, 74, 71, 80, 35, 58], 11, 'mediterranean', 4, 'silver'),
   makePlayer('sil_3', 'Shinji Kagawa', 'CAM', 'JPN', 'Japan', 'Bundesliga', 'Dortmund 11/12', 'BVB', '2011/12', 74, [81, 72, 76, 82, 42, 60], 23, 'mediterranean', 4, 'silver'),
