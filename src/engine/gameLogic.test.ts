@@ -866,7 +866,7 @@ test('Player leveling trains stats & OVR past 100 up to Lv 40 and increases OVR 
 });
 
 test('15 Outfield and goalkeeper PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
-  assert.equal(PLAYSTYLE_LIST.length, 16, 'Catalog includes 12 outfield / shared styles and 4 goalkeeper styles');
+  assert.equal(PLAYSTYLE_LIST.length, 21, 'Catalog includes 16 established styles and 5 new event styles');
 
   const plainCard = { ...ALL_PLAYER_CARDS[0], playstyles: [] };
   let owned = createStarterOwnedPlayer(plainCard, 'test_ps_1');
