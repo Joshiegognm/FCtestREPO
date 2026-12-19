@@ -1,4 +1,4 @@
-import { ALL_PLAYER_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS } from '../data/retroDatabase';
+import { ALL_PLAYER_CARDS, ICONICS_EVENT_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS, TROPICAL_SPLASH_EVENT_CARDS } from '../data/retroDatabase';
 import {
   FormationName,
   KeyBindings,
@@ -283,6 +283,30 @@ export const PACK_CATALOG: PackDefinition[] = [
     isEvent: true,
     badgeText: '90-97 TOTS EVENT',
   },
+  {
+    id: 'event_iconics',
+    name: 'Iconics · Three Generations',
+    subtitle: '5 Legends · 101–106 OVR · ATT / MID / DEF representation',
+    cost: 82000,
+    cardCount: 5,
+    guaranteedMinOvr: 101,
+    accentColor: '#d4af37',
+    isEvent: true,
+    badgeText: 'ICONICS · 101–106',
+    eventTheme: 'iconics',
+  },
+  {
+    id: 'event_tropical_splash',
+    name: 'Tropical Splash · Joga Bonito',
+    subtitle: '5 Players · 99–105 OVR · Caribbean colour, South American flair',
+    cost: 76000,
+    cardCount: 5,
+    guaranteedMinOvr: 99,
+    accentColor: '#13c9c2',
+    isEvent: true,
+    badgeText: 'TROPICAL SPLASH · 99–105',
+    eventTheme: 'tropical_splash',
+  },
 ];
 
 export const TP_PACK_CATALOG: TpPackDefinition[] = [
@@ -338,6 +362,8 @@ export function getPackRevealTier(card: PlayerCard): PackRevealTier {
     card.rarity === 'ucl_hero' ||
     card.rarity === 'record_breaker' ||
     card.rarity === 'fut_birthday';
+    card.rarity === 'iconics' ||
+    card.rarity === 'tropical_splash';
   if (card.ovr >= 86 || isSpecial) return 'walkout';
   if (card.ovr >= 83) return 'board';
   return 'standard';
@@ -363,6 +389,7 @@ export interface PlayStyleMeta {
   goldPlusEffect: string;
   accentColor: string;
   roleHint: 'outfield' | 'gk' | 'any';
+  eventExclusive?: boolean;
 }
 
 export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
@@ -530,6 +557,46 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '52% clean catch rate & danger-free corner deflections',
     goldPlusEffect: '++72% magnetized catches & pinpoint wide touchline parries',
     accentColor: '#6366f1', roleHint: 'gk',
+  },
+  silk_touch: {
+    id: 'silk_touch', name: 'Silk Touch', shortLabel: 'SILK TOUCH',
+    description: 'Velvet first touch, close carries and refined control while changing direction',
+    silverEffect: '+6% close-control turn response and a softer first cushion',
+    goldEffect: '+12% close-control turning and tighter ball proximity',
+    goldPlusEffect: '++18% tight-turn response with the cleanest first touch',
+    accentColor: '#d8cba8', roleHint: 'outfield',
+  },
+  field_general: {
+    id: 'field_general', name: 'Field General', shortLabel: 'FIELD GENERAL',
+    description: 'Composed passing range, vision and control of the match tempo',
+    silverEffect: '+3% pass pace and slightly steadier target selection',
+    goldEffect: '+6% pass pace and reduced aim variance',
+    goldPlusEffect: '++9% pass pace with the tightest target consistency',
+    accentColor: '#e4d6ad', roleHint: 'any',
+  },
+  aerial_threat: {
+    id: 'aerial_threat', name: 'Aerial Threat', shortLabel: 'AERIAL THREAT',
+    description: 'Dominant timing and contact on headers, volleys and high balls',
+    silverEffect: '+0.25m aerial control reach and +4% volley power',
+    goldEffect: '+0.45m aerial control reach and +8% volley power',
+    goldPlusEffect: '++0.70m aerial control reach and +12% volley power',
+    accentColor: '#f0d18b', roleHint: 'outfield',
+  },
+  joga_bonito: {
+    id: 'joga_bonito', name: 'Joga Bonito', shortLabel: 'JOGA BONITO',
+    description: 'Expressive flair, elastic skill bursts and confident attacking improvisation',
+    silverEffect: '+4% skill-move exit burst',
+    goldEffect: '+8% skill-move exit burst',
+    goldPlusEffect: '++13% skill-move exit burst and quicker recovery',
+    accentColor: '#22d3a6', roleHint: 'outfield', eventExclusive: true,
+  },
+  island_engine: {
+    id: 'island_engine', name: 'Island Engine', shortLabel: 'ISLAND ENGINE',
+    description: 'Relentless tropical pace with efficient sustained running and recovery',
+    silverEffect: '-12% sprint stamina drain',
+    goldEffect: '-22% sprint stamina drain',
+    goldPlusEffect: '++32% sprint stamina drain reduction',
+    accentColor: '#2dd4bf', roleHint: 'outfield', eventExclusive: true,
   }
 };
 
@@ -698,7 +765,9 @@ export function trainOwnedPlayerPlayStyle(
 ): { updated: OwnedPlayer; remainingTp: number; grantedTier: PlayStyleTier } | null {
   const currentLevel = owned.level ?? 0;
   if (currentLevel < PLAYSTYLE_UNLOCK_LEVEL) return null;
-  const styleRole = PLAYSTYLE_CATALOG[playStyleId].roleHint;
+  const styleMeta = PLAYSTYLE_CATALOG[playStyleId];
+  if (styleMeta.eventExclusive) return null;
+  const styleRole = styleMeta.roleHint;
   const isGoalkeeper = owned.card.position === 'GK' || owned.card.posGroup === 'GK';
   if ((styleRole === 'outfield' && isGoalkeeper) || (styleRole === 'gk' && !isGoalkeeper)) return null;
 
@@ -2278,7 +2347,9 @@ export function calculateTeamChemistry(
       card.rarity === 'tots' ||
       card.rarity === 'ucl_hero' ||
       card.rarity === 'record_breaker' ||
-      card.rarity === 'fut_birthday';
+      card.rarity === 'fut_birthday' ||
+      card.rarity === 'iconics' ||
+      card.rarity === 'tropical_splash';
     const iconBonus = isSpecialLink ? 5 : 0;
     chem += Math.min(5, leagueLinks * 1.1 + nationLinks * 1.4 + iconBonus);
   });
@@ -2291,72 +2362,117 @@ export function generatePackCards(
   rng: () => number = Math.random,
 ): PlayerCard[] {
   const packDef = PACK_CATALOG.find((p) => p.id === packType) ?? PACK_CATALOG[0];
-  const guaranteedPool = ALL_PLAYER_CARDS.filter((c) => {
+  const indexFrom = <T,>(pool: T[]): number =>
+    Math.max(0, Math.min(pool.length - 1, Math.floor(rng() * pool.length)));
+  const pick = <T,>(pool: T[]): T | undefined =>
+    pool.length ? pool[indexFrom(pool)] : undefined;
+
+  // These event packs are sealed pools. They must never leak into a regular
+  // pack, market rotation or the other event's player list.
+  if (packType === 'event_iconics') {
+    const picked: PlayerCard[] = [];
+    const used = new Set<string>();
+    for (const category of ['ATT', 'MID', 'DEF'] as const) {
+      const categoryPool = ICONICS_EVENT_CARDS.filter(
+        (card) => card.eventCategory === category,
+      );
+      const chosen = pick(categoryPool);
+      if (chosen && !used.has(chosen.id)) {
+        picked.push(chosen);
+        used.add(chosen.id);
+      }
+    }
+    const remainingPool = ICONICS_EVENT_CARDS.filter((card) => !used.has(card.id));
+    while (picked.length < packDef.cardCount && remainingPool.length) {
+      const chosen = pick(remainingPool);
+      if (!chosen) break;
+      picked.push(chosen);
+      used.add(chosen.id);
+      remainingPool.splice(remainingPool.findIndex((card) => card.id === chosen.id), 1);
+    }
+    return picked.sort((a, b) => b.ovr - a.ovr);
+  }
+
+  if (packType === 'event_tropical_splash') {
+    const remainingPool = [...TROPICAL_SPLASH_EVENT_CARDS];
+    const picked: PlayerCard[] = [];
+    while (picked.length < packDef.cardCount && remainingPool.length) {
+      const chosen = pick(remainingPool);
+      if (!chosen) break;
+      picked.push(chosen);
+      remainingPool.splice(remainingPool.findIndex((card) => card.id === chosen.id), 1);
+    }
+    return picked.sort((a, b) => b.ovr - a.ovr);
+  }
+
+  const ordinaryCards = ALL_PLAYER_CARDS.filter(
+    (card) => card.eventId !== 'iconics' && card.eventId !== 'tropical_splash',
+  );
+  const guaranteedPool = ordinaryCards.filter((card) => {
     if (packType === 'event_tots') {
-      return (c.rarity === 'tots' || c.rarity === 'record_breaker') && c.ovr >= 90;
+      return (card.rarity === 'tots' || card.rarity === 'record_breaker') && card.ovr >= 90;
     }
     if (packType === 'event_ucl') {
-      return (c.rarity === 'ucl_hero' || c.rarity === 'record_breaker' || c.rarity === 'tots') && c.ovr >= 90;
+      return (card.rarity === 'ucl_hero' || card.rarity === 'record_breaker' || card.rarity === 'tots') && card.ovr >= 90;
     }
     if (packType === 'event_festival') {
-      return (c.rarity === 'fut_birthday' || c.rarity === 'tots' || c.rarity === 'ucl_hero') && c.ovr >= 90;
+      return (card.rarity === 'fut_birthday' || card.rarity === 'tots' || card.rarity === 'ucl_hero') && card.ovr >= 90;
     }
-    if (packType === 'legend') return c.ovr >= 88 || c.rarity === 'icon' || c.rarity === 'totw' || RETRO_EVENT_CARDS.includes(c);
-    if (packType === 'mega') return c.ovr >= 85;
-    if (packType === 'gold') return c.ovr >= 80;
-    if (packType === 'silver') return c.ovr >= 70 && c.ovr <= 82;
-    return c.ovr >= 62 && c.ovr <= 74;
+    if (packType === 'legend') return card.ovr >= 88 || card.rarity === 'icon' || card.rarity === 'totw' || RETRO_EVENT_CARDS.includes(card);
+    if (packType === 'mega') return card.ovr >= 85;
+    if (packType === 'gold') return card.ovr >= 80;
+    if (packType === 'silver') return card.ovr >= 70 && card.ovr <= 82;
+    return card.ovr >= 62 && card.ovr <= 74;
   });
 
-  const secondaryPool = ALL_PLAYER_CARDS.filter((c) => {
+  const secondaryPool = ordinaryCards.filter((card) => {
     if (packType === 'event_tots' || packType === 'event_festival' || packType === 'event_ucl') {
-      return c.ovr >= 83;
+      return card.ovr >= 83;
     }
-    if (packType === 'legend') return c.ovr >= 82;
-    if (packType === 'mega') return c.ovr >= 78;
-    if (packType === 'gold') return c.ovr >= 74;
-    if (packType === 'silver') return c.ovr >= 64 && c.ovr <= 78;
-    return c.ovr <= 73;
+    if (packType === 'legend') return card.ovr >= 82;
+    if (packType === 'mega') return card.ovr >= 78;
+    if (packType === 'gold') return card.ovr >= 74;
+    if (packType === 'silver') return card.ovr >= 64 && card.ovr <= 78;
+    return card.ovr <= 73;
   });
 
   const picked: PlayerCard[] = [];
   const usedIds = new Set<string>();
+  const firstPool = guaranteedPool.length ? guaranteedPool : ordinaryCards;
+  const firstCard = pick(firstPool);
+  if (firstCard) {
+    picked.push(firstCard);
+    usedIds.add(firstCard.id);
+  }
 
-  // First card is the walkout / guaranteed highlight
-  const firstPool = guaranteedPool.length > 0 ? guaranteedPool : ALL_PLAYER_CARDS;
-  const firstCard = firstPool[Math.floor(rng() * firstPool.length)];
-  picked.push(firstCard);
-  usedIds.add(firstCard.id);
-
-  // Event packs have a strong bonus chance of a second event card in slot 2
-  const isEventPack = packType === 'event_ucl' || packType === 'event_tots' || packType === 'event_festival';
-  if (isEventPack && rng() < 0.35 && RETRO_EVENT_CARDS.length > 1) {
-    const extraEventPool = RETRO_EVENT_CARDS.filter((c) => !usedIds.has(c.id));
-    if (extraEventPool.length > 0) {
-      const extra = extraEventPool[Math.floor(rng() * extraEventPool.length)];
+  const isExistingEventPack = packType === 'event_ucl' || packType === 'event_tots' || packType === 'event_festival';
+  if (isExistingEventPack && rng() < 0.35 && RETRO_EVENT_CARDS.length > 1) {
+    const extraEventPool = RETRO_EVENT_CARDS.filter((card) => !usedIds.has(card.id));
+    const extra = pick(extraEventPool);
+    if (extra && picked.length < packDef.cardCount) {
       picked.push(extra);
       usedIds.add(extra.id);
     }
   }
 
-  const pool = secondaryPool.length > 0 ? secondaryPool : ALL_PLAYER_CARDS;
+  const pool = secondaryPool.length ? secondaryPool : ordinaryCards;
   let guard = 0;
   while (picked.length < packDef.cardCount && guard < 100) {
     guard++;
-    const candidate = pool[Math.floor(rng() * pool.length)];
-    if (!usedIds.has(candidate.id) || guard > 60) {
+    const candidate = pick(pool);
+    if (candidate && !usedIds.has(candidate.id)) {
       picked.push(candidate);
       usedIds.add(candidate.id);
     }
   }
 
-  // Sort highest OVR first for dramatic walkout presentation
   return picked.sort((a, b) => b.ovr - a.ovr);
 }
 
 export function generateInitialMarket(rng: () => number = Math.random): MarketListing[] {
   const uniqueCards = new Map<string, PlayerCard>();
   for (const c of ALL_PLAYER_CARDS) {
+    if (c.eventId === 'iconics' || c.eventId === 'tropical_splash') continue;
     if (!uniqueCards.has(c.id)) uniqueCards.set(c.id, c);
   }
   // Always seed 3 top Event Cards into the market alongside 33 shuffled stars so players can scout events immediately
