@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FastForward } from 'lucide-react';
 import { soundEngine } from '../engine/audioEngine';
 import { calculateQuickSellValue, getPackRevealTier } from '../engine/gameLogic';
-import { PlayerCard } from '../types/game';
+import { PackEventId, PlayerCard } from '../types/game';
 import { PlayerCardGraphic } from './PlayerCardGraphic';
 import { PlayCanvasSymmetricPackWalkoutScene } from '../playcanvas/PackWalkoutSceneSymmetric.js';
 
@@ -11,6 +11,7 @@ interface PackWalkoutModalProps {
   cards: PlayerCard[];
   onQuickSellCard: (card: PlayerCard, idx: number) => void;
   onClose: () => void;
+  eventTheme?: PackEventId | null;
 }
 
 type RevealStage =
@@ -22,7 +23,10 @@ type RevealStage =
   | 'card'
   | 'summary';
 
-function getWalkoutLabel(tier: 'standard' | 'board' | 'walkout', card: PlayerCard) {
+function getWalkoutLabel(tier: 'standard' | 'board' | 'walkout', card: PlayerCard, eventTheme?: PackEventId | null) {
+  const theme = eventTheme || card.eventId;
+  if (theme === 'iconics') return 'ICONICS · LEGENDS OF THE GAME';
+  if (theme === 'tropical_splash') return 'TROPICAL SPLASH · JOGA BONITO';
   if (card.rarity === 'tots') return 'TEAM OF THE SEASON WALKOUT';
   if (card.rarity === 'record_breaker') return 'RECORD BREAKER WALKOUT';
   if (card.rarity === 'fut_birthday') return 'FUT BIRTHDAY WALKOUT';
@@ -38,10 +42,11 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
   cards,
   onQuickSellCard,
   onClose,
+  eventTheme = null,
 }) => {
   const topCard = cards[0];
   const tier = useMemo(() => getPackRevealTier(topCard), [topCard]);
-  const walkoutLabel = useMemo(() => getWalkoutLabel(tier, topCard), [tier, topCard]);
+  const walkoutLabel = useMemo(() => getWalkoutLabel(tier, topCard, eventTheme), [tier, topCard, eventTheme]);
   const sceneMountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<PlayCanvasSymmetricPackWalkoutScene | null>(null);
   const [stage, setStage] = useState<RevealStage>('tunnel');
