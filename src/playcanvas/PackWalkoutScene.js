@@ -39,7 +39,9 @@ const RARITY_COLOURS = {
   tots: ['#2c9dd2', '#b5f5ff'],
   ucl_hero: ['#7955c8', '#d6c5ff'],
   record_breaker: ['#d53d36', '#ffc09a'],
-  fut_birthday: ['#d755a5', '#ffc1e5']
+  fut_birthday: ['#d755a5', '#ffc1e5'],
+  iconics: ['#111114', '#e4d1a0'],
+  tropical_splash: ['#087f83', '#f5d879']
 };
 
 const FLAG_COLOURS = {
@@ -85,7 +87,8 @@ export class PlayCanvasPackWalkoutScene {
     this.sparkles = [];
     this.confetti = [];
     this.fireworks = [];
-    this.theme = RARITY_COLOURS[this.card.rarity] || RARITY_COLOURS.gold;
+    this.eventTheme = this.card.eventId || null;
+    this.theme = RARITY_COLOURS[this.eventTheme] || RARITY_COLOURS[this.card.rarity] || RARITY_COLOURS.gold;
     this.beams = [];
     this.onResize = () => {
       if (this.app && !this.disposed) this.app.resizeCanvas();
