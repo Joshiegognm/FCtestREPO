@@ -1107,8 +1107,16 @@ export class PlayCanvasMatchEngine {
     return Boolean(
       user &&
       (!this.owner || this.owner === user) &&
-      Math.hypot(this.ball.x - user.x, this.ball.z - user.z) < 2.85 &&
-      this.ball.y < 2.05
+      Math.hypot(this.ball.x - user.x, this.ball.z - user.z) < 2.85 + (
+        getPlayStyleTier(user.card.playstyles || [], 'aerial_threat') === 'gold_plus' ? 0.70 :
+        getPlayStyleTier(user.card.playstyles || [], 'aerial_threat') === 'gold' ? 0.45 :
+        getPlayStyleTier(user.card.playstyles || [], 'aerial_threat') === 'silver' ? 0.25 : 0
+      ) &&
+      this.ball.y < 2.05 + (
+        getPlayStyleTier(user.card.playstyles || [], 'aerial_threat') === 'gold_plus' ? 0.70 :
+        getPlayStyleTier(user.card.playstyles || [], 'aerial_threat') === 'gold' ? 0.45 :
+        getPlayStyleTier(user.card.playstyles || [], 'aerial_threat') === 'silver' ? 0.25 : 0
+      )
     );
   }
 
@@ -1321,14 +1329,17 @@ export class PlayCanvasMatchEngine {
     user.x = clamp(user.x + direction.x * 0.32, -HALF_LENGTH + 1, HALF_LENGTH - 1);
     user.z = clamp(user.z + direction.z * 0.32, -HALF_WIDTH + 1, HALF_WIDTH - 1);
     user.facing = Math.atan2(direction.z, direction.x);
-    user.actionCooldown = 0.55;
-    user.skillTimer = 0.62;
+    const jogaTier = getPlayStyleTier(user.card.playstyles || [], 'joga_bonito');
+    const jogaBurstTier = jogaTier === 'gold_plus' ? 0.14 : jogaTier === 'gold' ? 0.09 : jogaTier === 'silver' ? 0.04 : 0;
+    user.actionCooldown = Math.max(0.36, 0.55 - jogaBurstTier * 0.75);
+    user.skillTimer = 0.62 + jogaBurstTier;
     user.skillKind = kind;
     user.skillDir = Math.random() > 0.5 ? 1 : -1;
     this.skillLabel = kind.toUpperCase();
     this.skillTimer = 0.8;
     const technicalTier = getPlayStyleTier(user.card.playstyles || [], 'technical');
     if (technicalTier) this.triggerPlayStyleFlash('TECHNICAL', technicalTier, '#ec4899', 'technical', user);
+    if (jogaTier) this.triggerPlayStyleFlash('JOGA BONITO', jogaTier, '#22d3a6', 'joga_bonito', user);
   }
 
   updatePlayerFacing(player, target, dt, movingSpeed = 0) {
@@ -1349,8 +1360,12 @@ export class PlayCanvasMatchEngine {
     // Players must plant, decelerate and rotate through their hips instead of snapping
     // instantly toward a new target. Sprinting reduces the available turn rate.
     const agility = clamp((player.card.stats.dri || 70) / 100, 0.45, 1.05);
+    const silkTier = getPlayStyleTier(player.card.playstyles || [], 'silk_touch');
+    const silkTurn = this.owner === player
+      ? silkTier === 'gold_plus' ? 1.18 : silkTier === 'gold' ? 1.12 : silkTier === 'silver' ? 1.06 : 1
+      : 1;
     const speedPenalty = movingSpeed > 6 ? 0.62 : movingSpeed > 4.2 ? 0.78 : 1;
-    const maxTurnRate = (2.15 + agility * 1.25) * speedPenalty;
+    const maxTurnRate = (2.15 + agility * 1.25) * speedPenalty * silkTurn;
     const appliedFacingStep = clamp(facingDelta, -maxTurnRate * dt, maxTurnRate * dt);
     player.facing += appliedFacingStep;
     // Keep a smoothed physical yaw rate for the inside-foot dribble controller.
@@ -1380,6 +1395,8 @@ export class PlayCanvasMatchEngine {
     const rapidTier = getPlayStyleTier(player.card.playstyles || [], 'rapid');
     const quickstepTier = getPlayStyleTier(player.card.playstyles || [], 'quickstep');
     const relentlessTier = getPlayStyleTier(player.card.playstyles || [], 'relentless');
+    const islandTier = getPlayStyleTier(player.card.playstyles || [], 'island_engine');
+    const jogaTier = getPlayStyleTier(player.card.playstyles || [], 'joga_bonito');
     const sprinting = sprint && player.stamina > 8;
 
     const rapidMultiplier =
@@ -1395,8 +1412,11 @@ export class PlayCanvasMatchEngine {
 
     // Football locomotion has a planted acceleration phase, controlled turning and
     // decisive braking. The feet must keep pace with the body's ground speed.
+    const islandPace = sprinting
+      ? islandTier === 'gold_plus' ? 1.06 : islandTier === 'gold' ? 1.04 : islandTier === 'silver' ? 1.02 : 1
+      : 1;
     let maxSpeed = (4.10 + paceFactor * 1.45) *
-      (sprinting ? 1.40 * rapidMultiplier * quickstepMultiplier : 1) *
+      (sprinting ? 1.40 * rapidMultiplier * quickstepMultiplier * islandPace : 1) *
       fatigueMultiplier * clamp(inputThrottle, 0, 1);
     if (player === this.currentUser() && this.shielding) maxSpeed *= 0.72;
     if (player.index === 0) {
@@ -1409,7 +1429,8 @@ export class PlayCanvasMatchEngine {
       const skillMultiplier = player.skillKind === 'roulette' ? 1.16
         : player.skillKind === 'elastico' ? 1.12
           : player.skillKind === 'stepover' ? 1.08 : 1.04;
-      maxSpeed *= skillMultiplier;
+      const jogaBurst = jogaTier === 'gold_plus' ? 1.13 : jogaTier === 'gold' ? 1.08 : jogaTier === 'silver' ? 1.04 : 1;
+      maxSpeed *= skillMultiplier * jogaBurst;
     }
 
     // Stop inside the remaining distance using a kinematic braking envelope rather
@@ -1517,8 +1538,12 @@ export class PlayCanvasMatchEngine {
       rapidTier === 'gold_plus' ? 0.38 :
       rapidTier === 'gold' ? 0.55 :
       rapidTier === 'silver' ? 0.72 : 1;
+    const islandDrain =
+      islandTier === 'gold_plus' ? 0.68 :
+      islandTier === 'gold' ? 0.80 :
+      islandTier === 'silver' ? 0.88 : 1;
     if (sprinting && moving > 4) {
-      player.stamina = Math.max(0, player.stamina - dt * 9.2 * rapidDrain * relentlessDrain);
+      player.stamina = Math.max(0, player.stamina - dt * 9.2 * rapidDrain * relentlessDrain * islandDrain);
     } else {
       const recovery = 8.5 + ((player.card.stats.phy || 60) / 100) * 3.5;
       player.stamina = Math.min(100, player.stamina + dt * recovery * relentlessRecovery);
@@ -1687,13 +1712,19 @@ export class PlayCanvasMatchEngine {
 
     const tikiTier = getPlayStyleTier(passer.card.playstyles || [], 'tikitaka');
     const deadballTier = getPlayStyleTier(passer.card.playstyles || [], 'deadball');
+    const fieldGeneralTier = getPlayStyleTier(passer.card.playstyles || [], 'field_general');
     const tikiSpeed = tikiTier === 'gold_plus' ? 1.08
       : tikiTier === 'gold' ? 1.05 : tikiTier === 'silver' ? 1.02 : 1;
     const deadballSpeed = passType === 'lob' || passType === 'keeper'
       ? deadballTier === 'gold_plus' ? 1.06 : deadballTier === 'gold' ? 1.04
         : deadballTier === 'silver' ? 1.02 : 1
       : 1;
-    const styleSpeed = tikiSpeed * deadballSpeed;
+    const fieldGeneralSpeed = fieldGeneralTier === 'gold_plus' ? 1.06
+      : fieldGeneralTier === 'gold' ? 1.04 : fieldGeneralTier === 'silver' ? 1.02 : 1;
+    const styleSpeed = tikiSpeed * deadballSpeed * fieldGeneralSpeed;
+    if (fieldGeneralTier && passType !== 'keeper') {
+      this.triggerPlayStyleFlash('FIELD GENERAL', fieldGeneralTier, '#e4d6ad', 'field_general', passer);
+    }
     const lateralDelta = targetZ - passer.z;
     const inwardFallback = Math.abs(passer.z) > 1 ? -Math.sign(passer.z) : 0;
     const lateralIntent = Math.abs(lateralDelta) > 0.15 ? lateralDelta : inwardFallback;
@@ -1788,11 +1819,20 @@ export class PlayCanvasMatchEngine {
     const powerTier = getPlayStyleTier(shooter.card.playstyles || [], 'powershot');
     const trivelaTier = getPlayStyleTier(shooter.card.playstyles || [], 'trivela');
     const strikingFoot = chooseStrikeFoot(attackSign, shooter.z, shooter.card.preferredFoot || 'right');
+    const aerialVolley = this.ball.y > BALL_RADIUS + 0.72;
     const velocity = computeShotVelocity(
       shotOriginX, shotOriginZ, attackSign * HALF_LENGTH, aimX, aimZ,
       clamp(power01, 0.15, 1), shooter.card.stats.sho, mode,
       Math.random, shooter.card.playstyles, strikingFoot
     );
+    const aerialTier = getPlayStyleTier(shooter.card.playstyles || [], 'aerial_threat');
+    if (aerialTier && aerialVolley) {
+      const volleyPower = aerialTier === 'gold_plus' ? 1.12 : aerialTier === 'gold' ? 1.08 : 1.04;
+      velocity.vx *= volleyPower;
+      velocity.vy *= volleyPower;
+      velocity.vz *= volleyPower;
+      this.triggerPlayStyleFlash('AERIAL THREAT', aerialTier, '#f0d18b', 'aerial_threat', shooter);
+    }
     this.lastShotPowerTier = powerTier;
     this.lastShotFinesseTier = finesseTier;
     this.lastShotWasBlitzCurler = Boolean(velocity.blitzCurler);
@@ -1944,8 +1984,10 @@ export class PlayCanvasMatchEngine {
 
   tryCollectLooseBall(player) {
     if (!player || this.owner || this.ballPickupGraceTimer > 0) return;
+    const aerialTier = getPlayStyleTier(player.card.playstyles || [], 'aerial_threat');
+    const aerialReach = aerialTier === 'gold_plus' ? 0.70 : aerialTier === 'gold' ? 0.45 : aerialTier === 'silver' ? 0.25 : 0;
     const distance = Math.hypot(this.ball.x - player.x, this.ball.z - player.z);
-    if (distance < 2.25 && this.ball.y < 2.2) {
+    if (distance < 2.25 + aerialReach && this.ball.y < 2.2 + aerialReach) {
       this.owner = player;
       this.ball.vx = this.ball.vy = this.ball.vz = 0;
       this.ball.lastTouchTeam = player.team;
@@ -2006,9 +2048,11 @@ export class PlayCanvasMatchEngine {
         ? player.index === nearestHomeIndex
         : player.index === nearestAwayIndex;
       const interceptTier = getPlayStyleTier(player.card.playstyles || [], 'intercept');
+      const aerialTier = getPlayStyleTier(player.card.playstyles || [], 'aerial_threat');
+      const aerialReach = aerialTier === 'gold_plus' ? 0.70 : aerialTier === 'gold' ? 0.45 : aerialTier === 'silver' ? 0.25 : 0;
       const claimReach = player.tackleTimer > 0
-        ? 1.55 + (interceptTier === 'gold_plus' ? 0.55 : interceptTier ? 0.28 : 0)
-        : 1.18 + (interceptTier === 'gold_plus' ? 0.72 : interceptTier === 'gold' ? 0.45 : interceptTier === 'silver' ? 0.22 : 0);
+        ? 1.55 + (interceptTier === 'gold_plus' ? 0.55 : interceptTier ? 0.28 : 0) + aerialReach
+        : 1.18 + (interceptTier === 'gold_plus' ? 0.72 : interceptTier === 'gold' ? 0.45 : interceptTier === 'silver' ? 0.22 : 0) + aerialReach;
 
       let justHandedToUser = false;
       if (
@@ -2017,7 +2061,7 @@ export class PlayCanvasMatchEngine {
         player.kickTimer <= 0 &&
         player.touchCooldown <= 0 &&
         player.stumbleTimer <= 0 &&
-        this.ball.y < 1.35 &&
+        this.ball.y < 1.35 + aerialReach &&
         Math.hypot(this.ball.x - player.x, this.ball.z - player.z) < claimReach
       ) {
         this.owner = player;
