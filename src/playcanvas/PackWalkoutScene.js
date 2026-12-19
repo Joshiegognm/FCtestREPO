@@ -265,10 +265,10 @@ export class PlayCanvasPackWalkoutScene {
     this.addPrimitive('Front stage edge', 'box', gold, this.app.root, [0, 0.2, 2.85], [10, 0.18, 0.22]);
 
     // A few large moving spotlights provide a cinematic sweep with a Chromebook-friendly entity count.
-    this.leftLight = this.addLight('Blue moving spotlight', 'spot', '#4d8dff', 4.8, [-7, 7, 1], [-38, 0, 0], 38);
-    this.rightLight = this.addLight('Gold moving spotlight', 'spot', '#ffc65d', 5.1, [7, 7, 1], [-38, 0, 0], 38);
-    this.addLight('Tunnel backlight', 'omni', '#4fdcf1', 2.4, [0, 4.1, -8.8], null, 14);
-    this.addLight('Card reveal key light', 'omni', '#ffd27c', 2.8, [1.8, 5.2, 4], null, 18);
+    this.leftLight = this.addLight('Event primary spotlight', 'spot', accentHex, 4.8, [-7, 7, 1], [-38, 0, 0], 38);
+    this.rightLight = this.addLight('Event secondary spotlight', 'spot', baseHex, 5.1, [7, 7, 1], [-38, 0, 0], 38);
+    this.addLight('Tunnel event backlight', 'omni', baseHex, 2.4, [0, 4.1, -8.8], null, 14);
+    this.addLight('Card reveal key light', 'omni', accentHex, 2.8, [0, 5.2, 4], null, 18);
     this.addLight('Soft front fill', 'directional', '#dceaff', 0.72, [0, 5, 5], [25, 20, 0], 30);
 
     // No avatar is rendered in this walkout: the tunnel, event lighting and
@@ -318,7 +318,7 @@ export class PlayCanvasPackWalkoutScene {
       entity.enabled = false;
       this.confetti.push({ entity, phase: index / 24, sway: (index % 5) * 0.24, spin: index * 37 });
     }
-    const burstOrigins = [[-5.2, 4.3, -2.3], [5.1, 4.8, -3.2], [0, 6.2, -6.5]];
+    const burstOrigins = [[-3.8, 4.3, -2.3], [3.8, 4.8, -3.2], [0, 6.2, -6.5]];
     burstOrigins.forEach((origin, burstIndex) => {
       for (let particleIndex = 0; particleIndex < 9; particleIndex += 1) {
         const angle = (particleIndex / 9) * Math.PI * 2 + burstIndex * 0.18;
@@ -328,7 +328,7 @@ export class PlayCanvasPackWalkoutScene {
         entity.enabled = false;
         this.fireworks.push({ entity, origin, angle, burstStart: burstIndex * 0.92 + 0.12 });
       }
-    }
+    });
 
     this.camera = new pc.Entity('Pack walkout cinematic camera');
     this.camera.addComponent('camera', {
@@ -585,7 +585,7 @@ export class PlayCanvasPackWalkoutScene {
       if (!fireworksActive) return;
       const fall = (this.stageElapsed * 0.62 + piece.phase) % 1;
       const drift = Math.sin(this.stageElapsed * 2.4 + piece.sway) * 0.45;
-      piece.entity.setPosition(Math.sin(piece.phase * Math.PI * 2) * 7 + drift,
+      piece.entity.setPosition(Math.sin(piece.phase * Math.PI * 2) * 4.4 + drift,
         5.5 - fall * 5.6, -3.5 + Math.cos(piece.phase * Math.PI * 2) * 5);
       piece.entity.setEulerAngles(this.stageElapsed * 90 + piece.spin,
         this.stageElapsed * 130 + piece.spin, this.stageElapsed * 170);
