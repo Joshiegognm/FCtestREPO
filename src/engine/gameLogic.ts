@@ -766,7 +766,9 @@ export function trainOwnedPlayerPlayStyle(
   const currentLevel = owned.level ?? 0;
   if (currentLevel < PLAYSTYLE_UNLOCK_LEVEL) return null;
   const styleMeta = PLAYSTYLE_CATALOG[playStyleId];
-  if (styleMeta.eventExclusive) return null;
+  const alreadyOwnsExclusiveStyle = owned.card.eventId === 'tropical_splash' &&
+    [...(owned.card.playstyles ?? []), ...(owned.playstyles ?? [])].some((style) => style.id === playStyleId);
+  if (styleMeta.eventExclusive && !alreadyOwnsExclusiveStyle) return null;
   const styleRole = styleMeta.roleHint;
   const isGoalkeeper = owned.card.position === 'GK' || owned.card.posGroup === 'GK';
   if ((styleRole === 'outfield' && isGoalkeeper) || (styleRole === 'gk' && !isGoalkeeper)) return null;
