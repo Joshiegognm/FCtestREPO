@@ -221,10 +221,17 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
   const eventPacks = useMemo(() => PACK_CATALOG.filter((p) => p.isEvent), []);
   const standardPacks = useMemo(() => PACK_CATALOG.filter((p) => !p.isEvent), []);
-  const iconicsPreviewCards = useMemo(
-    () => ICONICS_EVENT_CARDS.filter((card) => card.eventCategory === iconicsCategory).sort((a, b) => b.ovr - a.ovr).slice(0, 3),
-    [iconicsCategory],
-  );
+  const iconicsPreviewCards = useMemo(() => {
+    const categoryCards = ICONICS_EVENT_CARDS.filter((card) => card.eventCategory === iconicsCategory);
+    const primeCards = categoryCards
+      .filter((card) => card.eventEdition !== 'young')
+      .sort((a, b) => b.ovr - a.ovr)
+      .slice(0, 2);
+    const youngCard = categoryCards
+      .filter((card) => card.eventEdition === 'young')
+      .sort((a, b) => b.ovr - a.ovr)[0];
+    return youngCard ? [...primeCards, youngCard] : primeCards;
+  }, [iconicsCategory]);
   const tropicalPreviewCards = useMemo(
     () => [...TROPICAL_SPLASH_EVENT_CARDS].sort((a, b) => b.ovr - a.ovr).slice(0, 4),
     [],
@@ -1557,7 +1564,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                     <div>
                       <div className="text-[10px] font-black uppercase tracking-[0.24em] text-[#e4d1a0]">Gold · Black · Royal White</div>
                       <h4 className="font-display text-xl font-extrabold uppercase text-white">Iconics · ATT / MID / DEF</h4>
-                      <p className="text-[11px] text-slate-300 mt-1">101–106 OVR · Legends and retired greats</p>
+                      <p className="text-[11px] text-slate-300 mt-1">101–106 OVR · Prime legends + Young Icon editions</p>
                     </div>
                     <span className="rounded-full border border-[#d8c28a]/50 px-2 py-1 text-[9px] font-black text-[#f4e5bc]">3 LANES</span>
                   </div>
@@ -1590,7 +1597,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                     <div>
                       <div className="text-[10px] font-black uppercase tracking-[0.24em] text-[#f8df91]">Caribbean · Coast · Colour · Flair</div>
                       <h4 className="font-display text-xl font-extrabold uppercase text-white">Tropical Splash</h4>
-                      <p className="text-[11px] text-teal-50/80 mt-1">99–105 OVR · 2020/21–2025/26 player seasons · No Argentina</p>
+                      <p className="text-[11px] text-teal-50/80 mt-1">99–105 OVR · 46 cards · 2020/21–2025/26 · No Argentina</p>
                     </div>
                     <span className="rounded-full border border-teal-100/30 px-2 py-1 text-[9px] font-black text-[#b9fff1]">LIMITED</span>
                   </div>
