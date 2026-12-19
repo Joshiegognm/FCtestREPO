@@ -1233,7 +1233,9 @@ test('regular packs cannot contain the two new event-exclusive player pools', ()
 
 test('Iconics styles can be trained generally but Tropical Splash styles stay event-exclusive', () => {
   const ordinaryCard = ALL_PLAYER_CARDS.find((card) => !card.eventId && card.position !== 'GK');
-  const tropicalCard = TROPICAL_SPLASH_EVENT_CARDS.find((card) => card.position !== 'GK');
+  const tropicalCard = TROPICAL_SPLASH_EVENT_CARDS.find((card) =>
+    card.position !== 'GK' && card.playstyles?.some((style) => style.id === 'joga_bonito' && style.tier === 'gold'),
+  );
   assert.ok(ordinaryCard);
   assert.ok(tropicalCard);
 
@@ -1241,6 +1243,9 @@ test('Iconics styles can be trained generally but Tropical Splash styles stay ev
   const tropicalOwned = { ...createStarterOwnedPlayer(tropicalCard, 'test_joga_owner'), level: PLAYSTYLE_UNLOCK_LEVEL };
 
   assert.ok(trainOwnedPlayerPlayStyle(ordinaryOwned, 'silk_touch', 100));
-  assert.equal(trainOwnedPlayerPlayStyle(tropicalOwned, 'joga_bonito', 100), null);
+  assert.equal(trainOwnedPlayerPlayStyle(ordinaryOwned, 'joga_bonito', 100), null);
+  const upgradedExclusive = trainOwnedPlayerPlayStyle(tropicalOwned, 'joga_bonito', 100);
+  assert.ok(upgradedExclusive);
+  assert.equal(upgradedExclusive.grantedTier, 'gold_plus');
   assert.equal(trainOwnedPlayerPlayStyle(tropicalOwned, 'island_engine', 100), null);
 });
