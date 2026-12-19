@@ -865,7 +865,7 @@ test('Player leveling trains stats & OVR past 100 up to Lv 40 and increases OVR 
   assert.ok(maxedElite.stats.sho >= 100 && maxedElite.stats.sho <= MAX_STAT_RATING, 'Stats break 100');
 });
 
-test('15 Outfield and goalkeeper PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
+test('21 PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
   assert.equal(PLAYSTYLE_LIST.length, 21, 'Catalog includes 16 established styles and 5 new event styles');
 
   const plainCard = { ...ALL_PLAYER_CARDS[0], playstyles: [] };
