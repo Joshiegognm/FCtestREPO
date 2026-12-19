@@ -84,6 +84,7 @@ export default function App() {
   const engineRef = useRef<PlayCanvasMatchEngine | null>(null);
 
   const [screen, setScreen] = useState<AppScreen>('title');
+  const [canvasMountGeneration, setCanvasMountGeneration] = useState(0);
   const [returnScreenAfterControls, setReturnScreenAfterControls] = useState<AppScreen>('title');
   const [keyBindings, setKeyBindings] = useState<KeyBindings>(() => loadKeyBindings());
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>(() => loadCameraPreset());
@@ -312,19 +313,30 @@ export default function App() {
     return () => window.removeEventListener('keydown', onGlobalKey);
   }, [cycleCamera, toggleMute]);
 
-  const startMatch = useCallback((config: MatchConfig) => {
+  const startMatch = useCallback((config: MatchConfig, forceFreshEngine = false) => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 
-    // The gameover renderer has autoRender disabled. Recreate it for Play Again
-    // instead of attempting to resume its frozen end-of-match scene.
-    if (screenRef.current === 'gameover') {
+    // The Play Again action always starts a brand-new WebGL session. Do not
+    // infer this only from screenRef: React state can still be between commits
+    // when a modal callback fires, and a gameover AppBase has autoRender off.
+    const recreateEngine = forceFreshEngine || screenRef.current === 'gameover';
+    if (recreateEngine) {
+      if (startMatchFrameRef.current !== null) {
+        cancelAnimationFrame(startMatchFrameRef.current);
+        startMatchFrameRef.current = null;
+      }
+      const previousEngine = engineRef.current;
+      engineRef.current = null;
       try {
-        engineRef.current?.dispose();
+        previousEngine?.dispose();
       } catch (error) {
         console.warn('Previous match renderer cleanup failed:', error);
       }
-      engineRef.current = null;
       setHud(INITIAL_HUD);
+      setLastRewards({ coins: 0, tp: 0, pack: null });
+      // Force React to replace the canvas mount element itself. This prevents
+      // a stale hidden WebGL canvas/container surviving a full-time rematch.
+      setCanvasMountGeneration((generation) => generation + 1);
     }
 
     const selectedStadium = config.stadiumId ?? stadiumId;
@@ -338,16 +350,27 @@ export default function App() {
     setFinalStats(null);
     setScreen('walkout');
 
-    // Wait until React makes the previously hidden canvas container visible.
+    // Two animation frames let React commit the replacement container and
+    // allow its layout dimensions to become non-zero before creating WebGL.
     if (startMatchFrameRef.current !== null) cancelAnimationFrame(startMatchFrameRef.current);
     startMatchFrameRef.current = requestAnimationFrame(() => {
-      startMatchFrameRef.current = null;
-      const engine = ensureEngine();
-      if (!engine) return;
-      engine.onResize?.();
-      engine.loadMatch(matchConfig, true);
-      engine.setMode('walkout');
-      engine.onResize?.();
+      startMatchFrameRef.current = requestAnimationFrame(() => {
+        startMatchFrameRef.current = null;
+        const container = canvasMountRef.current;
+        if (!container?.isConnected) {
+          console.error('Cannot start match: stadium canvas mount is not attached.');
+          return;
+        }
+        const engine = ensureEngine();
+        if (!engine) {
+          console.error('Cannot start match: PlayCanvas engine could not be created.');
+          return;
+        }
+        engine.onResize?.();
+        engine.loadMatch(matchConfig, true);
+        engine.setMode('walkout');
+        engine.onResize?.();
+      });
     });
   }, [ensureEngine, handleChangeStadium, stadiumId, weather]);
 
@@ -366,6 +389,7 @@ export default function App() {
     <div className="relative w-full h-full overflow-hidden bg-[#090d16]">
       {/* Isolated 3D WebGL Stadium Canvas Container */}
       <div
+        key={canvasMountGeneration}
         ref={canvasMountRef}
         data-testid="stadium-canvas-container"
         className={
@@ -484,7 +508,7 @@ export default function App() {
           coinsEarned={lastRewards.coins}
           trainingPointsEarned={lastRewards.tp}
           packEarned={lastRewards.pack}
-          onPlayAgain={() => startMatch(activeMatch)}
+          onPlayAgain={() => startMatch(activeMatch, true)}
           onReturnHub={() => {
             engineRef.current?.setMode('title');
             if (activeMatch.mode === 'ultimate_team') {
