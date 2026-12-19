@@ -38,7 +38,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
 }) => {
   const WeatherIcon = weather === 'rain' ? CloudRain : weather === 'snow' ? Snowflake : Sun;
   return (
-    <div className="fixed inset-0 z-10 pointer-events-none select-none flex flex-col justify-between p-4 md:p-5">
+    <div className="fifa23-match-hud fixed inset-0 z-10 pointer-events-none select-none flex flex-col justify-between p-4 md:p-5">
       {/* TOP ROW: Broadcast Scorebug (Left) & Utility Controls (Right) */}
       <div className="flex items-start justify-between">
         {/* Classic FIFA Broadcast Scorebug */}

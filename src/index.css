@@ -298,3 +298,334 @@ button:focus-visible,
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ================= FIFA 22/23 INSPIRED PRESENTATION ================= */
+.fifa23-menu {
+  color: #f8fafc;
+  background: #070d13;
+  isolation: isolate;
+}
+.fifa23-menu-glow {
+  background:
+    radial-gradient(ellipse at 8% 8%, rgba(51, 91, 115, .42), transparent 34%),
+    radial-gradient(ellipse at 84% 68%, rgba(122, 164, 44, .16), transparent 34%),
+    linear-gradient(122deg, #060b12 0%, #111d27 48%, #080f16 100%);
+}
+.fifa23-pitch-horizon {
+  opacity: .32;
+  background:
+    linear-gradient(180deg, transparent, rgba(5, 12, 15, .1) 8%, rgba(3, 11, 12, .88) 100%),
+    repeating-linear-gradient(0deg, transparent 0 35px, rgba(196, 255, 86, .08) 36px 37px),
+    linear-gradient(90deg, transparent 49.8%, rgba(196, 255, 86, .12) 50%, transparent 50.2%);
+  transform: perspective(420px) rotateX(48deg) scale(1.3);
+  transform-origin: bottom center;
+}
+.fifa23-light-beam {
+  width: 15rem;
+  opacity: .3;
+  filter: blur(2px);
+  background: linear-gradient(180deg, rgba(227, 246, 255, .38), rgba(103, 190, 218, 0) 82%);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  animation: spotlightSweep 6.5s ease-in-out infinite;
+}
+.fifa23-light-beam-right {
+  opacity: .2;
+  animation-delay: 2.2s;
+  background: linear-gradient(180deg, rgba(201, 245, 66, .32), rgba(201, 245, 66, 0) 82%);
+}
+.fifa23-crest {
+  filter: drop-shadow(0 0 18px rgba(201, 245, 66, .14));
+}
+.fifa23-nav-btn {
+  position: relative;
+  padding: .7rem .72rem;
+  color: rgba(226, 232, 240, .68);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  transition: color .16s ease, border-color .16s ease;
+  cursor: pointer;
+}
+.fifa23-nav-btn:hover,
+.fifa23-nav-btn.active {
+  color: #f8fafc;
+}
+.fifa23-nav-btn.active {
+  border-bottom-color: #c9f542;
+}
+.fifa23-resource-strip {
+  padding: .62rem .9rem;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: .7rem;
+  background: rgba(5, 12, 19, .68);
+  box-shadow: inset 0 1px rgba(255,255,255,.04);
+}
+.fifa23-primary-btn {
+  border: 1px solid rgba(238,255,185,.6);
+  border-radius: .65rem;
+  background: #c9f542;
+  color: #0c1510;
+  box-shadow: 0 8px 28px rgba(163, 220, 52, .15);
+  font-weight: 950;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  transition: transform .16s ease, background .16s ease, box-shadow .16s ease;
+  cursor: pointer;
+}
+.fifa23-primary-btn:hover {
+  transform: translateY(-2px);
+  background: #dcff72;
+  box-shadow: 0 12px 34px rgba(163, 220, 52, .24);
+}
+.fifa23-glass-btn {
+  color: #f8fafc;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: .65rem;
+  background: rgba(5, 13, 20, .5);
+  font-weight: 850;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease;
+}
+.fifa23-glass-btn:hover {
+  background: rgba(255,255,255,.1);
+  border-color: rgba(201,245,66,.55);
+}
+.fifa23-feature-hero {
+  border: 1px solid rgba(255,255,255,.15);
+  background:
+    radial-gradient(ellipse at 78% 2%, rgba(201,245,66,.17), transparent 36%),
+    radial-gradient(ellipse at 90% 80%, rgba(36,153,147,.18), transparent 40%),
+    linear-gradient(132deg, rgba(25,42,53,.98), rgba(10,20,28,.98) 62%, rgba(8,18,22,.98));
+  box-shadow: 0 26px 90px rgba(0,0,0,.36), inset 0 1px rgba(255,255,255,.07);
+}
+.fifa23-hero-pitch-lines {
+  opacity: .42;
+  background:
+    linear-gradient(90deg, transparent 70%, rgba(255,255,255,.06) 70.1%, transparent 70.3%),
+    linear-gradient(0deg, transparent 45%, rgba(255,255,255,.06) 45.2%, transparent 45.5%),
+    radial-gradient(ellipse at 76% 52%, transparent 0 17%, rgba(255,255,255,.07) 17.1% 17.3%, transparent 17.4%),
+    repeating-linear-gradient(145deg, transparent 0 23px, rgba(255,255,255,.018) 24px 25px);
+  mask-image: linear-gradient(90deg, transparent, #000 24%, #000);
+}
+.fifa23-eyebrow {
+  color: #c9f542;
+  font-size: 9px;
+  font-weight: 950;
+  letter-spacing: .2em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+.fifa23-fixture-panel {
+  max-width: 650px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: .85rem;
+  background: rgba(2, 9, 15, .58);
+  box-shadow: inset 0 1px rgba(255,255,255,.04);
+}
+.fifa23-team-mark {
+  width: 2.65rem;
+  height: 2.65rem;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.42);
+  border-radius: .65rem;
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 950;
+  font-size: .85rem;
+  box-shadow: 0 8px 20px rgba(0,0,0,.25);
+}
+.fifa23-vs-mark {
+  color: #c9f542;
+  font-family: var(--font-display);
+  font-weight: 950;
+  font-size: 1.25rem;
+  font-style: italic;
+}
+.fifa23-ut-feature,
+.fifa23-cup-feature,
+.fifa23-bottom-tile,
+.fifa23-home-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.13);
+  background: linear-gradient(145deg, rgba(25,40,50,.96), rgba(8,17,24,.98));
+  box-shadow: 0 20px 55px rgba(0,0,0,.26), inset 0 1px rgba(255,255,255,.045);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+  cursor: pointer;
+}
+.fifa23-ut-feature {
+  border-color: rgba(201,245,66,.32);
+  background:
+    radial-gradient(ellipse at 85% 18%, rgba(201,245,66,.19), transparent 42%),
+    linear-gradient(145deg, #1a3032, #0d1a22 70%);
+}
+.fifa23-cup-feature {
+  background:
+    radial-gradient(ellipse at 90% 50%, rgba(42,174,190,.2), transparent 40%),
+    linear-gradient(140deg, #172b35, #0b151e);
+}
+.fifa23-ut-feature:hover,
+.fifa23-cup-feature:hover,
+.fifa23-bottom-tile:hover,
+.fifa23-home-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(201,245,66,.65);
+  box-shadow: 0 25px 65px rgba(0,0,0,.36), 0 0 28px rgba(201,245,66,.07);
+}
+.fifa23-cup-icon {
+  width: 4rem;
+  height: 4rem;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border: 1px solid rgba(117,224,233,.25);
+  border-radius: 1rem;
+  color: #91eff2;
+  background: rgba(38,164,178,.12);
+  transform: rotate(7deg);
+}
+.fifa23-pack-stack {
+  position: relative;
+  width: 4.8rem;
+  height: 4rem;
+  flex: 0 0 auto;
+}
+.fifa23-mini-pack {
+  position: absolute;
+  bottom: 0;
+  width: 2.65rem;
+  height: 3.65rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: .35rem;
+  border: 1px solid rgba(255,255,255,.55);
+  box-shadow: 0 8px 18px rgba(0,0,0,.35);
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: .72rem;
+  font-weight: 950;
+  line-height: .95;
+}
+.fifa23-mini-pack.pack-back {
+  left: .15rem;
+  transform: rotate(-12deg);
+  color: #d9f99d;
+  background: linear-gradient(155deg,#334d3d,#101d24);
+}
+.fifa23-mini-pack.pack-front {
+  right: .2rem;
+  transform: rotate(10deg);
+  color: #10180e;
+  background: linear-gradient(155deg,#edff9b,#8bc92d 65%,#435c22);
+}
+.fifa23-bottom-tile {
+  border-radius: .95rem;
+  cursor: default;
+}
+button.fifa23-bottom-tile {
+  cursor: pointer;
+}
+.fifa23-stadium-btn {
+  padding: .48rem .7rem;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: .5rem;
+  background: rgba(2,9,15,.55);
+  color: #cbd5e1;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.fifa23-stadium-btn.active {
+  color: #10180e;
+  border-color: #e7ff9a;
+  background: #c9f542;
+}
+.fifa23-home-card {
+  min-height: 280px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.2rem;
+  border-radius: 1rem;
+  text-align: left;
+}
+.fifa23-home-card-primary {
+  border-color: rgba(201,245,66,.55);
+  background:
+    radial-gradient(ellipse at 85% 10%, rgba(201,245,66,.22), transparent 45%),
+    linear-gradient(145deg,#233a37,#0c1b23 75%);
+}
+.fut-hub-shell {
+  border-radius: 1.15rem !important;
+  border-color: rgba(255,255,255,.15) !important;
+  background: linear-gradient(145deg,#13212a,#09131b 62%,#071018) !important;
+  box-shadow: 0 32px 100px rgba(0,0,0,.62), inset 0 1px rgba(255,255,255,.05) !important;
+}
+.fut-hub-header {
+  background: linear-gradient(90deg,#0a141c,#17282d 52%,#0a141c) !important;
+  border-bottom-color: rgba(255,255,255,.12) !important;
+}
+.fut-hub-nav button[class*="bg-"] {
+  background: #c9f542 !important;
+  color: #0b1510 !important;
+  border-bottom-color: #f1ffc4 !important;
+}
+.fc23-dialog-backdrop {
+  background: rgba(3,8,13,.86) !important;
+  backdrop-filter: blur(8px);
+}
+.fc23-dialog {
+  border-radius: 1rem !important;
+  border-color: rgba(255,255,255,.14) !important;
+  background: linear-gradient(145deg,#14232d,#09131c 68%,#071019) !important;
+  box-shadow: 0 32px 100px rgba(0,0,0,.64), inset 0 1px rgba(255,255,255,.05) !important;
+}
+.fc23-dialog button[class*="bg-amber-400"] {
+  background: #c9f542 !important;
+  color: #0b1510 !important;
+  border-color: #efffc0 !important;
+}
+.fc23-dialog [class*="text-amber-400"],
+.fc23-dialog [class*="text-amber-300"] {
+  color: #d7fb73 !important;
+}
+.fifa23-match-hud [class*="bg-amber-400"] {
+  background: #c9f542 !important;
+  color: #0b1510 !important;
+}
+.fifa23-match-hud [class*="text-amber-400"],
+.fifa23-match-hud [class*="text-amber-300"] {
+  color: #d7fb73 !important;
+}
+@media (max-width: 640px) {
+  .fifa23-nav-btn {
+    padding: .55rem .45rem;
+    font-size: 8px;
+    letter-spacing: .1em;
+  }
+  .fifa23-resource-strip {
+    padding: .45rem .6rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fifa23-ut-feature,
+  .fifa23-cup-feature,
+  .fifa23-bottom-tile,
+  .fifa23-home-card {
+    transition: none;
+  }
+}

@@ -102,8 +102,8 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
   }, [tournament]);
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#090d16]/90 p-4">
-      <div className="anim-modal w-full max-w-6xl h-[90vh] bg-slate-900 border border-slate-700 rounded-xl flex flex-col overflow-hidden shadow-2xl">
+    <div className="fc23-dialog-backdrop fixed inset-0 z-30 flex items-center justify-center bg-[#090d16]/90 p-4">
+      <div className="fc23-dialog anim-modal w-full max-w-6xl h-[90vh] bg-slate-900 border border-slate-700 rounded-xl flex flex-col overflow-hidden shadow-2xl">
         {/* Top Bar */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 gap-6">
           <div className="flex items-center gap-6">

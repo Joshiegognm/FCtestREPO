@@ -499,9 +499,9 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#060b16]/94 p-3 md:p-5">
-      <div className="anim-modal w-full max-w-7xl h-[93vh] bg-[#0b1324] border border-white/15 rounded-xl flex flex-col overflow-hidden shadow-2xl">
+      <div className="fut-hub-shell anim-modal w-full max-w-7xl h-[93vh] bg-[#0b1324] border border-white/15 rounded-xl flex flex-col overflow-hidden shadow-2xl">
         {/* Top FIFA 22 FUT Header Bar */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#070c18] gap-4 flex-wrap">
+        <div className="fut-hub-header flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#070c18] gap-4 flex-wrap">
           <div className="flex items-center gap-5 flex-wrap">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
@@ -512,7 +512,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
               </h2>
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-slate-900 rounded-lg border border-white/10">
+            <div className="fut-hub-nav flex items-center gap-1 p-1 bg-slate-900 rounded-lg border border-white/10">
               <button
                 type="button"
                 onClick={() => {
