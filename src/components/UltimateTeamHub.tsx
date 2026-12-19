@@ -298,7 +298,11 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
     if (!res) {
       if ((selectedTrainPlayer.level ?? 0) < PLAYSTYLE_UNLOCK_LEVEL) {
         showToast(`Reach Level ${PLAYSTYLE_UNLOCK_LEVEL} first to unlock PlayStyles!`);
-      } else if (PLAYSTYLE_CATALOG[playStyleId].eventExclusive) {
+      } else if (
+        PLAYSTYLE_CATALOG[playStyleId].eventExclusive &&
+        !(selectedTrainPlayer.card.eventId === 'tropical_splash' &&
+          [...(selectedTrainPlayer.card.playstyles ?? []), ...(selectedTrainPlayer.playstyles ?? [])].some((style) => style.id === playStyleId))
+      ) {
         showToast('This PlayStyle is exclusive to Tropical Splash event cards.');
       } else {
         showToast('Insufficient Training Points or PlayStyle already ++');
@@ -1260,8 +1264,10 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                             const roleAllowed = ps.roleHint === 'any' ||
                               (ps.roleHint === 'gk' && isGoalkeeper) ||
                               (ps.roleHint === 'outfield' && !isGoalkeeper);
+                            const ownsExclusiveStyle = selectedTrainPlayer?.card.eventId === 'tropical_splash' &&
+                              (selectedEffectiveCard.playstyles ?? []).some((style) => style.id === ps.id);
                             const canUpgrade =
-                              unlockedFoundry && roleAllowed && !ps.eventExclusive && !isPlusPlus && trainingPoints >= tpCost;
+                              unlockedFoundry && roleAllowed && (!ps.eventExclusive || ownsExclusiveStyle) && !isPlusPlus && trainingPoints >= tpCost;
 
                             return (
                               <div
