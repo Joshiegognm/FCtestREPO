@@ -925,10 +925,15 @@ export const RETRO_EVENT_CARDS: PlayerCard[] = [
  * ATT = forwards/attacking creators, MID = midfield conductors,
  * DEF = defenders and goalkeepers. Ratings are intentionally 101–106.
  */
-const markIconic = (card: PlayerCard, category: 'ATT' | 'MID' | 'DEF'): PlayerCard => ({
+const markIconic = (
+  card: PlayerCard,
+  category: 'ATT' | 'MID' | 'DEF',
+  edition: 'young' | 'prime' = 'prime',
+): PlayerCard => ({
   ...card,
   eventId: 'iconics',
   eventCategory: category,
+  eventEdition: edition,
 });
 
 export const ICONICS_EVENT_CARDS: PlayerCard[] = [
@@ -1021,6 +1026,38 @@ export const ICONICS_EVENT_CARDS: PlayerCard[] = [
   markIconic(makePlayer('evt_iconics_buffon', 'Gianluigi Buffon', 'GK', 'ITA', 'Italy', 'Global Legends', 'Iconics XI', 'ICN', '2002/03', 103, [101, 100, 103, 104, 61, 105], 1, 'mediterranean', 1, 'iconics', [
     { id: 'far_reach', tier: 'gold_plus' }, { id: 'footwork', tier: 'gold' }, { id: 'rush_out', tier: 'gold' },
   ]), 'DEF'),
+  // Additional prime-era legends
+  markIconic(makePlayer('evt_iconics_garrincha', 'Garrincha', 'RW', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '1965/66', 104, [114, 103, 105, 119, 40, 82], 7, 'brazilian', 5, 'iconics', [{ id: 'silk_touch', tier: 'gold_plus' }, { id: 'technical', tier: 'gold_plus' }, { id: 'rapid', tier: 'gold' }]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_gerd_muller', 'Gerd Muller', 'ST', 'GER', 'Germany', 'Global Legends', 'Iconics XI', 'ICN', '1970/71', 105, [101, 118, 92, 104, 52, 108], 9, 'euroLight', 4, 'iconics', [{ id: 'aerial_threat', tier: 'gold_plus' }, { id: 'finesse', tier: 'gold' }, { id: 'powershot', tier: 'gold' }]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_weah', 'George Weah', 'ST', 'LBR', 'Liberia', 'Global Legends', 'Iconics XI', 'ICN', '1994/95', 103, [113, 109, 98, 109, 48, 103], 14, 'afroDark', 5, 'iconics', [{ id: 'rapid', tier: 'gold_plus' }, { id: 'technical', tier: 'gold' }, { id: 'aerial_threat', tier: 'gold' }]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_stoichkov', 'Hristo Stoichkov', 'ST', 'BUL', 'Bulgaria', 'Global Legends', 'Iconics XI', 'ICN', '1993/94', 103, [108, 113, 104, 108, 54, 99], 8, 'euroLight', 5, 'iconics', [{ id: 'powershot', tier: 'gold_plus' }, { id: 'finesse', tier: 'gold' }, { id: 'technical', tier: 'gold' }]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_rivaldo', 'Rivaldo', 'LW', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '2001/02', 104, [105, 114, 108, 113, 44, 90], 10, 'brazilian', 5, 'iconics', [{ id: 'trivela', tier: 'gold_plus' }, { id: 'powershot', tier: 'gold' }, { id: 'silk_touch', tier: 'gold' }]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_figo', 'Luis Figo', 'RW', 'POR', 'Portugal', 'Global Legends', 'Iconics XI', 'ICN', '2001/02', 103, [106, 101, 111, 115, 48, 85], 7, 'mediterranean', 5, 'iconics', [{ id: 'silk_touch', tier: 'gold_plus' }, { id: 'field_general', tier: 'gold' }, { id: 'technical', tier: 'gold' }]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_kaka', 'Kaka', 'CAM', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '2005/06', 104, [112, 106, 109, 114, 43, 92], 22, 'brazilian', 5, 'iconics', [{ id: 'rapid', tier: 'gold_plus' }, { id: 'field_general', tier: 'gold' }, { id: 'technical', tier: 'gold' }]), 'ATT'),
+  markIconic(makePlayer('evt_iconics_socrates', 'Socrates', 'CAM', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '1981/82', 103, [91, 108, 117, 108, 80, 102], 8, 'brazilian', 4, 'iconics', [{ id: 'field_general', tier: 'gold_plus' }, { id: 'aerial_threat', tier: 'gold' }, { id: 'deadball', tier: 'gold' }]), 'MID'),
+  markIconic(makePlayer('evt_iconics_rijkaard', 'Frank Rijkaard', 'CDM', 'NED', 'Netherlands', 'Global Legends', 'Iconics XI', 'ICN', '1987/88', 104, [96, 91, 108, 101, 114, 113], 8, 'mediterranean', 4, 'iconics', [{ id: 'field_general', tier: 'gold_plus' }, { id: 'bruiser', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold' }]), 'MID'),
+  markIconic(makePlayer('evt_iconics_beckham', 'David Beckham', 'CM', 'ENG', 'England', 'Global Legends', 'Iconics XI', 'ICN', '2001/02', 103, [91, 94, 121, 99, 76, 82], 7, 'euroLight', 4, 'iconics', [{ id: 'field_general', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold_plus' }, { id: 'tikitaka', tier: 'gold' }]), 'MID'),
+  markIconic(makePlayer('evt_iconics_seedorf', 'Clarence Seedorf', 'CM', 'NED', 'Netherlands', 'Global Legends', 'Iconics XI', 'ICN', '2005/06', 102, [96, 99, 105, 104, 101, 105], 20, 'afroDark', 4, 'iconics', [{ id: 'field_general', tier: 'gold' }, { id: 'bruiser', tier: 'gold' }, { id: 'silk_touch', tier: 'gold' }]), 'MID'),
+  markIconic(makePlayer('evt_iconics_carlos_alberto', 'Carlos Alberto', 'RB', 'BRA', 'Brazil', 'Global Legends', 'Iconics XI', 'ICN', '1970/71', 104, [107, 88, 104, 108, 111, 106], 4, 'brazilian', 4, 'iconics', [{ id: 'field_general', tier: 'gold_plus' }, { id: 'rapid', tier: 'gold' }, { id: 'intercept', tier: 'gold' }]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_bobby_moore', 'Bobby Moore', 'CB', 'ENG', 'England', 'Global Legends', 'Iconics XI', 'ICN', '1970/71', 103, [89, 58, 109, 92, 122, 94], 6, 'euroLight', 3, 'iconics', [{ id: 'field_general', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold_plus' }, { id: 'silk_touch', tier: 'gold' }]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_jaap_stam', 'Jaap Stam', 'CB', 'NED', 'Netherlands', 'Global Legends', 'Iconics XI', 'ICN', '1994/95', 102, [91, 62, 81, 80, 119, 118], 6, 'euroLight', 2, 'iconics', [{ id: 'bruiser', tier: 'gold_plus' }, { id: 'aerial_threat', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold' }]), 'DEF'),
+  markIconic(makePlayer('evt_iconics_thuram', 'Lilian Thuram', 'CB', 'FRA', 'France', 'Global Legends', 'Iconics XI', 'ICN', '2002/03', 103, [104, 61, 94, 91, 116, 111], 15, 'mediterranean', 3, 'iconics', [{ id: 'rapid', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold_plus' }, { id: 'bruiser', tier: 'gold' }]), 'DEF'),
+
+  // Young Icon editions: earlier, less-developed versions of the same legends.
+  markIconic(makePlayer('evt_iconics_young_cruyff', 'Johan Cruyff', 'CAM', 'NED', 'Netherlands', 'Global Legends', 'Ajax', 'AJA', '1967/68', 103, [105, 102, 108, 113, 45, 84], 14, 'longHair', 5, 'iconics', [{ id: 'silk_touch', tier: 'gold' }, { id: 'field_general', tier: 'silver' }, { id: 'technical', tier: 'gold' }]), 'ATT', 'young'),
+  markIconic(makePlayer('evt_iconics_young_pele', 'Pele', 'ST', 'BRA', 'Brazil', 'Global Legends', 'Santos', 'SAN', '1965/66', 103, [108, 109, 102, 108, 48, 94], 10, 'brazilian', 5, 'iconics', [{ id: 'aerial_threat', tier: 'gold' }, { id: 'technical', tier: 'gold' }, { id: 'finesse', tier: 'silver' }]), 'ATT', 'young'),
+  markIconic(makePlayer('evt_iconics_young_maradona', 'Diego Maradona', 'CAM', 'ARG', 'Argentina', 'Global Legends', 'Barcelona', 'BAR', '1981/82', 103, [103, 105, 108, 115, 38, 80], 10, 'longHair', 5, 'iconics', [{ id: 'silk_touch', tier: 'gold' }, { id: 'technical', tier: 'gold_plus' }, { id: 'finesse', tier: 'silver' }]), 'ATT', 'young'),
+  markIconic(makePlayer('evt_iconics_young_ronaldo', 'Ronaldo Nazario', 'ST', 'BRA', 'Brazil', 'Global Legends', 'PSV Eindhoven', 'PSV', '1994/95', 102, [113, 108, 93, 111, 38, 94], 9, 'brazilian', 5, 'iconics', [{ id: 'rapid', tier: 'gold_plus' }, { id: 'technical', tier: 'gold' }, { id: 'aerial_threat', tier: 'silver' }]), 'ATT', 'young'),
+  markIconic(makePlayer('evt_iconics_young_ronaldinho', 'Ronaldinho', 'LW', 'BRA', 'Brazil', 'Global Legends', 'Paris Saint-Germain', 'PSG', '2001/02', 102, [107, 102, 104, 116, 37, 82], 21, 'longHair', 5, 'iconics', [{ id: 'silk_touch', tier: 'gold_plus' }, { id: 'technical', tier: 'gold' }, { id: 'trivela', tier: 'silver' }]), 'ATT', 'young'),
+  markIconic(makePlayer('evt_iconics_young_henry', 'Thierry Henry', 'ST', 'FRA', 'France', 'Global Legends', 'Arsenal', 'ARS', '2001/02', 102, [112, 105, 96, 106, 43, 88], 14, 'afroDark', 5, 'iconics', [{ id: 'rapid', tier: 'gold_plus' }, { id: 'finesse', tier: 'gold' }, { id: 'aerial_threat', tier: 'silver' }]), 'ATT', 'young'),
+  markIconic(makePlayer('evt_iconics_young_zidane', 'Zinedine Zidane', 'CAM', 'FRA', 'France', 'Global Legends', 'Bordeaux', 'BOR', '1993/94', 102, [92, 99, 110, 112, 68, 88], 10, 'mediterranean', 5, 'iconics', [{ id: 'silk_touch', tier: 'gold' }, { id: 'field_general', tier: 'gold' }, { id: 'technical', tier: 'silver' }]), 'MID', 'young'),
+  markIconic(makePlayer('evt_iconics_young_beckenbauer', 'Franz Beckenbauer', 'CB', 'GER', 'Germany', 'Global Legends', 'Bayern Munich', 'BAY', '1965/66', 103, [99, 73, 108, 102, 115, 104], 5, 'euroLight', 4, 'iconics', [{ id: 'field_general', tier: 'gold_plus' }, { id: 'intercept', tier: 'gold' }, { id: 'aerial_threat', tier: 'silver' }]), 'DEF', 'young'),
+  markIconic(makePlayer('evt_iconics_young_maldini', 'Paolo Maldini', 'LB', 'ITA', 'Italy', 'Global Legends', 'AC Milan', 'MIL', '1987/88', 102, [103, 66, 96, 99, 117, 101], 3, 'mediterranean', 3, 'iconics', [{ id: 'intercept', tier: 'gold_plus' }, { id: 'silk_touch', tier: 'gold' }, { id: 'rapid', tier: 'silver' }]), 'DEF', 'young'),
+  markIconic(makePlayer('evt_iconics_young_pirlo', 'Andrea Pirlo', 'CM', 'ITA', 'Italy', 'Global Legends', 'AC Milan', 'MIL', '2001/02', 101, [78, 84, 115, 100, 74, 70], 21, 'longHair', 4, 'iconics', [{ id: 'field_general', tier: 'gold_plus' }, { id: 'deadball', tier: 'gold' }, { id: 'tikitaka', tier: 'silver' }]), 'MID', 'young'),
+  markIconic(makePlayer('evt_iconics_young_xavi', 'Xavi Hernandez', 'CM', 'ESP', 'Spain', 'Global Legends', 'FC Barcelona', 'BAR', '2002/03', 102, [85, 82, 116, 108, 76, 73], 6, 'mediterranean', 4, 'iconics', [{ id: 'field_general', tier: 'gold_plus' }, { id: 'tikitaka', tier: 'gold' }, { id: 'silk_touch', tier: 'silver' }]), 'MID', 'young'),
+  markIconic(makePlayer('evt_iconics_young_iniesta', 'Andres Iniesta', 'CM', 'ESP', 'Spain', 'Global Legends', 'FC Barcelona', 'BAR', '2005/06', 101, [93, 81, 111, 114, 67, 70], 24, 'euroLight', 5, 'iconics', [{ id: 'silk_touch', tier: 'gold_plus' }, { id: 'technical', tier: 'gold' }, { id: 'field_general', tier: 'silver' }]), 'MID', 'young'),
+  markIconic(makePlayer('evt_iconics_young_cafu', 'Cafu', 'RB', 'BRA', 'Brazil', 'Global Legends', 'AS Roma', 'ROM', '1994/95', 102, [107, 72, 99, 100, 108, 104], 2, 'brazilian', 4, 'iconics', [{ id: 'rapid', tier: 'gold_plus' }, { id: 'relentless', tier: 'gold' }, { id: 'field_general', tier: 'silver' }]), 'DEF', 'young'),
+
 ];
 
 /**
