@@ -3,7 +3,8 @@ export type LeagueName =
   | 'La Liga'
   | 'Bundesliga'
   | 'Serie A'
-  | 'Ligue 1';
+  | 'Ligue 1'
+  | 'Global Legends';
 
 export type EraSeason =
   | '1965/66'
