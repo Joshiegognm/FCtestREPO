@@ -3070,12 +3070,24 @@ export class PlayCanvasMatchEngine {
     scene.fog = pc.FOG_EXP2;
     scene.fogColor = asColor(profile.fogHex);
     scene.fogDensity = profile.fogDensity;
-    scene.exposure = profile.exposure;
-    scene.ambientLight = asColor(profile.hemiSkyHex);
+    const isAllianzArena = this.matchConfig?.stadiumId === 'allianz_arena';
+    scene.exposure = profile.exposure * (isAllianzArena ? 0.98 : 1);
+    const ambientLight = asColor(profile.hemiSkyHex);
+    const keyLight = asColor(profile.keyHex);
+    if (isAllianzArena) {
+      // Slightly cool the daylight at Allianz without changing other venues.
+      ambientLight.r *= 0.94;
+      ambientLight.g *= 0.985;
+      ambientLight.b = Math.min(1, ambientLight.b * 1.025);
+      keyLight.r *= 0.94;
+      keyLight.g *= 0.985;
+      keyLight.b = Math.min(1, keyLight.b * 1.025);
+    }
+    scene.ambientLight = ambientLight;
     if (this.cameraEntity?.camera) this.cameraEntity.camera.clearColor = asColor(profile.skyHex);
     if (this.stadium.sun?.light) {
-      this.stadium.sun.light.color = asColor(profile.keyHex);
-      this.stadium.sun.light.intensity = profile.keyIntensity;
+      this.stadium.sun.light.color = keyLight;
+      this.stadium.sun.light.intensity = profile.keyIntensity * (isAllianzArena ? 0.96 : 1);
     }
     const mats = this.stadium.materials || {};
     const setMaterial = (material, colour, shininess) => {

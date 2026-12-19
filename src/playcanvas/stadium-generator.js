@@ -772,6 +772,8 @@ export function buildStadium(app) {
     app.root.addChild(root);
     const proceduralArchitecture = new pc.Entity('Procedural stadium architecture');
     root.addChild(proceduralArchitecture);
+    const proceduralPitchAndGoals = new pc.Entity('Procedural pitch and goals');
+    root.addChild(proceduralPitchAndGoals);
 
     const mats = {
         grass: material('Pitch grass - light', '#2f8a49'),
@@ -829,9 +831,9 @@ export function buildStadium(app) {
     };
 
     box(proceduralArchitecture, 'Stadium exterior ground', [0, -0.92, 0], [320, 0.5, 280], mats.ground);
-    createPitch(root, mats);
-    createGoal(root, mats, -1);
-    createGoal(root, mats, 1);
+    createPitch(proceduralPitchAndGoals, mats);
+    createGoal(proceduralPitchAndGoals, mats, -1);
+    createGoal(proceduralPitchAndGoals, mats, 1);
     createAdvertising(proceduralArchitecture, mats);
     createStands(proceduralArchitecture, mats);
     createFloodlights(proceduralArchitecture, mats);
@@ -844,11 +846,13 @@ export function buildStadium(app) {
         activeVenue = wantsArena ? 'allianz_arena' : 'classic';
         if (!wantsArena) {
             proceduralArchitecture.enabled = true;
+            proceduralPitchAndGoals.enabled = true;
             if (importedArena) importedArena.enabled = false;
             return;
         }
         if (importedArena) {
             proceduralArchitecture.enabled = false;
+            proceduralPitchAndGoals.enabled = false;
             importedArena.enabled = true;
             return;
         }
@@ -860,44 +864,66 @@ export function buildStadium(app) {
             if (!arenaAsset.resource || typeof arenaAsset.resource.instantiateRenderEntity !== 'function') {
                 console.warn('Allianz Arena asset loaded without a renderable container resource.');
                 proceduralArchitecture.enabled = true;
+                proceduralPitchAndGoals.enabled = true;
                 return;
             }
             importedArena = arenaAsset.resource.instantiateRenderEntity();
             importedArena.name = 'Allianz Arena imported GLB';
             root.addChild(importedArena);
-            // Fit the imported venue around the existing 105 x 68 metre gameplay pitch.
-            // Keep the procedural pitch, goals, players and ball as the authoritative gameplay surfaces.
+            // The GLB includes its own pitch texture/markings, goals and goal nets.
+            // Fit its Football_Pitch mesh to the same 120 x 80 metre field used by
+            // formations, ball physics and the procedural FC Stadium.
             importedArena.syncHierarchy();
             const renderComponents = importedArena.findComponents('render');
-            let minX = Infinity, minY = Infinity, minZ = Infinity;
-            let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-            for (const component of renderComponents) {
-                for (const instance of component.meshInstances || []) {
-                    const bounds = instance.aabb;
-                    if (!bounds) continue;
-                    const min = bounds.getMin();
-                    const max = bounds.getMax();
-                    minX = Math.min(minX, min.x); minY = Math.min(minY, min.y); minZ = Math.min(minZ, min.z);
-                    maxX = Math.max(maxX, max.x); maxY = Math.max(maxY, max.y); maxZ = Math.max(maxZ, max.z);
-                }
+            const pitchComponent = renderComponents.find((component) =>
+                component.entity?.name === 'Football_Pitch' ||
+                (component.meshInstances || []).some((instance) =>
+                    instance.node?.name === 'Football_Pitch' ||
+                    instance.mesh?.name === 'Football_Pitch'
+                )
+            );
+            let pitchMinX = Infinity, pitchMinY = Infinity, pitchMinZ = Infinity;
+            let pitchMaxX = -Infinity, pitchMaxY = -Infinity, pitchMaxZ = -Infinity;
+            for (const instance of pitchComponent?.meshInstances || []) {
+                const bounds = instance.aabb;
+                if (!bounds) continue;
+                const min = bounds.getMin();
+                const max = bounds.getMax();
+                pitchMinX = Math.min(pitchMinX, min.x);
+                pitchMinY = Math.min(pitchMinY, min.y);
+                pitchMinZ = Math.min(pitchMinZ, min.z);
+                pitchMaxX = Math.max(pitchMaxX, max.x);
+                pitchMaxY = Math.max(pitchMaxY, max.y);
+                pitchMaxZ = Math.max(pitchMaxZ, max.z);
             }
-            if (Number.isFinite(minX) && Number.isFinite(maxX)) {
-                const width = Math.max(1, maxX - minX);
-                const depth = Math.max(1, maxZ - minZ);
-                const scale = 250 / Math.max(width, depth);
-                importedArena.setLocalScale(scale, scale, scale);
-                importedArena.setLocalPosition(
-                    -((minX + maxX) / 2) * scale,
-                    -minY * scale,
-                    -((minZ + maxZ) / 2) * scale
-                );
+            // Authored GLB bounds are 121 x 84 m. Keep these as a safe fallback
+            // if a PlayCanvas version does not expose the imported node name.
+            if (!Number.isFinite(pitchMinX) || !Number.isFinite(pitchMaxX) ||
+                !Number.isFinite(pitchMinZ) || !Number.isFinite(pitchMaxZ)) {
+                pitchMinX = -60.5; pitchMaxX = 60.5;
+                pitchMinY = 0.02;
+                pitchMinZ = -42; pitchMaxZ = 42;
+                console.warn('Allianz Arena Football_Pitch mesh not found by name; using its authored 121 x 84 m bounds.');
             }
+            const sourcePitchLength = Math.max(1, pitchMaxX - pitchMinX);
+            const sourcePitchWidth = Math.max(1, pitchMaxZ - pitchMinZ);
+            const scaleX = PITCH_LENGTH / sourcePitchLength;
+            const scaleZ = PITCH_WIDTH / sourcePitchWidth;
+            const scaleY = Math.sqrt(scaleX * scaleZ);
+            importedArena.setLocalScale(scaleX, scaleY, scaleZ);
+            importedArena.setLocalPosition(
+                -((pitchMinX + pitchMaxX) / 2) * scaleX,
+                0.024 - pitchMinY * scaleY,
+                -((pitchMinZ + pitchMaxZ) / 2) * scaleZ
+            );
             importedArena.enabled = activeVenue === 'allianz_arena';
             proceduralArchitecture.enabled = !importedArena.enabled;
+            proceduralPitchAndGoals.enabled = !importedArena.enabled;
         });
         arenaAsset.on('error', (error) => {
             console.error('Unable to load Allianz Arena GLB:', error);
             proceduralArchitecture.enabled = true;
+            proceduralPitchAndGoals.enabled = true;
         });
         app.assets.add(arenaAsset);
         app.assets.load(arenaAsset);
