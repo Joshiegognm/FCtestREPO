@@ -905,10 +905,16 @@ export function buildStadium(app) {
                 pitchMinZ = -42; pitchMaxZ = 42;
                 console.warn('Allianz Arena Football_Pitch mesh not found by name; using its authored 121 x 84 m bounds.');
             }
-            const sourcePitchLength = Math.max(1, pitchMaxX - pitchMinX);
-            const sourcePitchWidth = Math.max(1, pitchMaxZ - pitchMinZ);
-            const scaleX = PITCH_LENGTH / sourcePitchLength;
-            const scaleZ = PITCH_WIDTH / sourcePitchWidth;
+            // Authored GLB mesh bounds include the apron around the painted pitch
+            // (approximately 121 x 84 m). The playable grass/markings and goal
+            // lines themselves are regulation 105 x 68 m. Fit that playing area
+            // to the same 120 x 80 m coordinate space used by the match engine;
+            // fitting the outer mesh bounds places both imported goals ~4 m too
+            // far inside, leaving the goalkeeper beyond the visible goal.
+            const sourcePlayingLength = 105;
+            const sourcePlayingWidth = 68;
+            const scaleX = PITCH_LENGTH / sourcePlayingLength;
+            const scaleZ = PITCH_WIDTH / sourcePlayingWidth;
             const scaleY = Math.sqrt(scaleX * scaleZ);
             importedArena.setLocalScale(scaleX, scaleY, scaleZ);
             importedArena.setLocalPosition(
@@ -916,6 +922,37 @@ export function buildStadium(app) {
                 0.024 - pitchMinY * scaleY,
                 -((pitchMinZ + pitchMaxZ) / 2) * scaleZ
             );
+
+            // Preserve regulation goal width and height while the playing field
+            // is expanded to match the existing stadium dimensions. Both goal
+            // frames and nets are authored as separate GLB render nodes.
+            const goalNodePattern = /football[_ ](goals|goal[_ ]nets)/i;
+            let compensatedGoalNodes = 0;
+            for (const component of renderComponents) {
+                const names = [
+                    component.entity?.name || '',
+                    ...(component.meshInstances || []).flatMap((instance) => [
+                        instance.node?.name || '',
+                        instance.mesh?.name || ''
+                    ])
+                ];
+                if (!names.some((name) => goalNodePattern.test(name))) continue;
+                const goalEntity = component.entity;
+                if (!goalEntity || goalEntity === importedArena) continue;
+                const localScale = goalEntity.getLocalScale();
+                goalEntity.setLocalScale(
+                    localScale.x / scaleX,
+                    localScale.y / scaleY,
+                    localScale.z / scaleZ
+                );
+                compensatedGoalNodes += 1;
+            }
+            console.info('Allianz Arena fitted to gameplay pitch', {
+                playingArea: [sourcePlayingLength, sourcePlayingWidth],
+                targetArea: [PITCH_LENGTH, PITCH_WIDTH],
+                scale: [scaleX, scaleY, scaleZ],
+                compensatedGoalNodes
+            });
             importedArena.enabled = activeVenue === 'allianz_arena';
             proceduralArchitecture.enabled = !importedArena.enabled;
             proceduralPitchAndGoals.enabled = !importedArena.enabled;
