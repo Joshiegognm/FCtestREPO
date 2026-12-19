@@ -132,7 +132,7 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
             {packName} · {walkoutLabel}
           </div>
           <div className="mt-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-300/80">
-            Player identification sequence
+            Event tunnel · themed card reveal
           </div>
         </div>
         <div className="absolute bottom-5 left-5 z-10 text-xs font-semibold uppercase tracking-[0.18em] text-white/75 pointer-events-none">
@@ -141,7 +141,7 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
           {stage === 'position' && 'Position identified'}
           {stage === 'league' && 'League identified'}
           {stage === 'club' && 'Club identified'}
-          {stage === 'card' && 'Player card revealed'}
+          {stage === 'card' && 'Event card revealed'}
         </div>
         <button
           type="button"

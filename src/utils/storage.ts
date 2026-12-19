@@ -7,6 +7,7 @@ import {
   CameraPreset,
   KeyBindings,
   MatchWeather,
+  StadiumId,
   TournamentState,
   UltimateTeamState,
 } from '../types/game';
@@ -18,6 +19,7 @@ const KEYS = {
   CAMERA: 'gefc_camera_v1',
   MUTED: 'gefc_muted_v1',
   WEATHER: 'gefc_weather_v1',
+  STADIUM: 'gefc_stadium_v1',
 };
 
 export function loadKeyBindings(): KeyBindings {
@@ -158,6 +160,25 @@ export function loadWeather(): MatchWeather {
 export function saveWeather(weather: MatchWeather): void {
   try {
     localStorage.setItem(KEYS.WEATHER, weather);
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+}
+
+
+export function loadStadium(): StadiumId {
+  try {
+    const raw = localStorage.getItem(KEYS.STADIUM);
+    if (raw === 'classic' || raw === 'allianz_arena') return raw;
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+  return 'classic';
+}
+
+export function saveStadium(stadium: StadiumId): void {
+  try {
+    localStorage.setItem(KEYS.STADIUM, stadium);
   } catch {
     // Ignore unavailable browser storage.
   }

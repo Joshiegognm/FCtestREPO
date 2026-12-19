@@ -8,6 +8,7 @@ import {
   MatchConfig,
   MatchWeather,
   RetroClub,
+  StadiumId,
   TournamentState,
 } from '../types/game';
 
@@ -16,6 +17,8 @@ interface ClubTournamentModalProps {
   tournament: TournamentState | null;
   weather: MatchWeather;
   onChangeWeather: (weather: MatchWeather) => void;
+  stadiumId: StadiumId;
+  onChangeStadium: (stadium: StadiumId) => void;
   onUpdateTournament: (t: TournamentState | null) => void;
   onStartMatch: (config: MatchConfig) => void;
   onClose: () => void;
@@ -54,6 +57,8 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
   tournament,
   weather,
   onChangeWeather,
+  stadiumId,
+  onChangeStadium,
   onUpdateTournament,
   onStartMatch,
   onClose,
@@ -71,7 +76,6 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
   const [difficulty, setDifficulty] = useState<MatchConfig['difficulty']>('professional');
   const [overdriveAway, setOverdriveAway] = useState<boolean>(false);
   const [halfDurationSec, setHalfDurationSec] = useState<number>(90);
-  const [stadiumId, setStadiumId] = useState<'classic' | 'allianz_arena'>('classic');
   const [selectedTournName, setSelectedTournName] = useState<string>(TOURNAMENT_PRESETS[0].name);
   const [selectedTournClubId, setSelectedTournClubId] = useState<string>(RETRO_CLUBS[0].id);
 
@@ -130,6 +134,16 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                 Classic Tournaments
               </button>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-1">
+            <span className="px-2 text-[9px] font-bold uppercase tracking-wider text-slate-500">Venue</span>
+            <button type="button" aria-pressed={stadiumId === 'classic'} data-testid="setup-stadium-classic"
+              onClick={() => onChangeStadium('classic')}
+              className={`rounded px-2.5 py-1.5 text-[9px] font-extrabold uppercase ${stadiumId === 'classic' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}`}>FC Stadium</button>
+            <button type="button" aria-pressed={stadiumId === 'allianz_arena'} data-testid="setup-stadium-allianz"
+              onClick={() => onChangeStadium('allianz_arena')}
+              className={`rounded px-2.5 py-1.5 text-[9px] font-extrabold uppercase ${stadiumId === 'allianz_arena' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}`}>Allianz Arena</button>
           </div>
 
           <button
@@ -388,13 +402,13 @@ export const ClubTournamentModal: React.FC<ClubTournamentModalProps> = ({
                     <span className="text-[10px] font-mono-tabular text-amber-300">STADIUM SELECT</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Choose match stadium">
-                    <button type="button" role="radio" aria-checked={stadiumId === 'classic'} onClick={() => setStadiumId('classic')}
+                    <button type="button" role="radio" aria-checked={stadiumId === 'classic'} onClick={() => onChangeStadium('classic')}
                       className={`rounded-lg border p-3 text-left transition-colors ${stadiumId === 'classic' ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-slate-900 hover:border-slate-500'}`}>
                       <div className="text-sm font-extrabold text-white">FC Stadium</div>
                       <div className="mt-1 text-[10px] text-slate-400">Classic generated venue</div>
                       <div className={`mt-2 text-[10px] font-bold uppercase ${stadiumId === 'classic' ? 'text-amber-300' : 'text-slate-500'}`}>{stadiumId === 'classic' ? 'Selected' : 'Select venue'}</div>
                     </button>
-                    <button type="button" role="radio" aria-checked={stadiumId === 'allianz_arena'} onClick={() => setStadiumId('allianz_arena')}
+                    <button type="button" role="radio" aria-checked={stadiumId === 'allianz_arena'} onClick={() => onChangeStadium('allianz_arena')}
                       className={`rounded-lg border p-3 text-left transition-colors ${stadiumId === 'allianz_arena' ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-slate-900 hover:border-slate-500'}`}>
                       <div className="text-sm font-extrabold text-white">Allianz Arena</div>
                       <div className="mt-1 text-[10px] text-slate-400">Imported stadium model · Munich</div>

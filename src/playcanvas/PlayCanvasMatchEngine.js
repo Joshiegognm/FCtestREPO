@@ -326,6 +326,8 @@ export class PlayCanvasMatchEngine {
     this.cameraEntity = camera;
 
     this.stadium = buildStadium(this.app);
+    // loadMatch() can arrive before async graphics initialization finishes.
+    this.stadium.setVenue?.(this.matchConfig?.stadiumId || 'classic');
     this.buildWeatherSystem();
     const initialBallScale = this.stadium.ball.getLocalScale();
     this.ballBaseScale = initialBallScale.x;

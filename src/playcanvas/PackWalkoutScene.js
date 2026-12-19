@@ -73,7 +73,6 @@ export class PlayCanvasPackWalkoutScene {
     this.app = null;
     this.device = null;
     this.camera = null;
-    this.player = null;
     this.infoBoard = null;
     this.cardRoot = null;
     this.cardFace = null;
@@ -84,6 +83,9 @@ export class PlayCanvasPackWalkoutScene {
     this.infoMaterial = null;
     this.cardMaterial = null;
     this.sparkles = [];
+    this.confetti = [];
+    this.fireworks = [];
+    this.theme = RARITY_COLOURS[this.card.rarity] || RARITY_COLOURS.gold;
     this.beams = [];
     this.onResize = () => {
       if (this.app && !this.disposed) this.app.resizeCanvas();
@@ -91,7 +93,7 @@ export class PlayCanvasPackWalkoutScene {
     this.onUpdate = (dt) => this.update(dt);
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'pc-pack-walkout-canvas';
-    this.canvas.setAttribute('aria-label', 'Three-dimensional player pack walkout');
+    this.canvas.setAttribute('aria-label', 'Event-themed 3D pack walkout tunnel');
     Object.assign(this.canvas.style, {
       display: 'block',
       width: '100%',
@@ -216,23 +218,15 @@ export class PlayCanvasPackWalkoutScene {
   buildScene() {
     const floor = makeMaterial('#07121e');
     const darkMetal = makeMaterial('#101d2d', true);
-    const black = makeMaterial('#050a12');
-    const turf = makeMaterial('#0a3d28');
-    const gold = makeMaterial('#f1bd51', true);
-    const cyan = makeMaterial('#39d9ef', true);
-    const blue = makeMaterial('#2865d8', true);
-    const magenta = makeMaterial('#d14aa9', true);
+    const accentHex = this.theme[1];
+    const baseHex = this.theme[0];
+    const turf = makeMaterial(baseHex, true);
+    const gold = makeMaterial(accentHex, true);
+    const cyan = makeMaterial(baseHex, true);
+    const blue = makeMaterial(accentHex, true);
+    const magenta = makeMaterial(baseHex, true);
     const seatA = makeMaterial('#17283a');
     const seatB = makeMaterial('#233951');
-    const skin = makeMaterial(this.card.appearance?.skinTone || '#b77a52');
-    const hair = makeMaterial(this.card.appearance?.hairColor || '#17191d');
-    const kitHex = this.card.rarity === 'icon' ? '#d1ad56'
-      : this.card.rarity === 'tots' ? '#176eaa'
-      : this.card.rarity === 'record_breaker' ? '#7f2026'
-      : '#172f52';
-    const kit = makeMaterial(kitHex, true);
-    const shorts = makeMaterial('#101724');
-    const boots = makeMaterial(this.card.appearance?.bootColor || '#f4f4f4', true);
 
     this.addPrimitive('Walkout arena floor', 'box', floor, this.app.root, [0, -0.28, -1], [40, 0.5, 34]);
     this.addPrimitive('Central walkout carpet', 'box', turf, this.app.root, [0, 0.015, -3.8], [4.1, 0.08, 22]);
@@ -277,21 +271,12 @@ export class PlayCanvasPackWalkoutScene {
     this.addLight('Card reveal key light', 'omni', '#ffd27c', 2.8, [1.8, 5.2, 4], null, 18);
     this.addLight('Soft front fill', 'directional', '#dceaff', 0.72, [0, 5, 5], [25, 20, 0], 30);
 
-    // The player is a small articulated 3D rig. Its limbs animate in a continuous walk cycle.
-    this.player = new pc.Entity('Walkout player');
-    this.app.root.addChild(this.player);
-    this.player.setPosition(-1.35, 0, -9);
-    this.player.parts = {};
-    this.player.parts.torso = this.addPrimitive('Player torso', 'box', kit, this.player, [0, 1.28, 0], [0.72, 0.78, 0.36]);
-    this.player.parts.shorts = this.addPrimitive('Player shorts', 'box', shorts, this.player, [0, 0.79, 0], [0.62, 0.38, 0.34]);
-    this.player.parts.head = this.addPrimitive('Player head', 'sphere', skin, this.player, [0, 1.91, 0], [0.27, 0.32, 0.27]);
-    this.player.parts.hair = this.addPrimitive('Player hair', 'sphere', hair, this.player, [0, 2.08, -0.015], [0.285, 0.19, 0.29]);
-    this.player.parts.leftArm = this.addPrimitive('Player left arm', 'cylinder', skin, this.player, [-0.49, 1.31, 0], [0.15, 0.55, 0.15]);
-    this.player.parts.rightArm = this.addPrimitive('Player right arm', 'cylinder', skin, this.player, [0.49, 1.31, 0], [0.15, 0.55, 0.15]);
-    this.player.parts.leftLeg = this.addPrimitive('Player left leg', 'cylinder', shorts, this.player, [-0.2, 0.48, 0], [0.18, 0.62, 0.18]);
-    this.player.parts.rightLeg = this.addPrimitive('Player right leg', 'cylinder', shorts, this.player, [0.2, 0.48, 0], [0.18, 0.62, 0.18]);
-    this.player.parts.leftBoot = this.addPrimitive('Player left boot', 'box', boots, this.player, [-0.2, 0.13, 0.12], [0.22, 0.13, 0.39]);
-    this.player.parts.rightBoot = this.addPrimitive('Player right boot', 'box', boots, this.player, [0.2, 0.13, 0.12], [0.22, 0.13, 0.39]);
+    // No avatar is rendered in this walkout: the tunnel, event lighting and
+    // staged information panels create the suspense before the card reveal.
+    this.addPrimitive('Event crest light', 'box', gold, this.app.root,
+      [0, 5.25, -8.1], [2.3, 0.12, 0.12]);
+    this.addPrimitive('Event tunnel floor inlay', 'box', cyan, this.app.root,
+      [0, 0.085, -5.4], [0.06, 0.035, 5.2]);
 
     // A floating information slab changes to Country, Position, League and Club in that order.
     const infoCanvas = this.createTextureCanvas(1024, 512);
@@ -299,7 +284,7 @@ export class PlayCanvasPackWalkoutScene {
     this.infoTexture = this.makeCanvasTexture(infoCanvas);
     this.infoMaterial = this.makeCanvasMaterial(this.infoTexture);
     this.infoBoard = this.addPrimitive('3D player information slab', 'box', this.infoMaterial,
-      this.app.root, [1.35, 3.55, -0.25], [4.8, 2.35, 0.13]);
+      this.app.root, [0.85, 3.55, -0.25], [4.8, 2.35, 0.13]);
     this.infoBoard.enabled = false;
 
     // The player card is a thin, textured 3D object that turns into the camera at reveal.
@@ -309,21 +294,40 @@ export class PlayCanvasPackWalkoutScene {
     this.cardMaterial = this.makeCanvasMaterial(this.cardTexture);
     this.cardRoot = new pc.Entity('3D player card');
     this.app.root.addChild(this.cardRoot);
-    this.cardRoot.setPosition(1.3, 2.1, 1.2);
+    this.cardRoot.setPosition(0, 2.1, 0.8);
     this.cardBack = this.addPrimitive('Player card backing', 'box', makeMaterial('#111827', true),
       this.cardRoot, [0, 0, -0.045], [2.5, 3.75, 0.09]);
     this.cardFace = this.addPrimitive('Player card front face', 'box', this.cardMaterial,
       this.cardRoot, [0, 0, 0.012], [2.46, 3.7, 0.035]);
     this.cardRoot.enabled = false;
 
-    // Lightweight animated sparkles sit in the air around the reveal platform.
-    for (let index = 0; index < 22; index += 1) {
+    for (let index = 0; index < 18; index += 1) {
       const x = Math.sin(index * 12.989) * 8.2;
       const y = 0.8 + ((index * 7) % 19) * 0.28;
       const z = -8 + ((index * 13) % 21) * 0.82;
-      const particle = this.addPrimitive('Walkout sparkle ' + index, 'sphere',
-        index % 2 ? cyan : gold, this.app.root, [x, y, z], [0.055, 0.055, 0.055]);
+      const particle = this.addPrimitive('Tunnel sparkle ' + index, 'sphere',
+        index % 2 ? cyan : gold, this.app.root, [x, y, z], [0.05, 0.05, 0.05]);
       this.sparkles.push({ entity: particle, baseX: x, baseY: y, baseZ: z, phase: index * 0.73 });
+    }
+
+    const eventMaterials = [gold, cyan, blue, magenta];
+    for (let index = 0; index < 24; index += 1) {
+      const entity = this.addPrimitive('Event confetti ' + index, 'box',
+        eventMaterials[index % eventMaterials.length], this.app.root,
+        [0, 4.8, 0], [0.07, 0.13, 0.025]);
+      entity.enabled = false;
+      this.confetti.push({ entity, phase: index / 24, sway: (index % 5) * 0.24, spin: index * 37 });
+    }
+    const burstOrigins = [[-5.2, 4.3, -2.3], [5.1, 4.8, -3.2], [0, 6.2, -6.5]];
+    burstOrigins.forEach((origin, burstIndex) => {
+      for (let particleIndex = 0; particleIndex < 9; particleIndex += 1) {
+        const angle = (particleIndex / 9) * Math.PI * 2 + burstIndex * 0.18;
+        const entity = this.addPrimitive('Event firework ' + burstIndex + ' ' + particleIndex,
+          'sphere', eventMaterials[(particleIndex + burstIndex) % eventMaterials.length],
+          this.app.root, origin, [0.14, 0.14, 0.14]);
+        entity.enabled = false;
+        this.fireworks.push({ entity, origin, angle, burstStart: burstIndex * 0.92 + 0.12 });
+      }
     }
 
     this.camera = new pc.Entity('Pack walkout cinematic camera');
@@ -334,8 +338,8 @@ export class PlayCanvasPackWalkoutScene {
       clearColor: new pc.Color(0.012, 0.022, 0.045)
     });
     this.app.root.addChild(this.camera);
-    this.camera.setPosition(0, 4.5, 16.5);
-    this.camera.lookAt(0, 2.1, -2.1);
+    this.camera.setPosition(0, 4.7, 19.5);
+    this.camera.lookAt(0, 2.1, -7);
   }
 
   drawInfoPanel(label, value, countryCode = '') {
@@ -349,15 +353,15 @@ export class PlayCanvasPackWalkoutScene {
     gradient.addColorStop(1, '#121c30');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 1024, 512);
-    ctx.strokeStyle = '#f0c45e';
+    ctx.strokeStyle = this.theme[1];
     ctx.lineWidth = 12;
     ctx.strokeRect(20, 20, 984, 472);
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
     ctx.fillRect(48, 54, 928, 5);
-    ctx.fillStyle = '#e9bd62';
+    ctx.fillStyle = this.theme[1];
     ctx.font = 'bold 40px Arial';
     ctx.textAlign = 'center';
-    ctx.fillText('ULTIMATE TEAM  •  PLAYER IDENTIFIED', 512, 124);
+    ctx.fillText('ULTIMATE TEAM  •  EVENT REVEAL', 512, 124);
     ctx.fillStyle = '#a8c4df';
     ctx.font = 'bold 48px Arial';
     ctx.fillText(String(label || '').toUpperCase(), 512, 218);
@@ -392,74 +396,133 @@ export class PlayCanvasPackWalkoutScene {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const palette = RARITY_COLOURS[this.card.rarity] || RARITY_COLOURS.gold;
-    const base = palette[0], accent = palette[1];
-    const gradient = ctx.createLinearGradient(80, 0, 950, 1536);
-    gradient.addColorStop(0, '#080e1d');
+    const [base, accent] = this.theme;
+    const skin = this.card.appearance?.skinTone || '#b77a52';
+    const hair = this.card.appearance?.hairColor || '#17191d';
+    const hairStyle = this.card.appearance?.hairStyle || 'short';
+    const jersey = this.card.rarity === 'icon' ? '#9b762f'
+      : this.card.rarity === 'tots' ? '#176eaa'
+      : this.card.rarity === 'record_breaker' ? '#7f2026'
+      : this.card.rarity === 'fut_birthday' ? '#a51d70' : base;
+
+    const gradient = ctx.createLinearGradient(60, 0, 964, 1536);
+    gradient.addColorStop(0, '#091222');
     gradient.addColorStop(0.48, base);
-    gradient.addColorStop(1, '#090d18');
+    gradient.addColorStop(1, '#07101d');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 1024, 1536);
+    ctx.save();
+    ctx.globalAlpha = 0.2;
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 22;
+    ctx.lineWidth = 5;
+    for (let ring = 0; ring < 5; ring += 1) {
+      ctx.beginPath();
+      ctx.roundRect(92 + ring * 28, 330 + ring * 25, 840 - ring * 56, 650 - ring * 50, 34);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 20;
     ctx.strokeRect(22, 22, 980, 1492);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(48, 48, 928, 1440);
+    ctx.fillStyle = 'rgba(255,255,255,0.09)';
     ctx.beginPath();
-    ctx.moveTo(70, 550);
-    ctx.lineTo(950, 320);
-    ctx.lineTo(950, 720);
-    ctx.lineTo(70, 940);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(65, 300); ctx.lineTo(955, 145); ctx.lineTo(955, 390); ctx.lineTo(65, 545);
+    ctx.closePath(); ctx.fill();
 
     ctx.textAlign = 'left';
     ctx.fillStyle = accent;
-    ctx.font = 'bold 128px Arial';
-    ctx.fillText(String(this.card.ovr), 82, 180);
-    ctx.font = 'bold 54px Arial';
-    ctx.fillText(String(this.card.position), 91, 250);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 84px Arial';
-    const name = String(this.card.name || 'PLAYER').toUpperCase();
-    ctx.fillText(name.length > 17 ? name.slice(0, 17) : name, 512, 1060);
+    ctx.font = '900 132px Arial';
+    ctx.fillText(String(this.card.ovr), 82, 178);
+    ctx.font = 'bold 52px Arial';
+    ctx.fillText(String(this.card.position || ''), 92, 246);
 
-    // A clean player silhouette keeps the card face fully 3D without relying on a flat DOM portrait.
-    ctx.fillStyle = 'rgba(4,9,18,0.75)';
-    ctx.beginPath();
-    ctx.arc(512, 555, 126, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(365, 675, 294, 300);
-    ctx.fillStyle = this.card.appearance?.skinTone || '#b77a52';
-    ctx.beginPath();
-    ctx.arc(512, 555, 91, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = this.card.appearance?.hairColor || '#17191d';
-    ctx.beginPath();
-    ctx.arc(512, 520, 92, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = palette[0];
-    ctx.fillRect(365, 692, 294, 280);
+    const flag = FLAG_COLOURS[this.card.nationCode] || ['#2462ae', '#ffffff', '#cf3440'];
+    const flagX = 804, flagY = 86, flagW = 142, flagH = 72;
+    flag.forEach((hex, index) => {
+      ctx.fillStyle = hex;
+      ctx.fillRect(flagX + (flagW / 3) * index, flagY, flagW / 3, flagH);
+    });
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.strokeRect(flagX, flagY, flagW, flagH);
 
-    ctx.textAlign = 'center';
-    ctx.fillStyle = accent;
-    ctx.font = 'bold 34px Arial';
-    ctx.fillText(String(this.card.clubShort || this.card.clubName || '').toUpperCase(), 512, 1160);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '28px Arial';
-    ctx.fillText(String(this.card.nationality || this.card.nationCode || ''), 512, 1212);
-    ctx.fillText(String(this.card.league || ''), 512, 1260);
+    // Illustrated portrait using the same appearance metadata as PlayerCardGraphic.
+    ctx.save();
+    ctx.translate(512, 0);
+    ctx.fillStyle = 'rgba(2,6,18,0.42)';
+    ctx.beginPath(); ctx.ellipse(0, 786, 255, 250, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = skin; ctx.fillRect(-54, 640, 108, 150);
+    ctx.fillStyle = jersey;
+    ctx.beginPath();
+    ctx.moveTo(-265, 970);
+    ctx.quadraticCurveTo(-250, 805, -118, 758);
+    ctx.lineTo(-65, 735); ctx.lineTo(-50, 785); ctx.lineTo(0, 810);
+    ctx.lineTo(50, 785); ctx.lineTo(65, 735); ctx.lineTo(118, 758);
+    ctx.quadraticCurveTo(250, 805, 265, 970); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = accent; ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.moveTo(-72, 773); ctx.lineTo(0, 838); ctx.lineTo(72, 773); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(-22, 824, 44, 135);
+
+    ctx.fillStyle = skin;
+    ctx.beginPath(); ctx.ellipse(0, 560, 133, 178, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-132, 574, 23, 45, 0, 0, Math.PI * 2);
+    ctx.ellipse(132, 574, 23, 45, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = hair;
+    if (hairStyle === 'afro') {
+      ctx.beginPath(); ctx.ellipse(0, 414, 160, 118, 0, Math.PI, Math.PI * 2); ctx.fill();
+      for (let curl = 0; curl < 13; curl += 1) {
+        const angle = Math.PI + (curl / 12) * Math.PI;
+        ctx.beginPath(); ctx.arc(Math.cos(angle) * 142, 430 + Math.sin(angle) * 70, 29, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (hairStyle === 'long') {
+      ctx.beginPath();
+      ctx.moveTo(-138, 574); ctx.quadraticCurveTo(-168, 360, 0, 360);
+      ctx.quadraticCurveTo(170, 360, 138, 574); ctx.lineTo(148, 780); ctx.lineTo(102, 716);
+      ctx.lineTo(105, 520); ctx.quadraticCurveTo(0, 440, -105, 520);
+      ctx.lineTo(-102, 716); ctx.lineTo(-148, 780); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(0, hairStyle === 'buzz' ? 427 : 430, 137, hairStyle === 'buzz' ? 46 : 83,
+        0, Math.PI, Math.PI * 2); ctx.fill();
+      if (hairStyle === 'slick') {
+        ctx.beginPath(); ctx.moveTo(-130, 424); ctx.quadraticCurveTo(-15, 330, 118, 404);
+        ctx.quadraticCurveTo(36, 390, -130, 460); ctx.fill();
+      }
+    }
+
+    ctx.strokeStyle = 'rgba(36,24,22,0.92)'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-82, 548); ctx.lineTo(-30, 548); ctx.moveTo(30, 548); ctx.lineTo(82, 548); ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.ellipse(-55, 570, 22, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(55, 570, 22, 15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#172033';
+    ctx.beginPath(); ctx.arc(-55, 570, 9, 0, Math.PI * 2); ctx.arc(55, 570, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,35,25,0.68)'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(0, 580); ctx.lineTo(-10, 625); ctx.lineTo(8, 630);
+    ctx.moveTo(-38, 674); ctx.quadraticCurveTo(0, 697, 38, 674); ctx.stroke();
+    ctx.restore();
+
+    ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = '900 88px Arial';
+    const name = String(this.card.shortName || this.card.name || 'PLAYER').toUpperCase();
+    ctx.fillText(name.length > 18 ? name.slice(0, 18) : name, 512, 1114);
+    ctx.fillStyle = accent; ctx.font = 'bold 38px Arial';
+    ctx.fillText(String(this.card.clubShort || this.card.clubName || '').toUpperCase(), 512, 1180);
+    ctx.fillStyle = '#e6edf7'; ctx.font = '30px Arial';
+    ctx.fillText(String(this.card.league || '').toUpperCase(), 512, 1230);
 
     const statKeys = ['PAC', 'SHO', 'PAS', 'DRI', 'DEF', 'PHY'];
     const statValues = [this.card.stats?.pac, this.card.stats?.sho, this.card.stats?.pas,
       this.card.stats?.dri, this.card.stats?.def, this.card.stats?.phy];
     statKeys.forEach((key, index) => {
-      const x = index % 2 === 0 ? 260 : 750;
-      const y = 1350 + Math.floor(index / 2) * 56;
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 32px Arial';
-      ctx.fillText(key + '  ' + String(statValues[index] ?? '--'), x, y);
+      const col = index % 3, row = Math.floor(index / 3);
+      const x = 245 + col * 267, y = 1355 + row * 68;
+      ctx.fillStyle = accent; ctx.font = 'bold 28px Arial'; ctx.fillText(key, x - 40, y);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 38px Arial'; ctx.fillText(String(statValues[index] ?? '--'), x + 34, y);
     });
+    ctx.fillStyle = 'rgba(255,255,255,0.78)'; ctx.font = 'bold 25px Arial';
+    ctx.fillText(String(this.card.rarity || '').replaceAll('_', ' ').toUpperCase(), 512, 1460);
     this.cardTexture.setSource(canvas);
     this.cardMaterial.update();
   }
@@ -496,19 +559,16 @@ export class PlayCanvasPackWalkoutScene {
     this.elapsed += Math.min(dt, 0.05);
     this.stageElapsed += Math.min(dt, 0.05);
 
-    const walk = smoothstep(this.elapsed / 5.7);
-    const gait = this.elapsed * 8.8;
-    this.player.setPosition(-1.65 + walk * 0.22, Math.abs(Math.sin(gait)) * 0.035, -9 + walk * 6.1);
-    this.player.setEulerAngles(0, 180, 0);
-    const swing = Math.sin(gait) * (1 - walk * 0.75) * 31;
-    this.player.parts.leftLeg.setLocalEulerAngles(swing, 0, 0);
-    this.player.parts.rightLeg.setLocalEulerAngles(-swing, 0, 0);
-    this.player.parts.leftArm.setLocalEulerAngles(-swing * 0.72, 0, 0);
-    this.player.parts.rightArm.setLocalEulerAngles(swing * 0.72, 0, 0);
+    // Travel down the event tunnel rather than following a footballer.
+    const approach = smoothstep(this.elapsed / 5.8);
+    const reveal = this.stage === 'card' ? smoothstep(this.stageElapsed / 1.15) : 0;
+    this.camera.setPosition(0, 4.7 - approach * 0.75 - reveal * 0.22,
+      19.5 - approach * 11.8 - reveal * 0.75);
+    this.camera.lookAt(0, 2.05, -7 + approach * 7.1);
 
     if (this.infoBoard?.enabled) {
       const rise = smoothstep(this.stageElapsed / 0.48);
-      this.infoBoard.setLocalPosition(1.55, 3.3 + rise * 0.16, -0.25);
+      this.infoBoard.setLocalPosition(1.05, 3.3 + rise * 0.16, -0.25);
       this.infoBoard.setLocalScale(4.8 * (0.82 + rise * 0.18), 2.35 * (0.82 + rise * 0.18), 0.13);
     }
     if (this.cardRoot?.enabled) {
@@ -516,12 +576,34 @@ export class PlayCanvasPackWalkoutScene {
       this.cardRoot.setEulerAngles(0, 178 - reveal * 178, Math.sin(this.stageElapsed * 1.7) * 2.4);
       const scale = 0.52 + reveal * 0.48;
       this.cardRoot.setLocalScale(scale, scale, scale);
-      this.cardRoot.setPosition(1.15, 2.1 + reveal * 0.16, 1.15);
+      this.cardRoot.setPosition(0, 2.1 + reveal * 0.16, 0.8);
     }
 
-    const cameraPush = this.stage === 'card' ? smoothstep(this.stageElapsed / 1.25) * 2.4 : 0;
-    this.camera.setPosition(0, 4.35, 16.5 - cameraPush);
-    this.camera.lookAt(0.15, 2.05, -1.8);
+    const fireworksActive = this.stage === 'card';
+    this.confetti.forEach((piece) => {
+      piece.entity.enabled = fireworksActive;
+      if (!fireworksActive) return;
+      const fall = (this.stageElapsed * 0.62 + piece.phase) % 1;
+      const drift = Math.sin(this.stageElapsed * 2.4 + piece.sway) * 0.45;
+      piece.entity.setPosition(Math.sin(piece.phase * Math.PI * 2) * 7 + drift,
+        5.5 - fall * 5.6, -3.5 + Math.cos(piece.phase * Math.PI * 2) * 5);
+      piece.entity.setEulerAngles(this.stageElapsed * 90 + piece.spin,
+        this.stageElapsed * 130 + piece.spin, this.stageElapsed * 170);
+    });
+    this.fireworks.forEach((spark) => {
+      const age = this.stageElapsed - spark.burstStart;
+      const active = fireworksActive && age >= 0 && age <= 0.86;
+      spark.entity.enabled = active;
+      if (!active) return;
+      const progress = clamp(age / 0.86, 0, 1);
+      const radius = 0.35 + progress * 3.05;
+      const lift = Math.sin(progress * Math.PI) * 0.55;
+      spark.entity.setPosition(spark.origin[0] + Math.cos(spark.angle) * radius,
+        spark.origin[1] + lift + Math.sin(spark.angle * 2) * radius * 0.22,
+        spark.origin[2] + Math.sin(spark.angle) * radius * 0.35);
+      const size = 0.16 * (1 - progress * 0.72);
+      spark.entity.setLocalScale(size, size, size);
+    });
 
     this.leftLight.setEulerAngles(-34, Math.sin(this.elapsed * 0.72) * 32, 0);
     this.rightLight.setEulerAngles(-34, Math.sin(this.elapsed * 0.72 + Math.PI) * 32, 0);

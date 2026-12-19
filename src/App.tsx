@@ -19,6 +19,7 @@ import {
   MatchConfig,
   MatchStats,
   MatchWeather,
+  StadiumId,
   PackType,
   TournamentState,
   UltimateTeamState,
@@ -27,12 +28,14 @@ import {
   loadCameraPreset,
   loadKeyBindings,
   loadMuted,
+  loadStadium,
   loadWeather,
   loadTournament,
   loadUltimateTeam,
   saveCameraPreset,
   saveKeyBindings,
   saveMuted,
+  saveStadium,
   saveWeather,
   saveTournament,
   saveUltimateTeam,
@@ -85,6 +88,8 @@ export default function App() {
   const [keyBindings, setKeyBindings] = useState<KeyBindings>(() => loadKeyBindings());
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>(() => loadCameraPreset());
   const [weather, setWeather] = useState<MatchWeather>(() => loadWeather());
+  const [stadiumId, setStadiumId] = useState<StadiumId>(() => loadStadium());
+  const startMatchFrameRef = useRef<number | null>(null);
   const [muted, setMuted] = useState<boolean>(() => {
     const m = loadMuted();
     soundEngine.setMuted(m);
@@ -120,6 +125,11 @@ export default function App() {
   const handleChangeWeather = useCallback((next: MatchWeather) => {
     setWeather(next);
     saveWeather(next);
+  }, []);
+
+  const handleChangeStadium = useCallback((next: StadiumId) => {
+    setStadiumId(next);
+    saveStadium(next);
   }, []);
 
   const updateUtState = useCallback((next: UltimateTeamState) => {
@@ -263,6 +273,7 @@ export default function App() {
     }
 
     return () => {
+      if (startMatchFrameRef.current !== null) cancelAnimationFrame(startMatchFrameRef.current);
       engineRef.current?.dispose();
       engineRef.current = null;
     };
@@ -303,14 +314,29 @@ export default function App() {
 
   const startMatch = useCallback((config: MatchConfig) => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    const matchConfig: MatchConfig = { ...config, weather: config.weather ?? weather };
+    const selectedStadium = config.stadiumId ?? stadiumId;
+    const matchConfig: MatchConfig = {
+      ...config,
+      stadiumId: selectedStadium,
+      weather: config.weather ?? weather,
+    };
+    if (selectedStadium !== stadiumId) handleChangeStadium(selectedStadium);
     setActiveMatch(matchConfig);
     setFinalStats(null);
     setScreen('walkout');
-    const engine = ensureEngine();
-    engine?.loadMatch(matchConfig, true);
-    engine?.setMode('walkout');
-  }, [ensureEngine, weather]);
+
+    // Wait until React makes the previously hidden canvas container visible.
+    if (startMatchFrameRef.current !== null) cancelAnimationFrame(startMatchFrameRef.current);
+    startMatchFrameRef.current = requestAnimationFrame(() => {
+      startMatchFrameRef.current = null;
+      const engine = ensureEngine();
+      if (!engine) return;
+      engine.onResize?.();
+      engine.loadMatch(matchConfig, true);
+      engine.setMode('walkout');
+      engine.onResize?.();
+    });
+  }, [ensureEngine, handleChangeStadium, stadiumId, weather]);
 
   const handleQuickKickOff = useCallback(() => {
     startMatch(DEFAULT_MATCH_CONFIG);
@@ -339,6 +365,8 @@ export default function App() {
       {screen === 'title' && (
         <TitleScreen
           onQuickKickOff={handleQuickKickOff}
+          stadiumId={stadiumId}
+          onChangeStadium={handleChangeStadium}
           onOpenMatchSetup={() => setScreen('match_setup')}
           onOpenTournaments={() => setScreen('tournaments')}
           onOpenUltimateTeam={() => setScreen('ultimate_team')}
@@ -359,6 +387,8 @@ export default function App() {
           tournament={tournament}
           weather={weather}
           onChangeWeather={handleChangeWeather}
+          stadiumId={stadiumId}
+          onChangeStadium={handleChangeStadium}
           onUpdateTournament={updateTournamentState}
           onStartMatch={startMatch}
           onClose={() => setScreen('title')}

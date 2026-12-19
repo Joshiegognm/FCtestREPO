@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { SlidersHorizontal, Trophy, Users } from 'lucide-react';
 import { soundEngine } from '../engine/audioEngine';
-import { KeyBindings } from '../types/game';
+import { KeyBindings, StadiumId } from '../types/game';
 
 interface TitleScreenProps {
   onQuickKickOff: () => void;
+  stadiumId: StadiumId;
+  onChangeStadium: (stadium: StadiumId) => void;
   onOpenMatchSetup: () => void;
   onOpenTournaments: () => void;
   onOpenUltimateTeam: () => void;
@@ -19,6 +21,8 @@ type HubNav = 'HOME' | 'PLAY' | 'CUSTOMISE';
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   onQuickKickOff,
+  stadiumId,
+  onChangeStadium,
   onOpenMatchSetup,
   onOpenTournaments,
   onOpenUltimateTeam,
@@ -32,11 +36,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Enter' || e.code === 'Space') {
-        e.preventDefault();
-        soundEngine.playMenuClick();
-        onQuickKickOff();
-      }
+      if (e.code !== 'Enter' && e.code !== 'Space') return;
+      if (e.target instanceof HTMLElement &&
+          e.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) return;
+      e.preventDefault();
+      soundEngine.playMenuClick();
+      onQuickKickOff();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -124,6 +129,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               );
             })}
           </nav>
+        </div>
+
+        <div className="flex items-center gap-2 rounded-md border border-white/15 bg-[#0b1326]/90 px-3 py-2 pointer-events-auto">
+          <span className="hidden sm:inline text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">Stadium</span>
+          <button type="button" data-testid="title-stadium-classic" aria-pressed={stadiumId === 'classic'}
+            onClick={() => onChangeStadium('classic')}
+            className={`rounded px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide transition-colors ${stadiumId === 'classic' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
+            FC Stadium
+          </button>
+          <button type="button" data-testid="title-stadium-allianz" aria-pressed={stadiumId === 'allianz_arena'}
+            onClick={() => onChangeStadium('allianz_arena')}
+            className={`rounded px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide transition-colors ${stadiumId === 'allianz_arena' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
+            Allianz Arena
+          </button>
         </div>
 
         {/* Right Club Currency & Enter Shortcut Pill */}
