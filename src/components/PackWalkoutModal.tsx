@@ -27,6 +27,7 @@ function getWalkoutLabel(tier: 'standard' | 'board' | 'walkout', card: PlayerCar
   const theme = eventTheme || card.eventId;
   if (theme === 'iconics') return 'ICONICS · LEGENDS OF THE GAME';
   if (theme === 'tropical_splash') return 'TROPICAL SPLASH · JOGA BONITO';
+  if (theme === 'ballon_dor') return 'BALLON D’OR MASTERCLASS · LEGENDS OF THE RUN';
   if (card.rarity === 'tots') return 'TEAM OF THE SEASON WALKOUT';
   if (card.rarity === 'record_breaker') return 'RECORD BREAKER WALKOUT';
   if (card.rarity === 'fut_birthday') return 'FUT BIRTHDAY WALKOUT';

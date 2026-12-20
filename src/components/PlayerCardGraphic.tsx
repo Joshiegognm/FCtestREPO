@@ -128,6 +128,16 @@ const RARITY_STYLES: Record<
     badgeBg: 'bg-[#5de7d1]/25 text-[#d2fff6]',
     isEvent: true,
   },
+  ballon_dor: {
+    bg: 'bg-gradient-to-br from-[#f6e8b8] via-[#171613] to-[#030405]',
+    border: 'border-[#f3d98b]',
+    accent: '#f9e7b3',
+    text: 'text-[#fff7dc]',
+    label: 'BALLON D’OR',
+    jerseyFill: 'rgba(13,12,9,0.32)',
+    badgeBg: 'bg-[#d6b45d]/25 text-[#fff0bd]',
+    isEvent: true,
+  },
 };
 
 function renderEventWatermark(rarity: PlayerCard['rarity']) {
@@ -262,7 +272,26 @@ export const PlayerPortrait: React.FC<{ card: PlayerCard; jerseyFill: string; co
   );
 };
 
-export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
+
+const BallonDorOrb: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
+  <div className={compact ? 'ballon-dor-orb is-compact' : 'ballon-dor-orb'} aria-hidden="true">
+    <svg viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="44" fill="#c79a38" stroke="#fff1b7" strokeWidth="2.4" />
+      <circle cx="50" cy="50" r="39" fill="none" stroke="#fff6d2" strokeOpacity=".76" />
+      <g className="ballon-dor-orb-rotation" fill="#2a2418" stroke="#f8e7ae" strokeWidth="1.25">
+        <path d="M50 33 62 42 58 57 42 57 38 42Z" />
+        <path d="M50 33 50 12 69 18 62 42Z" /><path d="M38 42 20 31 31 15 50 12Z" />
+        <path d="M62 42 80 31 69 15 50 12Z" /><path d="M42 57 26 68 20 50 38 42Z" />
+        <path d="M58 57 74 68 80 50 62 42Z" /><path d="M42 57 50 79 66 68 58 57Z" />
+        <path d="M42 57 34 83 18 68 26 68Z" /><path d="M58 57 66 83 82 68 74 68Z" />
+      </g>
+      <ellipse cx="34" cy="25" rx="14" ry="5" fill="#fff9df" opacity=".58" transform="rotate(-33 34 25)" />
+      <path d="M18 64 Q48 86 82 63" fill="none" stroke="#fff0b1" strokeWidth="1.2" opacity=".7" />
+    </svg>
+  </div>
+);
+
+export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps>export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
   card,
   compact = false,
   selected = false,
@@ -282,9 +311,10 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
         aria-label={`${card.name} ${card.ovr} ${card.position}`}
         className={`group relative overflow-hidden flex flex-col items-center justify-between w-[104px] h-[128px] rounded-t-xl rounded-b-lg border-2 p-1.5 text-left transition-transform duration-150 hover:-translate-y-1.5 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-amber-400 cursor-pointer ${st.bg} ${st.border} ${st.text} ${
           selected ? 'ring-2 ring-lime-300 scale-105 shadow-lg' : ''
-        } ${isOver100 ? 'shadow-[0_0_16px_rgba(250,204,21,0.35)]' : ''}`}
+        } ${isOver100 ? 'shadow-[0_0_16px_rgba(250,204,21,0.35)]' : ''} ${card.rarity === 'ballon_dor' ? 'ballon-dor-card' : ''}`}
       >
         {st.isEvent && renderEventWatermark(card.rarity)}
+        {card.rarity === 'ballon_dor' && <BallonDorOrb compact />}
         <div className="relative z-10 w-full flex items-start justify-between leading-none">
           <div className="flex flex-col items-center">
             <span
@@ -325,7 +355,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
             {card.shortName}
           </div>
           <div className="text-[8px] opacity-80 truncate">
-            {card.eventEdition === 'young' ? 'YOUNG ICON' : st.isEvent ? st.label : card.eraSeason}
+            {card.rarity === 'ballon_dor' ? (card.awardYears ?? []).join(' · ') + ' WINNER' : card.eventEdition === 'young' ? 'YOUNG ICON' : st.isEvent ? st.label : card.eraSeason}
           </div>
         </div>
       </button>
@@ -336,9 +366,10 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
     <div
       className={`relative overflow-hidden flex flex-col rounded-t-2xl rounded-b-xl border-2 p-3 transition-transform duration-150 hover:-translate-y-0.5 ${st.bg} ${st.border} ${st.text} ${
         selected ? 'ring-2 ring-lime-300' : ''
-      } ${isOver100 ? 'shadow-[0_0_24px_rgba(250,204,21,0.3)]' : ''}`}
+      } ${isOver100 ? 'shadow-[0_0_24px_rgba(250,204,21,0.3)]' : ''} ${card.rarity === 'ballon_dor' ? 'ballon-dor-card' : ''}`}
     >
       {st.isEvent && renderEventWatermark(card.rarity)}
+      {card.rarity === 'ballon_dor' && <BallonDorOrb />}
 
       <div className="relative z-10 flex items-start justify-between">
         <div className="flex flex-col leading-none">
@@ -361,7 +392,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
 
         <div className="flex flex-col items-end">
           <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-widest ${st.badgeBg}`}>
-            {st.label} · {card.eraSeason}
+            {st.label} · {card.rarity === 'ballon_dor' ? (card.awardYears ?? []).join(' / ') : card.eraSeason}
           </span>
           <PlayerPortrait card={card} jerseyFill={st.jerseyFill} />
         </div>
@@ -379,6 +410,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
             Young Icon · Early Career
           </div>
         )}
+        {card.rarity === 'ballon_dor' && <div className="mt-1 text-[9px] font-black uppercase tracking-[.18em] text-[#f5dfa0]">{card.awardCategory === 'women' ? 'Ballon d’Or Féminin' : 'Ballon d’Or Winner'} · {(card.awardYears ?? []).join(' / ')}</div>}
         <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-wider mt-1">
           <span className="opacity-70">Preferred foot</span>
           <span>{(card.preferredFoot || 'right') === 'both' ? 'Both' : (card.preferredFoot || 'right') === 'left' ? 'Left' : 'Right'}</span>
