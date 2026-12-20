@@ -198,6 +198,35 @@ function createInstancedSeatBank(parent, device, placements, palette) {
 }
 
 
+
+function makeScreenTexture(device, title, accent = '#36b9f4') {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#071522';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 0, canvas.width, 9);
+    ctx.fillRect(0, canvas.height - 9, canvas.width, 9);
+    ctx.font = '800 30px Arial, sans-serif';
+    ctx.fillStyle = '#f5f8fb';
+    ctx.textBaseline = 'middle';
+    for (let x = 24; x < canvas.width; x += 260) ctx.fillText(title, x, 66);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    for (let x = 0; x < canvas.width; x += 6) ctx.fillRect(x, 16, 1, 96);
+    const texture = new pc.Texture(device, {
+        width: canvas.width,
+        height: canvas.height,
+        format: pc.PIXELFORMAT_RGBA8,
+        mipmaps: false
+    });
+    texture.setSource(canvas);
+    return texture;
+}
+
 function createPitch(root, mats, device) {
     // Flat playing surface only. The visual budget is spent on markings and infrastructure.
     box(root, 'Flat regulation pitch base', [0, -0.075, 0],
@@ -362,26 +391,63 @@ function createGoal(root, mats, sign, device) {
 }
 
 
-function createAdvertising(root, mats) {
-    const adPalette = [mats.adBlue, mats.adDark, mats.adWhite];
-    for (let i = 0; i < 13; i += 1) {
-        const x = -HALF_LENGTH + 2 + i * ((PITCH_LENGTH - 4) / 12);
-        for (const sign of [-1, 1]) {
-            box(root, `LED advertising sideline ${sign}-${i}`,
-                [x, 0.72, sign * (HALF_WIDTH + 1.8)], [9.2, 1.25, 0.34], adPalette[i % adPalette.length]);
+
+function createAdvertising(root, mats, device) {
+    const screen = makeScreenTexture(device, 'MATCHDAY  •  LIVE FOOTBALL', '#4fc4ff');
+    if (screen) {
+        mats.adBlue.diffuseMap = screen;
+        mats.adBlue.emissiveMap = screen;
+        mats.adBlue.emissive = new pc.Color(0.10, 0.18, 0.28);
+        mats.adBlue.update();
+    }
+    const joints = [];
+    const supports = [];
+    const addLongRibbon = (sign) => {
+        const z = sign * (HALF_WIDTH + 3.65);
+        const ranges = sign > 0
+            ? [[-HALF_LENGTH - 4, -4.4], [4.4, HALF_LENGTH + 4]]
+            : [[-HALF_LENGTH - 4, HALF_LENGTH + 4]];
+        for (const [start, end] of ranges) {
+            box(root, 'LED aluminium cabinet bank ' + sign + '-' + start,
+                [(start + end) / 2, 0.58, z], [end - start, 1.02, 0.52], mats.adCabinet);
+            box(root, 'Emissive LED ribbon display ' + sign + '-' + start,
+                [(start + end) / 2, 0.58, z - sign * 0.28],
+                [end - start, 0.90, 0.06], mats.adBlue, [5 * sign, 0, 0]);
+            for (let x = start + 1.6; x < end; x += 1.6) {
+                joints.push({ a: [x, 0.08, z + sign * 0.25], b: [x, 1.08, z + sign * 0.25] });
+                supports.push({ a: [x, 0.08, z + sign * 0.22], b: [x + 0.38, -0.22, z + sign * 0.85] });
+            }
+        }
+    };
+    addLongRibbon(-1);
+    addLongRibbon(1);
+    // Boards behind both goals leave access gates close to the corners.
+    for (const sign of [-1, 1]) {
+        for (const [start, end] of [[-HALF_WIDTH + 5.0, -5.0], [5.0, HALF_WIDTH - 5.0]]) {
+            box(root, 'Goal-line LED cabinet ' + sign + '-' + start,
+                [sign * (HALF_LENGTH + 4.35), 0.58, (start + end) / 2],
+                [0.52, 1.02, end - start], mats.adCabinet);
+            box(root, 'Goal-line emissive display ' + sign + '-' + start,
+                [sign * (HALF_LENGTH + 4.06), 0.58, (start + end) / 2],
+                [0.06, 0.90, end - start], mats.adBlue);
+            for (let z = start + 1.6; z < end; z += 1.6) {
+                joints.push({ a: [sign * (HALF_LENGTH + 4.58), 0.08, z], b: [sign * (HALF_LENGTH + 4.58), 1.08, z] });
+            }
         }
     }
-    for (let i = 0; i < 9; i += 1) {
-        const z = -HALF_WIDTH + 4 + i * ((PITCH_WIDTH - 8) / 8);
-        for (const sign of [-1, 1]) {
-            box(root, `LED advertising endline ${sign}-${i}`,
-                [sign * (HALF_LENGTH + 1.8), 0.72, z], [0.34, 1.25, 9.2], adPalette[(i + 1) % adPalette.length]);
+    createBeamBatch(device, root, 'LED cabinet seams and modular joints', joints, 0.025, mats.structureDark);
+    createBeamBatch(device, root, 'LED board support kickstands and braces', supports, 0.055, mats.structureDark);
+    for (const sign of [-1, 1]) {
+        for (let i = 0; i < 18; i += 1) {
+            const x = -HALF_LENGTH - 2 + i * ((PITCH_LENGTH + 4) / 17);
+            box(root, 'LED rubber ballast block ' + sign + '-' + i,
+                [x, 0.11, sign * (HALF_WIDTH + 4.05)], [0.68, 0.22, 0.68], mats.goalCollar);
         }
     }
 }
 
 
-function createStands(root, mats, device) {
+function createStands(root, mats, device) {function createStands(root, mats, device) {
     const seats = [];
     const depths = [0.85, 0.80, 0.80];
     const rises = [0.42, 0.52, 0.52];
@@ -548,36 +614,251 @@ function createStands(root, mats, device) {
     scoreboard(-HALF_LENGTH - 20, HALF_WIDTH + 25, [0, 158, 0]);
     return { seatCount: seatBank.totalInstances };
 }
-function createFloodlights(root, mats) {
-    for (const x of [-(HALF_LENGTH + 38), HALF_LENGTH + 38]) {
-        for (const z of [-(HALF_WIDTH + 38), HALF_WIDTH + 38]) {
-            box(root, `Floodlight tower ${x}-${z}`, [x, 17.0, z], [0.85, 34, 0.85], mats.structureDark);
-            box(root, `Floodlight tower outer trim ${x}-${z}`, [x, 17.0, z], [0.98, 34.1, 0.98], mats.structureHighlight);
-            box(root, `Floodlight crossbar ${x}-${z}`, [x, 33.0, z], [7.8, 0.9, 1.3], mats.structure);
-            box(root, `Floodlight back brace ${x}-${z}`, [x, 25.0, z], [0.42, 16, 0.42], mats.structureDark, [0, 0, 19]);
-            for (let i = 0; i < 6; i += 1) {
-                box(root, `Floodlight lamp ${x}-${z}-${i}`,
-                    [x - 3.0 + i * 1.2, 33.1, z - 0.08], [0.7, 0.55, 0.35], mats.lamp);
-                box(root, `Floodlight reflector ${x}-${z}-${i}`,
-                    [x - 3.0 + i * 1.2, 32.75, z - 0.24], [0.82, 0.12, 0.50], mats.structureDark);
+
+function createCornerFlags(root, mats) {
+    const flags = [];
+    for (const xSign of [-1, 1]) {
+        for (const zSign of [-1, 1]) {
+            const x = xSign * (HALF_LENGTH - 0.25);
+            const z = zSign * (HALF_WIDTH - 0.25);
+            const socket = new pc.Entity('Rubber sprung corner flag socket ' + xSign + '-' + zSign);
+            socket.addComponent('render', { type: 'cylinder', material: mats.goalCollar });
+            socket.setLocalPosition(x, 0.06, z);
+            socket.setLocalScale(0.12, 0.12, 0.12);
+            root.addChild(socket);
+            const pole = new pc.Entity('White fibreglass corner flag pole ' + xSign + '-' + zSign);
+            pole.addComponent('render', { type: 'cylinder', material: mats.flagPole });
+            pole.setLocalPosition(x, 0.83, z);
+            pole.setLocalScale(0.045, 1.65, 0.045);
+            root.addChild(pole);
+            sphere(root, 'Matte black flag pole finial', [x, 1.68, z], [0.055, 0.055, 0.055], mats.goalCollar);
+            const cloth = new pc.Entity('Orange and yellow waving corner pennant ' + xSign + '-' + zSign);
+            box(cloth, 'Orange pennant fabric', [xSign * 0.20, 1.46, 0], [0.43, 0.35, 0.02], mats.flagOrange);
+            box(cloth, 'Yellow pennant centre panel', [xSign * 0.20, 1.46, 0.015], [0.16, 0.35, 0.012], mats.flagYellow);
+            cloth.setLocalPosition(x, 0, z);
+            root.addChild(cloth);
+            flags.push({ entity: cloth, phase: (xSign + 2) * 0.8 + (zSign + 2) });
+        }
+    }
+    return flags;
+}
+
+function createBroadcastProps(root, mats) {
+    for (const sign of [-1, 1]) {
+        const goalX = sign * (HALF_LENGTH + 6.2);
+        for (const lane of [-1, 1]) {
+            const z = lane * 7.2;
+            const camera = new pc.Entity('Broadcast field camera tripod ' + sign + '-' + lane);
+            camera.setLocalPosition(goalX, 0.55, z);
+            root.addChild(camera);
+            box(camera, 'Broadcast camera housing', [0, 1.03, 0], [0.52, 0.25, 0.38], mats.structureDark);
+            box(camera, 'Broadcast camera lens', [-sign * 0.28, 1.08, 0], [0.28, 0.16, 0.16], mats.goalCollar);
+            for (const leg of [-1, 1]) {
+                box(camera, 'Hydraulic tripod support ' + leg, [leg * 0.18, 0.38, 0],
+                    [0.05, 0.72, 0.05], mats.structureHighlight, [0, 0, leg * 18]);
             }
-            // One shadow-free spot per tower gives a stadium floodlit feel without
-            // the cost of four large shadow maps on integrated Chromebook GPUs.
-            const flood = new pc.Entity('Stadium corner floodlight ' + x + '-' + z);
-            flood.setPosition(x, 32.6, z);
-            flood.addComponent('light', {
-                type: 'spot',
-                color: new pc.Color(0.76, 0.86, 1.0),
-                intensity: 1.05,
-                range: 112,
-                angle: 66,
-                castShadows: false,
-            });
-            flood.lookAt(new pc.Vec3(0, 0, 0));
-            root.addChild(flood);
+            const mic = new pc.Entity('Pitch-side shotgun microphone ' + sign + '-' + lane);
+            mic.setLocalPosition(goalX + sign * 1.3, 0.70, z * 0.55);
+            root.addChild(mic);
+            box(mic, 'Grey foam microphone windscreen', [0, 0.12, 0], [0.62, 0.11, 0.11], mats.micFoam,
+                [0, 0, 8 * sign]);
+            for (const leg of [-1, 1]) {
+                box(mic, 'Microphone tripod leg ' + leg, [leg * 0.15, -0.18, 0],
+                    [0.035, 0.40, 0.035], mats.structureDark, [0, 0, leg * 20]);
+            }
+            const pedestal = new pc.Entity('Spare match ball ring pedestal ' + sign + '-' + lane);
+            pedestal.setLocalPosition(goalX + sign * 0.65, 0.12, z * 0.26);
+            root.addChild(pedestal);
+            const ring = new pc.Entity('Black circular ball rest');
+            ring.addComponent('render', { type: 'cylinder', material: mats.goalCollar });
+            ring.setLocalScale(0.18, 0.06, 0.18);
+            pedestal.addChild(ring);
+            sphere(pedestal, 'Spare match ball', [0, 0.17, 0], [0.23, 0.23, 0.23], mats.ball);
         }
     }
 }
+
+function createDugouts(root, mats, device) {
+    const seats = [];
+    const z = -(HALF_WIDTH + 7.6);
+    for (const team of ['home', 'away']) {
+        const x = team === 'home' ? -12 : 12;
+        const name = team === 'home' ? 'Home' : 'Away';
+        const seatTone = team === 'home' ? 5 : 6;
+        box(root, name + ' recessed dugout pit', [x, -0.40, z], [8.5, 0.22, 2.2], mats.concourse);
+        box(root, name + ' diamond-plate sunken floor', [x, -0.27, z], [8.2, 0.07, 2.0], mats.drainageGrate);
+        box(root, name + ' smoked polycarbonate canopy', [x, 2.02, z], [8.9, 0.16, 2.4], mats.dugoutGlass);
+        box(root, name + ' rear smoked glass panel', [x, 1.04, z - 1.03], [8.5, 1.95, 0.07], mats.dugoutGlass);
+        for (const end of [-1, 1]) {
+            box(root, name + ' brushed steel canopy pillar ' + end, [x + end * 4.15, 0.82, z],
+                [0.12, 2.42, 0.12], mats.structureHighlight);
+            box(root, name + ' side polycarbonate windscreen ' + end, [x + end * 4.18, 1.03, z + 0.48],
+                [0.07, 1.8, 1.05], mats.dugoutGlass);
+        }
+        for (let row = 0; row < 2; row += 1) {
+            for (let index = 0; index < 7; index += 1) {
+                seats.push({
+                    x: x - 3.3 + index * 1.1 + (row ? 0.18 : 0),
+                    y: -0.25 + row * 0.12,
+                    z: z + (row ? -0.45 : 0.42),
+                    yaw: 0, tone: seatTone
+                });
+            }
+        }
+        box(root, name + ' stainless bottle rack', [x - 3.48, 0.56, z - 0.76],
+            [1.10, 0.55, 0.12], mats.structureHighlight);
+        for (let bottle = 0; bottle < 12; bottle += 1) {
+            const bx = x - 3.92 + (bottle % 6) * 0.18;
+            const by = 0.42 + Math.floor(bottle / 6) * 0.25;
+            const entity = new pc.Entity(name + ' translucent squeeze bottle ' + bottle);
+            entity.addComponent('render', { type: 'cylinder', material: mats.bottle });
+            entity.setLocalPosition(bx, by, z - 0.76);
+            entity.setLocalScale(0.08, 0.24, 0.08);
+            root.addChild(entity);
+            sphere(root, name + ' bottle cap ' + bottle, [bx, by + 0.14, z - 0.76],
+                [0.045, 0.035, 0.045], team === 'home' ? mats.flagOrange : mats.flagYellow);
+        }
+        box(root, name + ' tactical whiteboard frame', [x + 3.45, 1.15, z - 1.05],
+            [0.95, 0.62, 0.08], mats.structureDark);
+        box(root, name + ' tactics board pitch diagram', [x + 3.45, 1.15, z - 1.00],
+            [0.85, 0.52, 0.025], mats.marking);
+        box(root, name + ' insulated ice cooler', [x + 2.9, -0.02, z + 0.82],
+            [0.65, 0.42, 0.40], mats.scoreboard);
+        for (let step = 0; step < 2; step += 1) {
+            box(root, name + ' yellow step nosing ' + step,
+                [x - 3.5 + step * 0.32, -0.16 - step * 0.225, z + 1.15],
+                [0.30, 0.025, 0.45], mats.safetyYellow);
+        }
+    }
+    box(root, 'Fourth official weatherproof podium', [0, 0.55, z],
+        [1.2, 1.1, 0.65], mats.structureDark);
+    box(root, 'Fourth official red substitution LED', [0, 1.22, z + 0.35],
+        [0.84, 0.35, 0.07], mats.scoreRed);
+    box(root, 'Fourth official green substitution LED', [0, 1.22, z - 0.35],
+        [0.84, 0.35, 0.07], mats.scoreGreen);
+    createInstancedSeatBank(root, device, seats, [
+        mats.seatBlue, mats.seatRed, mats.seatDark, mats.seatWhite, mats.seatVip,
+        mats.dugoutRed, mats.dugoutBlue
+    ]);
+}
+
+function createCrowdBarrier(root, mats, device) {
+    const brackets = [];
+    for (const sign of [-1, 1]) {
+        const z = sign * (HALF_WIDTH + 5.4);
+        box(root, 'Reinforced navy pitch-side separation wall ' + sign, [0, 0.78, z],
+            [PITCH_LENGTH + 18, 0.82, 0.42], mats.barrierWall);
+        box(root, 'Rounded stadium safety handrail ' + sign, [0, 1.27, z],
+            [PITCH_LENGTH + 18, 0.15, 0.48], mats.structureHighlight);
+        box(root, 'Tempered crowd separator glass ' + sign, [0, 2.05, z],
+            [PITCH_LENGTH + 18, 1.35, 0.055], mats.barrierGlass);
+        for (let x = -HALF_LENGTH - 7; x <= HALF_LENGTH + 7; x += 1.5) {
+            brackets.push({ a: [x, 1.34, z], b: [x, 2.75, z] });
+        }
+    }
+    for (const sign of [-1, 1]) {
+        const x = sign * (HALF_LENGTH + 5.4);
+        box(root, 'Goal end navy separation wall ' + sign, [x, 0.78, 0],
+            [0.42, 0.82, PITCH_WIDTH + 18], mats.barrierWall);
+        box(root, 'Goal end tempered crowd glass ' + sign, [x, 2.05, 0],
+            [0.055, 1.35, PITCH_WIDTH + 18], mats.barrierGlass);
+        for (let z = -HALF_WIDTH - 7; z <= HALF_WIDTH + 7; z += 1.5) {
+            brackets.push({ a: [x, 1.34, z], b: [x, 2.75, z] });
+        }
+    }
+    createBeamBatch(device, root, 'Brushed stainless barrier spigots', brackets, 0.055, mats.structureHighlight);
+}
+
+function createWeatherLayers(root, mats, device) {
+    const rain = new pc.Entity('Rain stadium surfaces');
+    const snow = new pc.Entity('Winter snow stadium surfaces');
+    root.addChild(rain);
+    root.addChild(snow);
+    box(rain, 'Wet pitch reflective water film', [0, 0.065, 0],
+        [PITCH_LENGTH + 0.2, 0.008, PITCH_WIDTH + 0.2], mats.rainFilm);
+    const puddles = [
+        [-42,-25],[-32,18],[-21,-12],[-12,30],[-4,-29],[8,18],[19,-21],
+        [31,27],[43,-8],[51,22],[-50,4],[2,5],[24,-2],[-28,2],[41,8]
+    ];
+    puddles.forEach(([x, z], index) => {
+        sphere(rain, 'Standing rainwater pool ' + index, [x, 0.075, z],
+            [1.1 + (index % 4) * 0.45, 0.012, 0.4 + (index % 3) * 0.15], mats.puddle);
+    });
+    for (const sign of [-1, 1]) {
+        box(rain, 'Rain-darkened roof cladding ' + sign,
+            [0, 19.85, sign * (HALF_WIDTH + 32)], [PITCH_LENGTH + 30, 0.06, 13.5], mats.wetRoof);
+    }
+
+    box(snow, 'Fresh snow layer across the playing field', [0, 0.078, 0],
+        [PITCH_LENGTH + 0.2, 0.008, PITCH_WIDTH + 0.2], mats.snowFilm);
+    for (const sign of [-1, 1]) {
+        box(snow, 'Snow-capped long roof ' + sign,
+            [0, 20.55, sign * (HALF_WIDTH + 32)], [PITCH_LENGTH + 32, 0.16, 13.2], mats.snow);
+        for (let row = 0; row < 17; row += 1) {
+            const tier = Math.min(2, Math.floor(row / 6));
+            const index = row - tier * 6;
+            const z = sign * (HALF_WIDTH + 7.2 + [0, 5.9, 11.4][tier] + index * [0.85, 0.80, 0.80][tier]);
+            const y = [3.78, 7.18, 10.78][tier] + index * [0.42, 0.52, 0.52][tier];
+            box(snow, 'Snow accumulation on seating tread ' + sign + '-' + row,
+                [0, y, z], [PITCH_LENGTH + 14, 0.035, 0.26], mats.snow);
+        }
+        box(snow, 'Snow cap on end roof ' + sign,
+            [sign * (HALF_LENGTH + 34), 20.55, 0], [13.2, 0.16, PITCH_WIDTH + 28], mats.snow);
+    }
+    rain.enabled = false;
+    snow.enabled = false;
+
+    const reset = {
+        grass: '#2f8a49', grassAlt: '#247a3e', grassDark: '#1e6033',
+        ground: '#17252a', concourse: '#7f8c8d', roof: '#202a35',
+        roofEdge: '#778492', structure: '#596675', seatBlue: '#154360',
+        seatRed: '#b0171f', seatDark: '#26323d', glass: '#405d6b'
+    };
+    const setColour = (mat, colour, shininess) => {
+        if (!mat) return;
+        mat.diffuse = hexColor(colour);
+        if (shininess !== undefined) mat.shininess = shininess;
+        mat.update();
+    };
+    const setWeather = (weather) => {
+        rain.enabled = weather === 'rain';
+        snow.enabled = weather === 'snow';
+        if (weather === 'rain') {
+            setColour(mats.grass, '#55796b', 96);
+            setColour(mats.grassAlt, '#416556', 96);
+            setColour(mats.grassDark, '#1a302b', 74);
+            setColour(mats.ground, '#0b151e', 86);
+            setColour(mats.concourse, '#17232d', 94);
+            setColour(mats.roof, '#1b2633', 96);
+            setColour(mats.roofEdge, '#42566a', 100);
+            setColour(mats.structure, '#334455', 92);
+            setColour(mats.seatBlue, '#152b3d', 42);
+            setColour(mats.seatRed, '#52272b', 42);
+            setColour(mats.seatDark, '#17222c', 42);
+            setColour(mats.glass, '#344d5d', 100);
+            setColour(mats.walkoutFloor, '#162a34', 98);
+        } else if (weather === 'snow') {
+            setColour(mats.grass, '#aabfb6', 8);
+            setColour(mats.grassAlt, '#d0ddd7', 8);
+            setColour(mats.grassDark, '#a6bac7', 8);
+            setColour(mats.ground, '#d7e3ea', 8);
+            setColour(mats.concourse, '#71889a', 16);
+            setColour(mats.roof, '#dbe6ee', 18);
+            setColour(mats.roofEdge, '#edf5fa', 28);
+            setColour(mats.structure, '#9aafbf', 34);
+            setColour(mats.seatBlue, '#aec2d0', 26);
+            setColour(mats.seatRed, '#d4dfe6', 26);
+            setColour(mats.seatDark, '#8ea5b6', 26);
+            setColour(mats.glass, '#bad0df', 90);
+            setColour(mats.walkoutFloor, '#c4d3dd', 10);
+        } else {
+            for (const key of Object.keys(reset)) setColour(mats[key], reset[key], key === 'glass' ? 96 : 32);
+            setColour(mats.walkoutFloor, '#253746', 28);
+        }
+    };
+    return { setWeather };
+}
+
 
 function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     const unit = new pc.Entity(name);
@@ -1184,6 +1465,29 @@ export function buildStadium(app) {
         seatDark: material('Charcoal moulded seats', '#26323d', { shininess: 32 }),
         seatWhite: material('White mosaic seats', '#ecf0f1', { shininess: 36 }),
         seatVip: material('VIP leather seats', '#512e5f', { shininess: 68 }),
+        safetyYellow: material('Safety yellow stair nosings', '#f1c40f', { shininess: 30 }),
+        track: material('Royal blue synthetic run-off', '#1a4b8c', { shininess: 36 }),
+        drainage: material('Recessed drainage concrete', '#2c3539', { shininess: 18 }),
+        drainageGrate: material('Cast-iron grate', '#1e2226', { metalness: 0.85, shininess: 52 }),
+        goalCollar: material('Black anodized fittings', '#111315', { metalness: 0.72, shininess: 46 }),
+        flagPole: material('White fibreglass flag poles', '#f5f5f0', { shininess: 58 }),
+        flagOrange: material('Safety orange flag material', '#ff5500', { shininess: 48 }),
+        flagYellow: material('Canary yellow flag material', '#ffd500', { shininess: 46 }),
+        micFoam: material('Broadcast microphone foam', '#69747c', { shininess: 5 }),
+        adCabinet: material('LED aluminium cabinets', '#1f2328', { metalness: 0.72, shininess: 58 }),
+        barrierWall: material('Navy crowd separation concrete', '#0e1a2b', { shininess: 16 }),
+        barrierGlass: material('Tempered crowd separator glass', '#9bb6c8', { metalness: 0.26, shininess: 100, opacity: 0.24 }),
+        dugoutGlass: material('Smoked polycarbonate dugout panels', '#1c2833', { metalness: 0.24, shininess: 96, opacity: 0.45 }),
+        dugoutRed: material('Home bucket seat leather', '#b0171f', { shininess: 64 }),
+        dugoutBlue: material('Away bucket seat leather', '#154360', { shininess: 64 }),
+        bottle: material('Translucent sports bottle', '#9ad8e7', { opacity: 0.62, shininess: 75 }),
+        scoreRed: material('Substitution board red LEDs', '#ff1e00', { emissive: '#ff1e00' }),
+        scoreGreen: material('Substitution board green LEDs', '#00ff66', { emissive: '#00ff66' }),
+        rainFilm: material('Wet pitch sheen', '#90b5bb', { metalness: 0.18, shininess: 100, opacity: 0.15 }),
+        puddle: material('Standing rain water', '#8eb7c0', { metalness: 0.28, shininess: 100, opacity: 0.34 }),
+        wetRoof: material('Rain-slick roof cladding', '#354653', { metalness: 0.6, shininess: 100 }),
+        snow: material('Fresh packed snow', '#e7f0f6', { shininess: 8 }),
+        snowFilm: material('Snow blanket on pitch', '#e5edf0', { shininess: 8, opacity: 0.47 }),
         seatHighlight: material('Seat row edge trim', '#5e7787', { metalness: 0.18, shininess: 44 }),
         safetyYellow: material('Safety yellow stair nosing', '#f1c40f', { shininess: 30 }),
         track: material('Royal blue run-off track', '#1a4b8c', { shininess: 36 }),
@@ -1246,9 +1550,14 @@ export function buildStadium(app) {
     createPitch(proceduralPitchAndGoals, mats, app.graphicsDevice);
     createGoal(proceduralPitchAndGoals, mats, -1, app.graphicsDevice);
     createGoal(proceduralPitchAndGoals, mats, 1, app.graphicsDevice);
-    createAdvertising(proceduralArchitecture, mats);
-    createStands(proceduralArchitecture, mats);
-    createFloodlights(proceduralArchitecture, mats);
+    createAdvertising(proceduralArchitecture, mats, app.graphicsDevice);
+    createStands(proceduralArchitecture, mats, app.graphicsDevice);
+    createFloodlights(proceduralArchitecture, mats, app.graphicsDevice);
+    const cornerFlags = createCornerFlags(root, mats);
+    createBroadcastProps(root, mats);
+    createDugouts(root, mats, app.graphicsDevice);
+    createCrowdBarrier(root, mats, app.graphicsDevice);
+    const weatherLayers = createWeatherLayers(root, mats, app.graphicsDevice);
 
     let importedArena = null;
     let arenaAsset = null;
@@ -1400,6 +1709,18 @@ export function buildStadium(app) {
     const teams = createPlayers(root, mats);
     const walkout = createWalkoutTunnel(root, mats);
     const aimMarker = createAimMarker(root, mats);
+    let propTime = 0;
+    const updateProps = (dt) => {
+        propTime += dt;
+        for (const flag of cornerFlags) {
+            flag.entity.setEulerAngles(
+                0,
+                Math.sin(propTime * 1.15 + flag.phase) * 7.5,
+                Math.sin(propTime * 0.9 + flag.phase) * 2.5
+            );
+        }
+    };
+    const setWeather = (weather) => weatherLayers.setWeather(weather);
 
     const ball = sphere(root, 'Match ball', [-2.8, 0.125, 0], [0.25, 0.25, 0.25], mats.ball);
     const ballShadow = sphere(root, 'Ball ground shadow', [-2.8, 0.028, 0], [0.52, 0.028, 0.52], mats.ballShadow);
@@ -1420,5 +1741,9 @@ export function buildStadium(app) {
 
     app.scene.ambientLight = new pc.Color(0.38, 0.43, 0.48);
 
-    return { root, ball, ballShadow, sun, player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players, walkout, aimMarker, materials: mats, setVenue };
+    return {
+        root, ball, ballShadow, sun,
+        player: teams.controlled, homePlayers: teams.home, opponents: teams.away, players: teams.players,
+        walkout, aimMarker, materials: mats, setVenue, setWeather, updateProps
+    };
 }
