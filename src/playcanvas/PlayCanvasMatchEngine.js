@@ -3114,54 +3114,6 @@ export class PlayCanvasMatchEngine {
     snowMaterial.depthWrite = false;
     snowMaterial.update();
 
-    const snowOverlayMaterial = new pc.StandardMaterial();
-    snowOverlayMaterial.diffuse = hexColor('#dcebe8');
-    snowOverlayMaterial.opacity = 0.13;
-    snowOverlayMaterial.blendType = pc.BLEND_NORMAL;
-    snowOverlayMaterial.depthWrite = false;
-    snowOverlayMaterial.shininess = 8;
-    snowOverlayMaterial.update();
-    this.snowOverlay = new pc.Entity('Winter frost veil over pitch');
-    this.snowOverlay.addComponent('render', { type: 'box', material: snowOverlayMaterial });
-    this.snowOverlay.setPosition(0, 0.083, 0);
-    this.snowOverlay.setLocalScale(120, 0.008, 80);
-    this.snowOverlay.enabled = false;
-    this.stadium.root.addChild(this.snowOverlay);
-
-    const rainSheenMaterial = new pc.StandardMaterial();
-    rainSheenMaterial.diffuse = hexColor('#78949a');
-    rainSheenMaterial.emissive = hexColor('#172a32');
-    rainSheenMaterial.opacity = 0.12;
-    rainSheenMaterial.shininess = 100;
-    rainSheenMaterial.blendType = pc.BLEND_NORMAL;
-    rainSheenMaterial.depthWrite = false;
-    rainSheenMaterial.update();
-    this.rainOverlay = new pc.Entity('Rain soaked reflective pitch film');
-    this.rainOverlay.addComponent('render', { type: 'box', material: rainSheenMaterial });
-    this.rainOverlay.setPosition(0, 0.079, 0);
-    this.rainOverlay.setLocalScale(120, 0.006, 80);
-    this.rainOverlay.enabled = false;
-    this.stadium.root.addChild(this.rainOverlay);
-
-    const puddleMaterial = new pc.StandardMaterial();
-    puddleMaterial.diffuse = hexColor('#9ab6bf');
-    puddleMaterial.emissive = hexColor('#1a313a');
-    puddleMaterial.opacity = 0.20;
-    puddleMaterial.shininess = 100;
-    puddleMaterial.blendType = pc.BLEND_NORMAL;
-    puddleMaterial.depthWrite = false;
-    puddleMaterial.update();
-    this.rainPuddles = [];
-    for (let index = 0; index < 14; index += 1) {
-      const puddle = new pc.Entity('Rain water patch ' + index);
-      puddle.addComponent('render', { type: 'sphere', material: puddleMaterial });
-      puddle.setLocalScale(1.0 + Math.random() * 1.6, 0.012, 0.42 + Math.random() * 0.62);
-      puddle.setPosition((Math.random() - 0.5) * 100, 0.084, (Math.random() - 0.5) * 64);
-      puddle.enabled = false;
-      this.stadium.root.addChild(puddle);
-      this.rainPuddles.push(puddle);
-    }
-
     const createDrops = (mode, count, material) => {
       for (let index = 0; index < count; index += 1) {
         const entity = new pc.Entity(mode + ' weather particle ' + index);
@@ -3242,9 +3194,9 @@ export class PlayCanvasMatchEngine {
     setMaterial(mats.roof, profile.roofHex, weather === 'rain' ? 85 : 26);
     setMaterial(mats.roofEdge, profile.roofHex, weather === 'rain' ? 95 : 32);
     setMaterial(mats.structure, profile.standConcreteHex, 34);
-    if (this.snowOverlay) this.snowOverlay.enabled = weather === 'snow';
-    if (this.rainOverlay) this.rainOverlay.enabled = weather === 'rain';
-    for (const puddle of this.rainPuddles) puddle.enabled = weather === 'rain';
+    // Stadium-specific weather groups add wet reflections/puddles or snow
+    // accumulation to both the playing surface and surrounding architecture.
+    this.stadium.setWeather?.(weather);
     if (mats.walkoutFloor) {
       mats.walkoutFloor.diffuse = asColor(weather === 'rain' ? 0x172a35 : weather === 'snow' ? 0x9aacbb : 0x253746);
       mats.walkoutFloor.shininess = weather === 'rain' ? 88 : weather === 'snow' ? 12 : 24;

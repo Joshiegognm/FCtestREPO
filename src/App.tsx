@@ -335,7 +335,16 @@ export default function App() {
     // reactivates the walkout/render loop on the existing canvas.
     const existingEngine = engineRef.current;
     if (rematchRequested && existingEngine?.restartMatch?.(matchConfig)) {
-      existingEngine.onResize?.();
+      // The result modal had hidden the canvas mount. Resize only after React
+      // commits the walkout screen, then explicitly keep the new walkout running.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (engineRef.current !== existingEngine) return;
+          existingEngine.onResize?.();
+          existingEngine.setMode('walkout');
+          existingEngine.onResize?.();
+        });
+      });
       return;
     }
 
