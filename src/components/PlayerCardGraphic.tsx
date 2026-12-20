@@ -291,7 +291,7 @@ const BallonDorOrb: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
   </div>
 );
 
-export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps>export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
+export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
   card,
   compact = false,
   selected = false,
