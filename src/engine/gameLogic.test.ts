@@ -56,6 +56,7 @@ import {
   type BallState,
 } from './gameLogic';
 import { ALL_PLAYER_CARDS, ICONICS_EVENT_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS, TROPICAL_SPLASH_EVENT_CARDS } from '../data/retroDatabase';
+import { BALLON_DOR_MASTERCLASS_CARDS } from '../data/ballonDorMasterclass';
 
 test('stepBallPhysics applies turf friction and detects home goal without clipping outOfBounds', () => {
   const ball: BallState = {
@@ -1276,4 +1277,30 @@ test('Iconics styles can be trained generally but Tropical Splash styles stay ev
   assert.ok(upgradedExclusive);
   assert.equal(upgradedExclusive.grantedTier, 'gold_plus');
   assert.equal(trainOwnedPlayerPlayStyle(tropicalOwned, 'island_engine', 100), null);
+});
+
+
+test('Ballon d’Or Masterclass cards stay in the 103–109 OVR range', () => {
+  assert.ok(BALLON_DOR_MASTERCLASS_CARDS.length >= 40);
+  for (const card of BALLON_DOR_MASTERCLASS_CARDS) {
+    assert.ok(card.ovr >= 103 && card.ovr <= 109, card.name + ' is outside the event OVR range');
+    assert.ok(card.awardYears?.length, card.name + ' is missing an award year');
+    assert.equal(card.rarity, 'ballon_dor');
+  }
+  const expected = [
+    ['ballon_dor_messi_2012', 109, ['finesse', 'technical']],
+    ['ballon_dor_messi_2015', 108, ['blitz_curler', 'tikitaka']],
+    ['ballon_dor_ronaldo_2014', 109, ['powershot', 'aerial_threat']],
+    ['ballon_dor_ronaldo_2017', 108, ['rapid', 'quickstep']],
+  ] as const;
+  for (const [id, rating, styles] of expected) {
+    const card = BALLON_DOR_MASTERCLASS_CARDS.find((entry) => entry.id === id);
+    assert.ok(card, 'Missing signature edition ' + id);
+    assert.equal(card.ovr, rating);
+    assert.deepEqual(card.playstyles?.map((style) => style.id), styles);
+  }
+  const pack = generatePackCards('event_ballon_dor', () => 0);
+  assert.equal(pack.length, 3);
+  assert.ok(pack.every((card) => card.rarity === 'ballon_dor' && card.ovr >= 103 && card.ovr <= 109));
+  assert.equal(new Set(pack.map((card) => card.id)).size, pack.length);
 });

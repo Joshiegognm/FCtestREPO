@@ -64,7 +64,10 @@ function sourceCard(name:string):PlayerCard|undefined{
  const names=[name,...(aliases[norm(name)]??[])].map(norm);
  return ALL_PLAYER_CARDS.find(c=>names.includes(norm(c.name))||names.includes(norm(c.shortName)));
 }
-const specialRuns=[
+const specialRuns: Array<{
+ player:string; awardYear:number; id:string; rating:number; pos:SpecificPosition;
+ stats:PlayerStats; styles:Array<{id:PlayStyleId;tier:'gold_plus'}>; club:string; short:string;
+}> = [
  {player:'Lionel Messi',awardYear:2012,id:'ballon_dor_messi_2012',rating:109,pos:'RW' as const,stats:{pac:108,sho:110,pas:110,dri:110,def:46,phy:89},styles:[{id:'finesse',tier:'gold_plus' as const},{id:'technical',tier:'gold_plus' as const}],club:'Barcelona',short:'FCB'},
  {player:'Lionel Messi',awardYear:2015,id:'ballon_dor_messi_2015',rating:108,pos:'RW' as const,stats:{pac:110,sho:109,pas:109,dri:110,def:48,phy:91},styles:[{id:'blitz_curler',tier:'gold_plus' as const},{id:'tikitaka',tier:'gold_plus' as const}],club:'Barcelona',short:'FCB'},
  {player:'Cristiano Ronaldo',awardYear:2014,id:'ballon_dor_ronaldo_2014',rating:109,pos:'ST' as const,stats:{pac:110,sho:110,pas:102,dri:108,def:54,phy:110},styles:[{id:'powershot',tier:'gold_plus' as const},{id:'aerial_threat',tier:'gold_plus' as const}],club:'Real Madrid',short:'RMA'},

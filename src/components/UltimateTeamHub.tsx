@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Award,
   ChevronRight,
+  Play,
   Trophy,
   CloudRain,
   Coins,
