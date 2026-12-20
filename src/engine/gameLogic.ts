@@ -54,30 +54,30 @@ export const WEATHER_OPTIONS: Array<{ id: MatchWeather; label: string; shortDesc
 ];
 export function getWeatherProfile(weather: MatchWeather = 'sunny'): WeatherProfile {
   if (weather === 'rain') return {
-    id: 'rain', label: 'Rain', shortDesc: 'Storm mist & slick fast pitch',
-    skyHex: 0x162231, fogHex: 0x203146, fogDensity: 0.0064, exposure: 0.98,
-    hemiSkyHex: 0x7da2c8, hemiGroundHex: 0x152f27, hemiIntensity: 0.88,
-    keyHex: 0xd0e5ff, keyIntensity: 1.40, rimHex: 0x78b2fa, rimIntensity: 1.05,
-    pitchTintHex: 0xb0ccc8, pitchRoughness: 0.34, pitchMetalness: 0.24,
-    outerGroundHex: 0x0b1521, apronHex: 0x132428, standConcreteHex: 0x192334, roofHex: 0x293548,
+    id: 'rain', label: 'Rain', shortDesc: 'Overcast stadium, wet turf & slick surface',
+    skyHex: 0x111d2b, fogHex: 0x1b2c3d, fogDensity: 0.0047, exposure: 0.94,
+    hemiSkyHex: 0x718eaf, hemiGroundHex: 0x102720, hemiIntensity: 0.82,
+    keyHex: 0xbfd8f2, keyIntensity: 1.25, rimHex: 0x78a9dc, rimIntensity: 0.88,
+    pitchTintHex: 0x9ab8a6, pitchRoughness: 0.28, pitchMetalness: 0.16,
+    outerGroundHex: 0x09131c, apronHex: 0x101f25, standConcreteHex: 0x182330, roofHex: 0x202d3a,
     snowOverlayOpacity: 0, turfDragMult: 0.78, airDragMult: 1.05, particleMode: 'rain',
   };
   if (weather === 'snow') return {
-    id: 'snow', label: 'Snow', shortDesc: 'Frosty flurries & heavy turf',
-    skyHex: 0x7f98b3, fogHex: 0xb8cde0, fogDensity: 0.0056, exposure: 1.02,
-    hemiSkyHex: 0xe6f2ff, hemiGroundHex: 0x9ab0c4, hemiIntensity: 1.28,
-    keyHex: 0xf4f8ff, keyIntensity: 1.65, rimHex: 0xdbeafe, rimIntensity: 0.85,
-    pitchTintHex: 0xddece6, pitchRoughness: 0.94, pitchMetalness: 0,
-    outerGroundHex: 0xc8d8e6, apronHex: 0x8ea4b5, standConcreteHex: 0x45566a, roofHex: 0xd2dee9,
-    snowOverlayOpacity: 0.22, turfDragMult: 1.28, airDragMult: 1.08, particleMode: 'snow',
+    id: 'snow', label: 'Snow', shortDesc: 'Cold winter light, frost & falling snow',
+    skyHex: 0x71879d, fogHex: 0xa8bdcf, fogDensity: 0.0038, exposure: 0.96,
+    hemiSkyHex: 0xd5e4f2, hemiGroundHex: 0x708697, hemiIntensity: 1.10,
+    keyHex: 0xe5eff9, keyIntensity: 1.28, rimHex: 0xcbdced, rimIntensity: 0.72,
+    pitchTintHex: 0xc7d8cf, pitchRoughness: 0.96, pitchMetalness: 0,
+    outerGroundHex: 0xb6c7d4, apronHex: 0x8298a8, standConcreteHex: 0x3d5060, roofHex: 0xb9c8d5,
+    snowOverlayOpacity: 0.18, turfDragMult: 1.28, airDragMult: 1.08, particleMode: 'snow',
   };
   return {
-    id: 'sunny', label: 'Sunny', shortDesc: 'Bright daylight & crisp turf',
-    skyHex: 0x3b78b8, fogHex: 0x6ea4d4, fogDensity: 0.0021, exposure: 1.08,
-    hemiSkyHex: 0xc8e4ff, hemiGroundHex: 0x2a6635, hemiIntensity: 1.12,
-    keyHex: 0xfff5dc, keyIntensity: 2.45, rimHex: 0xa7d3ff, rimIntensity: 0.72,
+    id: 'sunny', label: 'Sunny', shortDesc: 'Cool daylight & crisp natural turf',
+    skyHex: 0x376b9d, fogHex: 0x6792b7, fogDensity: 0.0015, exposure: 1.0,
+    hemiSkyHex: 0xb6d1e8, hemiGroundHex: 0x285a34, hemiIntensity: 1.02,
+    keyHex: 0xfff3df, keyIntensity: 2.15, rimHex: 0x9fc9ed, rimIntensity: 0.68,
     pitchTintHex: 0xffffff, pitchRoughness: 0.86, pitchMetalness: 0.02,
-    outerGroundHex: 0x264c2e, apronHex: 0x1d4032, standConcreteHex: 0x2c3c52, roofHex: 0x4b5c72,
+    outerGroundHex: 0x26482e, apronHex: 0x1b382e, standConcreteHex: 0x2a394b, roofHex: 0x435366,
     snowOverlayOpacity: 0, turfDragMult: 1, airDragMult: 1, particleMode: 'none',
   };
 }
@@ -597,6 +597,14 @@ export const PLAYSTYLE_CATALOG: Record<PlayStyleId, PlayStyleMeta> = {
     goldEffect: '-22% sprint stamina drain',
     goldPlusEffect: '++32% sprint stamina drain reduction',
     accentColor: '#2dd4bf', roleHint: 'outfield', eventExclusive: true,
+  },
+  shadow_hunt: {
+    id: 'shadow_hunt', name: 'Shadow Hunt', shortLabel: 'SHADOW HUNT',
+    description: 'Explosive defensive pursuit that closes space on loose balls and opponents in possession',
+    silverEffect: '+6% sprint speed when actively chasing in defence',
+    goldEffect: '+10% chase speed and +5% first-step acceleration',
+    goldPlusEffect: '++15% chase speed and +8% first-step acceleration',
+    accentColor: '#a3e635', roleHint: 'outfield',
   }
 };
 

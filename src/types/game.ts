@@ -90,7 +90,8 @@ export type PlayStyleId =
   | 'field_general'
   | 'aerial_threat'
   | 'joga_bonito'
-  | 'island_engine';
+  | 'island_engine'
+  | 'shadow_hunt';
 
 export type PlayStyleTier = 'silver' | 'gold' | 'gold_plus';
 

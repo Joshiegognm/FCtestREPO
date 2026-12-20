@@ -98,6 +98,8 @@ export class PlayCanvasMatchEngine {
     this.weatherParticles = [];
     this.weatherTime = 0;
     this.snowOverlay = null;
+    this.rainOverlay = null;
+    this.rainPuddles = [];
     this.nextSelectionIndex = null;
     this.keeperHoldElapsed = 0;
     this.ballPickupGraceTimer = 0;
@@ -1397,6 +1399,12 @@ export class PlayCanvasMatchEngine {
     const relentlessTier = getPlayStyleTier(player.card.playstyles || [], 'relentless');
     const islandTier = getPlayStyleTier(player.card.playstyles || [], 'island_engine');
     const jogaTier = getPlayStyleTier(player.card.playstyles || [], 'joga_bonito');
+    const shadowHuntTier = getPlayStyleTier(player.card.playstyles || [], 'shadow_hunt');
+    const opponentHasPossession = this.owner
+      ? this.owner.team !== player.team
+      : this.ball.lastTouchTeam !== player.team;
+    const isDefensiveChaser = opponentHasPossession &&
+      (player === this.currentUser() || player.__isBallChaser === true);
     const sprinting = sprint && player.stamina > 8;
 
     const rapidMultiplier =
@@ -1415,8 +1423,18 @@ export class PlayCanvasMatchEngine {
     const islandPace = sprinting
       ? islandTier === 'gold_plus' ? 1.06 : islandTier === 'gold' ? 1.04 : islandTier === 'silver' ? 1.02 : 1
       : 1;
+    const shadowHuntMultiplier = isDefensiveChaser && sprinting
+      ? shadowHuntTier === 'gold_plus' ? 1.15
+        : shadowHuntTier === 'gold' ? 1.10
+          : shadowHuntTier === 'silver' ? 1.06 : 1
+      : 1;
+    const shadowAccelerationMultiplier = isDefensiveChaser && sprinting
+      ? shadowHuntTier === 'gold_plus' ? 1.08
+        : shadowHuntTier === 'gold' ? 1.05
+          : shadowHuntTier === 'silver' ? 1.02 : 1
+      : 1;
     let maxSpeed = (4.10 + paceFactor * 1.45) *
-      (sprinting ? 1.40 * rapidMultiplier * quickstepMultiplier * islandPace : 1) *
+      (sprinting ? 1.40 * rapidMultiplier * quickstepMultiplier * islandPace * shadowHuntMultiplier : 1) *
       fatigueMultiplier * clamp(inputThrottle, 0, 1);
     if (player === this.currentUser() && this.shielding) maxSpeed *= 0.72;
     if (player.index === 0) {
@@ -1450,9 +1468,9 @@ export class PlayCanvasMatchEngine {
       : 1;
     const sharpDirectionChange = headingDot < 0.38 && currentSpeed > 1.0;
     const isBraking = targetSpeed < currentSpeed - 0.08 || sharpDirectionChange;
-    const maxAcceleration = isBraking
+    const maxAcceleration = (isBraking
       ? sharpDirectionChange ? 10.2 : 8.6
-      : sprinting ? 5.15 : 6.0;
+      : sprinting ? 5.15 : 6.0) * shadowAccelerationMultiplier;
     const accelerated = computeAcceleratedVelocity(
       player.vx, player.vz, desiredX, desiredZ, maxAcceleration, dt
     );
@@ -2047,6 +2065,7 @@ export class PlayCanvasMatchEngine {
       const isChaser = player.team === 'home'
         ? player.index === nearestHomeIndex
         : player.index === nearestAwayIndex;
+      player.__isBallChaser = isChaser;
       const interceptTier = getPlayStyleTier(player.card.playstyles || [], 'intercept');
       const aerialTier = getPlayStyleTier(player.card.playstyles || [], 'aerial_threat');
       const aerialReach = aerialTier === 'gold_plus' ? 0.70 : aerialTier === 'gold' ? 0.45 : aerialTier === 'silver' ? 0.25 : 0;
@@ -3061,16 +3080,51 @@ export class PlayCanvasMatchEngine {
 
     const snowOverlayMaterial = new pc.StandardMaterial();
     snowOverlayMaterial.diffuse = hexColor('#dcebe8');
-    snowOverlayMaterial.opacity = 0.18;
+    snowOverlayMaterial.opacity = 0.13;
     snowOverlayMaterial.blendType = pc.BLEND_NORMAL;
     snowOverlayMaterial.depthWrite = false;
+    snowOverlayMaterial.shininess = 8;
     snowOverlayMaterial.update();
-    this.snowOverlay = new pc.Entity('Weather snow dusting on pitch');
+    this.snowOverlay = new pc.Entity('Winter frost veil over pitch');
     this.snowOverlay.addComponent('render', { type: 'box', material: snowOverlayMaterial });
-    this.snowOverlay.setPosition(0, 0.027, 0);
+    this.snowOverlay.setPosition(0, 0.083, 0);
     this.snowOverlay.setLocalScale(120, 0.008, 80);
     this.snowOverlay.enabled = false;
     this.stadium.root.addChild(this.snowOverlay);
+
+    const rainSheenMaterial = new pc.StandardMaterial();
+    rainSheenMaterial.diffuse = hexColor('#78949a');
+    rainSheenMaterial.emissive = hexColor('#172a32');
+    rainSheenMaterial.opacity = 0.12;
+    rainSheenMaterial.shininess = 100;
+    rainSheenMaterial.blendType = pc.BLEND_NORMAL;
+    rainSheenMaterial.depthWrite = false;
+    rainSheenMaterial.update();
+    this.rainOverlay = new pc.Entity('Rain soaked reflective pitch film');
+    this.rainOverlay.addComponent('render', { type: 'box', material: rainSheenMaterial });
+    this.rainOverlay.setPosition(0, 0.079, 0);
+    this.rainOverlay.setLocalScale(120, 0.006, 80);
+    this.rainOverlay.enabled = false;
+    this.stadium.root.addChild(this.rainOverlay);
+
+    const puddleMaterial = new pc.StandardMaterial();
+    puddleMaterial.diffuse = hexColor('#9ab6bf');
+    puddleMaterial.emissive = hexColor('#1a313a');
+    puddleMaterial.opacity = 0.20;
+    puddleMaterial.shininess = 100;
+    puddleMaterial.blendType = pc.BLEND_NORMAL;
+    puddleMaterial.depthWrite = false;
+    puddleMaterial.update();
+    this.rainPuddles = [];
+    for (let index = 0; index < 14; index += 1) {
+      const puddle = new pc.Entity('Rain water patch ' + index);
+      puddle.addComponent('render', { type: 'sphere', material: puddleMaterial });
+      puddle.setLocalScale(1.0 + Math.random() * 1.6, 0.012, 0.42 + Math.random() * 0.62);
+      puddle.setPosition((Math.random() - 0.5) * 100, 0.084, (Math.random() - 0.5) * 64);
+      puddle.enabled = false;
+      this.stadium.root.addChild(puddle);
+      this.rainPuddles.push(puddle);
+    }
 
     const createDrops = (mode, count, material) => {
       for (let index = 0; index < count; index += 1) {
@@ -3153,6 +3207,22 @@ export class PlayCanvasMatchEngine {
     setMaterial(mats.roofEdge, profile.roofHex, weather === 'rain' ? 95 : 32);
     setMaterial(mats.structure, profile.standConcreteHex, 34);
     if (this.snowOverlay) this.snowOverlay.enabled = weather === 'snow';
+    if (this.rainOverlay) this.rainOverlay.enabled = weather === 'rain';
+    for (const puddle of this.rainPuddles) puddle.enabled = weather === 'rain';
+    if (mats.walkoutFloor) {
+      mats.walkoutFloor.diffuse = asColor(weather === 'rain' ? 0x172a35 : weather === 'snow' ? 0x9aacbb : 0x253746);
+      mats.walkoutFloor.shininess = weather === 'rain' ? 88 : weather === 'snow' ? 12 : 24;
+      mats.walkoutFloor.update();
+    }
+    if (mats.walkoutWall) {
+      mats.walkoutWall.diffuse = asColor(weather === 'snow' ? 0x536475 : weather === 'rain' ? 0x111c28 : 0x172431);
+      mats.walkoutWall.update();
+    }
+    if (mats.walkoutLight) {
+      mats.walkoutLight.diffuse = asColor(weather === 'snow' ? 0xb7e4ff : weather === 'rain' ? 0x6abde0 : 0x6bd5ff);
+      mats.walkoutLight.emissive = asColor(weather === 'snow' ? 0x6a9bbf : weather === 'rain' ? 0x235d84 : 0x2ba6ff);
+      mats.walkoutLight.update();
+    }
     for (const particle of this.weatherParticles) {
       particle.entity.enabled = particle.mode === profile.particleMode;
     }

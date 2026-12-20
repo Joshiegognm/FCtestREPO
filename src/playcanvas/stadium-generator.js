@@ -206,20 +206,85 @@ function createStands(root, mats) {
                 [1.2, 13, 1.5], mats.structure);
         }
     }
+    // The bowl has a continuous lower fascia, glazed concourse, and a layered roof soffit.
+    for (const sign of [-1, 1]) {
+        const longZ = sign * (HALF_WIDTH + 14.2);
+        box(root, 'Long stand glass concourse fascia ' + sign, [0, 4.2, longZ], [PITCH_LENGTH + 14, 3.0, 0.20], mats.glass);
+        box(root, 'Long stand concourse sill ' + sign, [0, 2.55, longZ], [PITCH_LENGTH + 16, 0.24, 0.42], mats.concourseTrim);
+        box(root, 'Long stand upper canopy soffit ' + sign, [0, 19.25, sign * (HALF_WIDTH + 24.5)], [PITCH_LENGTH + 18, 0.24, 8.6], mats.roofUnderside);
+        box(root, 'Long stand roof front lip ' + sign, [0, 19.7, sign * (HALF_WIDTH + 20.1)], [PITCH_LENGTH + 20, 0.42, 0.52], mats.structureHighlight);
+        // Roof cross-ribs divide the large flat canopy into visible structural bays.
+        for (let rib = 0; rib < 9; rib += 1) {
+            const x = -HALF_LENGTH - 4 + rib * ((PITCH_LENGTH + 8) / 8);
+            box(root, 'Long stand roof transverse rib ' + sign + '-' + rib,
+                [x, 18.8, sign * (HALF_WIDTH + 27.4)], [0.52, 1.75, 16.2], mats.structureDark);
+            box(root, 'Long stand roof inner rib cap ' + sign + '-' + rib,
+                [x, 19.68, sign * (HALF_WIDTH + 19.8)], [0.74, 0.12, 0.76], mats.structureHighlight);
+        }
+        // Section dividers and row nosings keep the seating bowl from reading as one block.
+        for (let row = 0; row < 11; row += 1) {
+            const z = sign * (HALF_WIDTH + 6.5 + row * 2.25);
+            const y = 4.72 + row * 1.28;
+            for (let section = 0; section < 5; section += 1) {
+                const x = -42 + section * 21;
+                box(root, 'Long stand section divider ' + sign + '-' + row + '-' + section,
+                    [x, y, z], [0.16, 0.34, 2.45], mats.structureDark);
+            }
+        }
+        for (let aisle = 0; aisle < 5; aisle += 1) {
+            const x = -48 + aisle * 24;
+            box(root, 'Long stand illuminated aisle ' + sign + '-' + aisle,
+                [x, 10.9, sign * (HALF_WIDTH + 18)], [0.22, 12.5, 0.18], mats.walkoutLight);
+        }
+    }
+    for (const sign of [-1, 1]) {
+        const endX = sign * (HALF_LENGTH + 14.2);
+        box(root, 'End stand glass concourse fascia ' + sign, [sign * (HALF_LENGTH + 13.4), 4.2, 0],
+            [0.20, 3.0, PITCH_WIDTH + 10], mats.glass);
+        box(root, 'End stand roof underside ' + sign, [sign * (HALF_LENGTH + 24.5), 19.25, 0],
+            [8.6, 0.24, PITCH_WIDTH + 20], mats.roofUnderside);
+        for (let rib = 0; rib < 7; rib += 1) {
+            const z = -HALF_WIDTH - 4 + rib * ((PITCH_WIDTH + 8) / 6);
+            box(root, 'End stand roof transverse rib ' + sign + '-' + rib,
+                [sign * (HALF_LENGTH + 27.4), 18.8, z], [16.2, 1.75, 0.52], mats.structureDark);
+            box(root, 'End stand roof rib cap ' + sign + '-' + rib,
+                [sign * (HALF_LENGTH + 19.8), 19.68, z], [0.76, 0.12, 0.74], mats.structureHighlight);
+        }
+    }
+
     box(root, 'Scoreboard housing', [HALF_LENGTH + 28.5, 16.0, 0], [1.0, 8.4, 22], mats.scoreboard);
     box(root, 'Scoreboard inner display', [HALF_LENGTH + 27.92, 16.2, 0], [0.12, 6.5, 17], mats.scoreGlow);
+    box(root, 'Scoreboard display header', [HALF_LENGTH + 27.84, 19.0, 0], [0.08, 0.42, 16.6], mats.walkoutLight);
     box(root, 'Scoreboard support', [HALF_LENGTH + 28.5, 8.0, 0], [1.4, 11, 1.4], mats.structure);
 }
 
 function createFloodlights(root, mats) {
     for (const x of [-(HALF_LENGTH + 38), HALF_LENGTH + 38]) {
         for (const z of [-(HALF_WIDTH + 38), HALF_WIDTH + 38]) {
-            box(root, `Floodlight tower ${x}-${z}`, [x, 17.0, z], [0.85, 34, 0.85], mats.structure);
+            box(root, `Floodlight tower ${x}-${z}`, [x, 17.0, z], [0.85, 34, 0.85], mats.structureDark);
+            box(root, `Floodlight tower outer trim ${x}-${z}`, [x, 17.0, z], [0.98, 34.1, 0.98], mats.structureHighlight);
             box(root, `Floodlight crossbar ${x}-${z}`, [x, 33.0, z], [7.8, 0.9, 1.3], mats.structure);
+            box(root, `Floodlight back brace ${x}-${z}`, [x, 25.0, z], [0.42, 16, 0.42], mats.structureDark, [0, 0, 19]);
             for (let i = 0; i < 6; i += 1) {
                 box(root, `Floodlight lamp ${x}-${z}-${i}`,
                     [x - 3.0 + i * 1.2, 33.1, z - 0.08], [0.7, 0.55, 0.35], mats.lamp);
+                box(root, `Floodlight reflector ${x}-${z}-${i}`,
+                    [x - 3.0 + i * 1.2, 32.75, z - 0.24], [0.82, 0.12, 0.50], mats.structureDark);
             }
+            // One shadow-free spot per tower gives a stadium floodlit feel without
+            // the cost of four large shadow maps on integrated Chromebook GPUs.
+            const flood = new pc.Entity('Stadium corner floodlight ' + x + '-' + z);
+            flood.setPosition(x, 32.6, z);
+            flood.addComponent('light', {
+                type: 'spot',
+                color: new pc.Color(0.76, 0.86, 1.0),
+                intensity: 1.05,
+                range: 112,
+                angle: 66,
+                castShadows: false,
+            });
+            flood.lookAt(new pc.Vec3(0, 0, 0));
+            root.addChild(flood);
         }
     }
 }
@@ -670,11 +735,15 @@ function createWalkoutTunnel(root, mats) {
     const portalZ = HALF_WIDTH + 0.5;
     const centerZ = portalZ + 32;
 
-    box(tunnel, 'Walkout tunnel floor', [0, -0.05, centerZ], [24, 0.35, 65], mats.walkoutFloor);
+    box(tunnel, 'Walkout tunnel structural floor', [0, -0.05, centerZ], [24, 0.35, 65], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel rubber floor finish', [0, 0.145, centerZ], [22.8, 0.055, 64], mats.walkoutFloor);
     box(tunnel, 'Walkout tunnel left wall', [-11.8, 4.1, centerZ], [0.8, 8.2, 66], mats.walkoutWall);
     box(tunnel, 'Walkout tunnel right wall', [11.8, 4.1, centerZ], [0.8, 8.2, 66], mats.walkoutWall);
-    box(tunnel, 'Walkout tunnel ceiling', [0, 8.2, centerZ], [24.4, 0.8, 66], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel ceiling', [0, 8.2, centerZ], [24.4, 0.8, 66], mats.walkoutCeiling);
     box(tunnel, 'Walkout tunnel dark rear wall', [0, 4.1, centerZ + 32.5], [24, 8.2, 0.8], mats.walkoutWall);
+    box(tunnel, 'Walkout tunnel left wall highlight', [-11.32, 4.1, centerZ], [0.10, 7.9, 64], mats.walkoutWallHighlight);
+    box(tunnel, 'Walkout tunnel right wall highlight', [11.32, 4.1, centerZ], [0.10, 7.9, 64], mats.walkoutWallHighlight);
+    box(tunnel, 'Walkout tunnel central floor divider', [0, 0.19, centerZ], [0.12, 0.035, 63], mats.walkoutFloorAccent);
 
     for (const side of [-1, 1]) {
         box(tunnel, 'Walkout tunnel continuous LED ' + side, [side * 11.28, 6.55, centerZ], [0.13, 0.12, 63], mats.walkoutLight);
@@ -682,13 +751,36 @@ function createWalkoutTunnel(root, mats) {
         for (let index = 0; index < 8; index += 1) {
             const z = portalZ + 4 + index * 8;
             box(tunnel, 'Walkout tunnel wall panel ' + side + '-' + index, [side * 11.34, 4.1, z], [0.10, 4.8, 5.7], mats.walkoutDisplay);
+            box(tunnel, 'Walkout tunnel screen header ' + side + '-' + index, [side * 11.25, 6.45, z], [0.08, 0.10, 5.2], mats.walkoutLight);
+            box(tunnel, 'Walkout tunnel screen lower trim ' + side + '-' + index, [side * 11.25, 1.75, z], [0.08, 0.10, 5.2], mats.walkoutWallHighlight);
         }
+        // Ribbed wall bays, matching upper service runs and a continuous handrail.
+        for (let rib = 0; rib < 7; rib += 1) {
+            const z = portalZ + 5 + rib * 8.4;
+            box(tunnel, 'Walkout wall structural rib ' + side + '-' + rib,
+                [side * 11.62, 4.1, z], [0.45, 8.25, 0.44], mats.walkoutWallHighlight);
+        }
+        box(tunnel, 'Walkout player handrail ' + side, [side * 10.45, 1.05, centerZ], [0.12, 0.12, 63], mats.walkoutWallHighlight);
+        box(tunnel, 'Walkout lower wall light ' + side, [side * 11.24, 0.75, centerZ], [0.08, 0.10, 62], mats.walkoutAccent);
     }
+
+    // Overhead ribs and ceiling light wells create a tunnel with real depth.
+    for (let rib = 0; rib < 8; rib += 1) {
+        const z = portalZ + 3 + rib * 8;
+        box(tunnel, 'Walkout overhead cross rib ' + rib, [0, 8.0, z], [23.6, 0.32, 0.52], mats.walkoutWallHighlight);
+        box(tunnel, 'Walkout overhead inset panel ' + rib, [0, 7.72, z + 3.2], [17.8, 0.08, 5.6], mats.walkoutDisplay);
+    }
+    box(tunnel, 'Walkout entrance header fascia', [0, 8.55, portalZ + 2.0], [24.2, 0.32, 1.0], mats.walkoutWallHighlight);
+    box(tunnel, 'Walkout entrance sign', [0, 7.25, portalZ + 3.0], [10.5, 0.78, 0.12], mats.walkoutSignage);
+    box(tunnel, 'Walkout tunnel screen divider home', [-3.7, 0.20, centerZ], [0.10, 0.08, 62], mats.walkoutAccent);
+    box(tunnel, 'Walkout tunnel screen divider away', [3.7, 0.20, centerZ], [0.10, 0.08, 62], mats.walkoutAccent);
 
     box(tunnel, 'Walkout portal left upright', [-11.3, 4.1, portalZ], [0.75, 8.4, 0.8], mats.walkoutAccent);
     box(tunnel, 'Walkout portal right upright', [11.3, 4.1, portalZ], [0.75, 8.4, 0.8], mats.walkoutAccent);
     box(tunnel, 'Walkout portal top beam', [0, 8.0, portalZ], [23.3, 0.8, 0.8], mats.walkoutAccent);
     box(tunnel, 'Walkout exit light bar', [0, 7.45, portalZ - 0.6], [19.5, 0.13, 0.16], mats.walkoutLight);
+    box(tunnel, 'Walkout portal inner black surround', [0, 4.1, portalZ - 0.48], [20.8, 7.4, 0.12], mats.walkoutScreen);
+    box(tunnel, 'Walkout team tunnel title panel', [0, 6.75, portalZ + 0.72], [12.5, 0.62, 0.12], mats.walkoutSignage);
     box(tunnel, 'Walkout home lane', [-3.7, 0.14, centerZ], [4.9, 0.06, 63], mats.adBlue);
     box(tunnel, 'Walkout away lane', [3.7, 0.145, centerZ], [4.9, 0.06, 63], mats.adDark);
 
@@ -704,11 +796,23 @@ function createWalkoutTunnel(root, mats) {
         light.addComponent('light', {
             type: 'point',
             color: new pc.Color(0.53, 0.76, 1),
-            intensity: 1.45,
+            intensity: 1.1,
             range: 22,
             castShadows: false,
         });
         tunnel.addChild(light);
+    }
+    for (const side of [-1, 1]) {
+        const portalLight = new pc.Entity('Walkout portal edge light ' + side);
+        portalLight.setPosition(side * 9.7, 6.8, portalZ + 1.2);
+        portalLight.addComponent('light', {
+            type: 'point',
+            color: new pc.Color(0.38, 0.72, 0.98),
+            intensity: 0.62,
+            range: 16,
+            castShadows: false,
+        });
+        tunnel.addChild(portalLight);
     }
 
     tunnel.enabled = false;
@@ -783,14 +887,25 @@ export function buildStadium(app) {
         goal: material('Goal frame', '#f5f5ed'),
         net: material('Goal net', '#d8e2dd'),
         concourse: material('Concrete concourse', '#35404a'),
+        concourseTrim: material('Concourse edge trim', '#aab7c2', { metalness: 0.28, shininess: 58 }),
+        glass: material('Stadium glass facade', '#405d6b', { metalness: 0.62, shininess: 96, opacity: 0.34 }),
         seatBlue: material('Seats - deep blue', '#153b66'),
         seatRed: material('Seats - red', '#a52e3b'),
         seatDark: material('Seats - charcoal', '#26323d'),
+        seatHighlight: material('Seat row edge highlights', '#5e7787', { metalness: 0.18, shininess: 44 }),
         roof: material('Roof structure', '#202a35', { metalness: 0.35, shininess: 75 }),
+        roofUnderside: material('Roof acoustic underside', '#34414c', { metalness: 0.08, shininess: 30 }),
         roofEdge: material('Roof edge', '#778492', { metalness: 0.5, shininess: 90 }),
         structure: material('Steel structure', '#596675', { metalness: 0.45, shininess: 80 }),
+        structureDark: material('Structural steel shadow', '#1c2934', { metalness: 0.55, shininess: 76 }),
+        structureHighlight: material('Structural steel highlights', '#8a9aa8', { metalness: 0.58, shininess: 98 }),
         scoreboard: material('Scoreboard casing', '#101821'),
         scoreGlow: material('Scoreboard screen', '#0e2533', { emissive: '#12394b' }),
+        walkoutCeiling: material('Walkout tunnel ceiling panels', '#253541', { metalness: 0.22, shininess: 52 }),
+        walkoutWallHighlight: material('Walkout tunnel brushed metal trims', '#667987', { metalness: 0.48, shininess: 90 }),
+        walkoutScreen: material('Walkout tunnel video display', '#071522', { emissive: '#0c2a3d' }),
+        walkoutFloorAccent: material('Walkout tunnel floor accents', '#7a9aa8', { metalness: 0.2, shininess: 74 }),
+        walkoutSignage: material('Walkout tunnel signage glow', '#d8f4ff', { emissive: '#6db8dc' }),
         adBlue: material('LED board blue', '#123d78', { emissive: '#0b1d42' }),
         adDark: material('LED board dark', '#15222d'),
         adWhite: material('LED board white', '#d9e2e4'),

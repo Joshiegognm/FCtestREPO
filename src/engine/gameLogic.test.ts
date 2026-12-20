@@ -865,8 +865,8 @@ test('Player leveling trains stats & OVR past 100 up to Lv 40 and increases OVR 
   assert.ok(maxedElite.stats.sho >= 100 && maxedElite.stats.sho <= MAX_STAT_RATING, 'Stats break 100');
 });
 
-test('21 PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
-  assert.equal(PLAYSTYLE_LIST.length, 21, 'Catalog includes 16 established styles and 5 new event styles');
+test('22 PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ (gold_plus)', () => {
+  assert.equal(PLAYSTYLE_LIST.length, 22, 'Catalog includes the established styles, event styles and Shadow Hunt');
 
   const plainCard = { ...ALL_PLAYER_CARDS[0], playstyles: [] };
   let owned = createStarterOwnedPlayer(plainCard, 'test_ps_1');
@@ -875,6 +875,7 @@ test('21 PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ 
   // Below Lv 15 cannot unlock any PlayStyle.
   assert.equal(trainOwnedPlayerPlayStyle(owned, 'trivela', tp), null);
   assert.equal(trainOwnedPlayerPlayStyle(owned, 'blitz_curler', tp), null);
+  assert.equal(trainOwnedPlayerPlayStyle(owned, 'shadow_hunt', tp), null);
 
   for (let i = 0; i < PLAYSTYLE_UNLOCK_LEVEL; i++) {
     const res = trainOwnedPlayerLevel(owned, 'balanced', tp)!;
@@ -886,11 +887,19 @@ test('21 PlayStyles unlock at Lv 15+ and upgrade Silver -> Gold+ -> PlayStyle++ 
   const keeperCard = ALL_PLAYER_CARDS.find((card) => card.position === 'GK')!;
   const keeperOwned = { ...createStarterOwnedPlayer(keeperCard, 'test_ps_gk'), level: PLAYSTYLE_UNLOCK_LEVEL };
   assert.equal(trainOwnedPlayerPlayStyle(keeperOwned, 'blitz_curler', tp), null);
+  assert.equal(trainOwnedPlayerPlayStyle(keeperOwned, 'shadow_hunt', tp), null);
   const outfieldOwned = {
     ...owned,
     card: { ...owned.card, position: 'ST' as const, posGroup: 'FWD' as const },
   };
-  const blitzRes = trainOwnedPlayerPlayStyle(outfieldOwned, 'blitz_curler', tp);
+  const shadowHuntRes = trainOwnedPlayerPlayStyle(outfieldOwned, 'shadow_hunt', tp);
+  assert.ok(shadowHuntRes !== null, 'An eligible outfield player can learn Shadow Hunt');
+  assert.equal(shadowHuntRes.grantedTier, 'silver');
+  assert.ok(shadowHuntRes.updated.playstyles.some((style) => style.id === 'shadow_hunt' && style.tier === 'silver'));
+  owned = shadowHuntRes.updated;
+  tp = shadowHuntRes.remainingTp;
+
+  const blitzRes = trainOwnedPlayerPlayStyle(owned, 'blitz_curler', tp);
   assert.ok(blitzRes !== null);
   assert.equal(blitzRes.grantedTier, 'silver');
   owned = blitzRes.updated;
