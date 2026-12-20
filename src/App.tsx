@@ -193,6 +193,19 @@ export default function App() {
           cfg.mode === 'ultimate_team' && !won && !drew
             ? currentUt.futLosses + 1
             : currentUt.futLosses,
+        ballonDorRunProgress: cfg.eventId === 'ballon_dor_masterclass' && cfg.eventPlayerCardId
+          ? {
+              ...(currentUt.ballonDorRunProgress ?? {}),
+              [cfg.eventPlayerCardId]: {
+                ...(currentUt.ballonDorRunProgress?.[cfg.eventPlayerCardId] ?? { matchesPlayed: 0, wins: 0, goals: 0, shotsOnTarget: 0, claimedQuests: [] }),
+                matchesPlayed: (currentUt.ballonDorRunProgress?.[cfg.eventPlayerCardId]?.matchesPlayed ?? 0) + 1,
+                wins: (currentUt.ballonDorRunProgress?.[cfg.eventPlayerCardId]?.wins ?? 0) + (won ? 1 : 0),
+                goals: (currentUt.ballonDorRunProgress?.[cfg.eventPlayerCardId]?.goals ?? 0) + stats.homeGoals,
+                shotsOnTarget: (currentUt.ballonDorRunProgress?.[cfg.eventPlayerCardId]?.shotsOnTarget ?? 0) + stats.homeShotsOnTarget,
+                claimedQuests: currentUt.ballonDorRunProgress?.[cfg.eventPlayerCardId]?.claimedQuests ?? [],
+              },
+            }
+          : currentUt.ballonDorRunProgress,
       });
 
       setLastRewards({ coins: coinsEarned, tp: tpEarned, pack: packEarned });

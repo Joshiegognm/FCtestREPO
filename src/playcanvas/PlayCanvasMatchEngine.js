@@ -156,6 +156,7 @@ export class PlayCanvasMatchEngine {
     this.lastFrameTime = 0;
     this.cameraAngle = 0;
     this.cameraEntity = null;
+    this.cameraTrackingDisabled = false;
     this.cameraFocusX = 0;
     this.cameraFocusZ = 0;
     this.cameraLookX = 0;
@@ -2879,6 +2880,22 @@ export class PlayCanvasMatchEngine {
   }
 
   updateCamera(dt) {
+    if (!this.cameraEntity || this.cameraTrackingDisabled) return;
+    try {
+      this.updateCameraInternal(dt);
+    } catch (error) {
+      this.cameraTrackingDisabled = true;
+      console.warn('PlayCanvas camera tracking was disabled after a camera update error:', error);
+      try {
+        this.cameraEntity.setPosition(0, 28, 42);
+        this.cameraEntity.lookAt(new pc.Vec3(0, 0.8, 0));
+      } catch (fallbackError) {
+        console.warn('Static camera fallback could not be applied; retaining the last camera transform.', fallbackError);
+      }
+    }
+  }
+
+  updateCameraInternal(dt) {
     if (!this.cameraEntity) return;
     const user = this.currentUser();
     if (this.mode === 'title') {

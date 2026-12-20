@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
+  ChevronRight,
+  Trophy,
   CloudRain,
   Coins,
   Dumbbell,
@@ -59,6 +61,8 @@ import {
   UltimateTeamState,
 } from '../types/game';
 import { PackWalkoutModal } from './PackWalkoutModal';
+import { BallonDorMasterclass } from './BallonDorMasterclass';
+import { BALLON_DOR_MASTERCLASS_CARDS } from '../data/ballonDorMasterclass';
 import { PlayerCardGraphic, PlayerPortrait } from './PlayerCardGraphic';
 
 interface UltimateTeamHubProps {
@@ -70,7 +74,7 @@ interface UltimateTeamHubProps {
   onClose: () => void;
 }
 
-type UtTab = 'squad' | 'train' | 'store' | 'market';
+type UtTab = 'home' | 'squad' | 'train' | 'store' | 'market' | 'events' | 'divisions';
 
 const STAT_FOCUS_OPTIONS: Array<{ id: keyof PlayerStats | 'balanced'; label: string }> = [
   { id: 'balanced', label: 'Balanced (+1x3)' },
@@ -106,7 +110,7 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
   onChangeWeather,
   onClose,
 }) => {
-  const [tab, setTab] = useState<UtTab>('squad');
+  const [tab, setTab] = useState<UtTab>('home');
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(9);
   const [selectedTrainId, setSelectedTrainId] = useState<string>(
     () => ut.activeSquad[9] ?? ut.clubPlayers[0]?.instanceId ?? '',
@@ -512,7 +516,8 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
               </h2>
             </div>
 
-            <div className="fut-hub-nav flex items-center gap-1 p-1 bg-slate-900 rounded-lg border border-white/10">
+            <div className="fut-hub-nav flex items-center gap-1 p-1 bg-slate-900 rounded-lg border border-white/10 flex-wrap">
+              <button type="button" onClick={() => { soundEngine.playMenuClick(); setTab('home'); }} className={tab === 'home' ? 'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider bg-[#d6b45d] text-slate-950 border-b-2 border-white' : 'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider text-slate-300 hover:text-white border-b-2 border-transparent'}>Hub</button>
               <button
                 type="button"
                 onClick={() => {
@@ -575,6 +580,8 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                 <ShoppingBag className="w-3.5 h-3.5" />
                 <span>Transfer Market</span>
               </button>
+              <button type="button" onClick={() => { soundEngine.playMenuClick(); setTab('events'); }} className={tab === 'events' ? 'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider bg-[#d6b45d] text-slate-950 border-b-2 border-white' : 'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider text-slate-300 hover:text-white border-b-2 border-transparent'}><Award className="w-3.5 h-3.5" /><span>Events</span></button>
+              <button type="button" onClick={() => { soundEngine.playMenuClick(); setTab('divisions'); }} className={tab === 'divisions' ? 'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider bg-[#d6b45d] text-slate-950 border-b-2 border-white' : 'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider text-slate-300 hover:text-white border-b-2 border-transparent'}><Trophy className="w-3.5 h-3.5" /><span>Divisions</span></button>
             </div>
           </div>
 
@@ -629,7 +636,27 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
           </div>
         )}
 
-        {/* TAB 1: FIFA 22 FUT PITCH + CHEMISTRY LINKS + RIGHT INSPECTOR + BOTTOM BENCH STRIP */}
+        {tab === 'home' && (
+          <div className="anim-tab flex-1 overflow-y-auto p-5 md:p-7 space-y-5">
+            <div className="rounded-2xl border border-[#d6b45d]/25 bg-gradient-to-r from-[#1c1b17] via-[#101214] to-[#080a0d] p-5 md:p-7 relative overflow-hidden">
+              <div className="absolute -right-10 -top-16 h-64 w-64 rounded-full border border-[#e5cb85]/20 bg-[#d6b45d]/[.06] shadow-[0_0_100px_rgba(219,180,91,.1)]" />
+              <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
+                <div><div className="text-[10px] font-black uppercase tracking-[.24em] text-[#d6b45d]">Ultimate Team · Club overview</div><h3 className="mt-2 font-display text-3xl md:text-5xl font-black uppercase text-white">{ut.clubName}</h3><p className="mt-2 text-xs md:text-sm text-slate-400">Your club hub. Jump into your gameplan, packs, live events, transfer market or division campaign.</p></div>
+                <div className="flex gap-3 text-xs font-mono-tabular"><div className="rounded-xl border border-[#d6b45d]/25 bg-black/35 px-4 py-3"><div className="text-[9px] uppercase text-slate-400">Club OVR</div><strong className="text-2xl text-white">{teamOvr}</strong></div><div className="rounded-xl border border-emerald-400/20 bg-black/35 px-4 py-3"><div className="text-[9px] uppercase text-slate-400">Chemistry</div><strong className="text-2xl text-emerald-300">{teamChem}</strong></div></div>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              <button type="button" onClick={() => setTab('squad')} className="bdm-hub-tile"><Users className="h-6 w-6 text-[#e3c677]" /><span><strong>Team &amp; Gameplan</strong><small>Starting XI · formation · chemistry · tactics</small></span><ChevronRight className="ml-auto h-5 w-5" /></button>
+              <button type="button" onClick={() => setTab('store')} className="bdm-hub-tile"><PackageOpen className="h-6 w-6 text-[#e3c677]" /><span><strong>Packs &amp; TP</strong><small>Open player packs · Training Point vault</small></span><ChevronRight className="ml-auto h-5 w-5" /></button>
+              <button type="button" onClick={() => setTab('events')} className="bdm-hub-tile bdm-hub-tile-feature"><Award className="h-6 w-6 text-[#f3d98b]" /><span><strong>Events</strong><small>Ballon d’Or Masterclass · Reliving the Run</small></span><ChevronRight className="ml-auto h-5 w-5" /></button>
+              <button type="button" onClick={() => setTab('divisions')} className="bdm-hub-tile"><Trophy className="h-6 w-6 text-amber-300" /><span><strong>Divisions</strong><small>Earn wins · climb the division ladder</small></span><ChevronRight className="ml-auto h-5 w-5" /></button>
+              <button type="button" onClick={() => setTab('train')} className="bdm-hub-tile"><Dumbbell className="h-6 w-6 text-emerald-300" /><span><strong>Training Lab</strong><small>Upgrade player ratings and PlayStyles</small></span><ChevronRight className="ml-auto h-5 w-5" /></button>
+              <button type="button" onClick={() => setTab('market')} className="bdm-hub-tile"><ShoppingBag className="h-6 w-6 text-sky-300" /><span><strong>Transfer Market</strong><small>Find, bid for or sell players</small></span><ChevronRight className="ml-auto h-5 w-5" /></button>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 1: FIFA 22 FUT PITCH        {/* TAB 1: FIFA 22 FUT PITCH + CHEMISTRY LINKS + RIGHT INSPECTOR + BOTTOM BENCH STRIP */}
         {tab === 'squad' && (
           <div className="anim-tab flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
             {/* Pitch Formation Canvas + Bench Strip */}
@@ -1558,6 +1585,10 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
                   );
                 })}
               </div>
+              <div className="mt-5 rounded-xl border border-[#d8b967]/35 bg-gradient-to-r from-[#1b1914] via-[#0d0e10] to-[#070809] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-[10px] font-black uppercase tracking-[.22em] text-[#e5cd8f]">103–109 OVR · Gold / Black / Crystal</div><h4 className="mt-1 font-display text-xl font-extrabold uppercase text-white">Ballon d’Or Masterclass</h4><p className="mt-1 text-[11px] text-slate-400">All winners before 2022 · Messi and Ronaldo have distinct peak-run editions.</p></div><button type="button" onClick={() => setTab('events')} className="bdm-glass-button">Open event <ChevronRight className="h-4 w-4" /></button></div>
+                <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">{['ballon_dor_messi_2012','ballon_dor_messi_2015','ballon_dor_ronaldo_2014','ballon_dor_ronaldo_2017'].map((id) => { const card = BALLON_DOR_MASTERCLASS_CARDS.find((entry) => entry.id === id); return card ? <div key={id} className="min-w-0"><PlayerCardGraphic card={card} /></div> : null; })}</div>
+              </div>
               <div className="mt-5 grid grid-cols-1 xl:grid-cols-2 gap-4">
                 <div className="rounded-xl border border-[#d8c28a]/50 bg-gradient-to-br from-[#101012] via-[#171719] to-[#050505] p-4">
                   <div className="flex items-center justify-between gap-3 mb-3">
@@ -1669,7 +1700,21 @@ export const UltimateTeamHub: React.FC<UltimateTeamHubProps> = ({
           </div>
         )}
 
-        {/* TAB 4: TRANSFER MARKET */}
+        {tab === 'events' && (
+          <BallonDorMasterclass ut={ut} onUpdateUt={onUpdateUt} onStartMatch={onStartFutMatch} onOpenStore={() => setTab('store')} />
+        )}
+        {tab === 'divisions' && (
+          <div className="anim-tab flex-1 overflow-y-auto p-5 md:p-7">
+            <div className="mx-auto max-w-5xl rounded-2xl border border-amber-300/20 bg-gradient-to-br from-[#201c13] via-[#101214] to-[#080a0d] p-5 md:p-8">
+              <div className="flex flex-wrap items-center justify-between gap-4"><div><div className="text-[10px] font-black uppercase tracking-[.25em] text-amber-300">Ultimate Team competitive ladder</div><h3 className="mt-2 font-display text-3xl md:text-5xl font-black uppercase text-white">Division {Math.max(1,10-Math.floor(ut.futWins/5))}</h3><p className="mt-2 max-w-xl text-xs md:text-sm text-slate-400">Win matches to climb. Your division progress is based on your Ultimate Team wins.</p></div><Trophy className="h-14 w-14 text-amber-300" /></div>
+              <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3"><div className="bdm-stat-tile"><div>Wins</div><strong>{ut.futWins}</strong></div><div className="bdm-stat-tile"><div>Draws</div><strong>{ut.futDraws}</strong></div><div className="bdm-stat-tile"><div>Losses</div><strong>{ut.futLosses}</strong></div></div>
+              <div className="mt-5 rounded-xl border border-white/10 bg-black/30 p-4"><div className="flex justify-between text-xs font-bold text-slate-300"><span>Promotion progress</span><span>{ut.futWins%5}/5 wins</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-100" style={{width:((ut.futWins%5)*20)+'%'}} /></div><div className="mt-2 text-[10px] text-slate-500">{5-(ut.futWins%5)} more win(s) to the next division.</div></div>
+              <div className="mt-5 flex flex-wrap items-end gap-3"><label className="flex-1 min-w-[220px] text-[10px] font-black uppercase tracking-wider text-amber-200">Opponent club<select value={opponentClubId} onChange={(event) => setOpponentClubId(event.target.value)} className="mt-1 block w-full rounded-lg border border-white/15 bg-black/55 px-3 py-2.5 text-sm text-white">{RETRO_CLUBS.map((club) => <option key={club.id} value={club.id}>{club.name} · {club.eraSeason} · {club.ovr} OVR</option>)}</select></label><button type="button" onClick={() => { soundEngine.playMenuClick(); const opponent = RETRO_CLUBS.find((club) => club.id === opponentClubId) ?? RETRO_CLUBS[0]; onStartFutMatch({mode:'ultimate_team',homeClub:buildClubFromUltimateTeam(ut),awayClub:opponent,difficulty:'professional',halfDurationSec:90}); }} className="bdm-primary-button"><Play className="h-4 w-4 fill-current" /> Play Division Match</button></div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: TRANSFER MARKET */}        {/* TAB 4: TRANSFER MARKET */}
         {tab === 'market' && (
           <div className="anim-tab flex-1 flex flex-col overflow-hidden">
             <div className="p-4 border-b border-white/10 bg-slate-950/40 flex items-center justify-between gap-3 flex-wrap">
