@@ -332,6 +332,9 @@ export class PlayCanvasMatchEngine {
     // loadMatch() can arrive before async graphics initialization finishes.
     this.stadium.setVenue?.(this.matchConfig?.stadiumId || 'classic');
     this.buildWeatherSystem();
+    // loadMatch can select the weather before asynchronous WebGL initialization completes.
+    // Apply it again now that the scene and weather-specific stadium layers exist.
+    this.applyWeather(this.matchConfig?.weather ?? this.currentWeather ?? 'sunny');
     const initialBallScale = this.stadium.ball.getLocalScale();
     this.ballBaseScale = initialBallScale.x;
     this.homeEntities = [...this.stadium.homePlayers, this.stadium.player];
@@ -739,6 +742,19 @@ export class PlayCanvasMatchEngine {
     mats.awayShorts.update();
   }
 
+  restartMatch(config) {
+    if (!this.ready || this.disposed || !this.app || !this.stadium) return false;
+    this.loadMatch(config, true);
+    if (this.mode !== 'walkout' || !this.walkoutState) {
+      this.failRuntime(new Error('The rematch reset did not enter the walkout state.'), 'rematch reset');
+      return false;
+    }
+    this.app.timeScale = 1;
+    this.app.autoRender = true;
+    this.onResize?.();
+    return true;
+  }
+
   loadMatch(config, startImmediately = true) {
     this.matchConfig = config;
     this.stadium?.setVenue?.(config.stadiumId || 'classic');
@@ -799,12 +815,31 @@ export class PlayCanvasMatchEngine {
     this.ballTrailTimer = 0;
     this.ballTrailAccum = 0;
     this.ballTrailStyle = 'normal';
+    this.elapsed = 0;
     this.matchElapsed = 0;
     this.half = 1;
     this.goalTimer = 0;
+    this.celebrationTimer = 0;
+    this.celebrationElapsed = 0;
+    this.celebrationPlayer = null;
+    this.celebrationTeam = null;
+    this.bannerTimer = 0;
+    this.bannerText = null;
+    this.bannerSubtext = null;
+    this.skillLabel = null;
+    this.skillTimer = 0;
+    this.playStyleFlash = null;
+    this.playStyleFlashTimer = 0;
+    this.playStyleBadgePlayer = null;
+    this.playStyleBadgeTimer = 0;
+    this.playStyleBadgeElement?.remove();
+    this.playStyleBadgeElement = null;
     this.shotCharge = 0;
     this.chargingShot = false;
     this.heldKeys.clear();
+    this.justPressed.clear();
+    this.pointerPositionValid = false;
+    this.mouseMoved = false;
     this.stats = freshStats();
     this.home.forEach((p, index) => this.placeAtFormation(p, index, 'home'));
     this.away.forEach((p, index) => this.placeAtFormation(p, index, 'away'));
@@ -2962,6 +2997,7 @@ export class PlayCanvasMatchEngine {
     this.elapsed += dt;
     this.runtimePhase = 'particles / ball effects';
     this.updateParticles(dt);
+    this.stadium?.updateProps?.(dt);
     this.updateWeather(dt);
     this.updateBallImpact(dt);
     if (this.bannerTimer > 0) {

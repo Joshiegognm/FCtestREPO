@@ -316,42 +316,39 @@ export default function App() {
   const startMatch = useCallback((config: MatchConfig, forceFreshEngine = false) => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 
-    // The Play Again action always starts a brand-new WebGL session. Do not
-    // infer this only from screenRef: React state can still be between commits
-    // when a modal callback fires, and a gameover AppBase has autoRender off.
-    const recreateEngine = forceFreshEngine || screenRef.current === 'gameover';
-    if (recreateEngine) {
-      if (startMatchFrameRef.current !== null) {
-        cancelAnimationFrame(startMatchFrameRef.current);
-        startMatchFrameRef.current = null;
-      }
-      const previousEngine = engineRef.current;
-      engineRef.current = null;
-      try {
-        previousEngine?.dispose();
-      } catch (error) {
-        console.warn('Previous match renderer cleanup failed:', error);
-      }
-      setHud(INITIAL_HUD);
-      setLastRewards({ coins: 0, tp: 0, pack: null });
-      // Force React to replace the canvas mount element itself. This prevents
-      // a stale hidden WebGL canvas/container surviving a full-time rematch.
-      setCanvasMountGeneration((generation) => generation + 1);
-    }
-
     const selectedStadium = config.stadiumId ?? stadiumId;
     const matchConfig: MatchConfig = {
       ...config,
       stadiumId: selectedStadium,
       weather: config.weather ?? weather,
     };
+    const rematchRequested = forceFreshEngine || screenRef.current === 'gameover';
     if (selectedStadium !== stadiumId) handleChangeStadium(selectedStadium);
     setActiveMatch(matchConfig);
     setFinalStats(null);
+    setHud(INITIAL_HUD);
+    if (rematchRequested) setLastRewards({ coins: 0, tp: 0, pack: null });
     setScreen('walkout');
 
-    // Two animation frames let React commit the replacement container and
-    // allow its layout dimensions to become non-zero before creating WebGL.
+    // Reuse the ready PlayCanvas session for a rematch. A completed match has
+    // paused rendering, so restartMatch performs a complete reset and explicitly
+    // reactivates the walkout/render loop on the existing canvas.
+    const existingEngine = engineRef.current;
+    if (rematchRequested && existingEngine?.restartMatch?.(matchConfig)) {
+      existingEngine.onResize?.();
+      return;
+    }
+
+    // Fallback for an engine that was still initializing or has already faulted.
+    if (rematchRequested && existingEngine) {
+      try {
+        existingEngine.dispose();
+      } catch (error) {
+        console.warn('Previous match renderer cleanup failed:', error);
+      }
+      engineRef.current = null;
+      setCanvasMountGeneration((generation) => generation + 1);
+    }
     if (startMatchFrameRef.current !== null) cancelAnimationFrame(startMatchFrameRef.current);
     startMatchFrameRef.current = requestAnimationFrame(() => {
       startMatchFrameRef.current = requestAnimationFrame(() => {

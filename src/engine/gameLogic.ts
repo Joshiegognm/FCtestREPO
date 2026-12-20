@@ -54,26 +54,26 @@ export const WEATHER_OPTIONS: Array<{ id: MatchWeather; label: string; shortDesc
 ];
 export function getWeatherProfile(weather: MatchWeather = 'sunny'): WeatherProfile {
   if (weather === 'rain') return {
-    id: 'rain', label: 'Rain', shortDesc: 'Overcast stadium, wet turf & slick surface',
-    skyHex: 0x111d2b, fogHex: 0x1b2c3d, fogDensity: 0.0047, exposure: 0.94,
-    hemiSkyHex: 0x718eaf, hemiGroundHex: 0x102720, hemiIntensity: 0.82,
-    keyHex: 0xbfd8f2, keyIntensity: 1.25, rimHex: 0x78a9dc, rimIntensity: 0.88,
-    pitchTintHex: 0x9ab8a6, pitchRoughness: 0.28, pitchMetalness: 0.16,
-    outerGroundHex: 0x09131c, apronHex: 0x101f25, standConcreteHex: 0x182330, roofHex: 0x202d3a,
+    id: 'rain', label: 'Rain', shortDesc: 'Dark storm clouds, rainfall and a saturated reflective pitch',
+    skyHex: 0x0c1724, fogHex: 0x1a2a3a, fogDensity: 0.0048, exposure: 0.90,
+    hemiSkyHex: 0x596f87, hemiGroundHex: 0x0c1c19, hemiIntensity: 0.72,
+    keyHex: 0x9fb9d3, keyIntensity: 1.12, rimHex: 0x668fb6, rimIntensity: 0.82,
+    pitchTintHex: 0x7e9e8e, pitchRoughness: 0.22, pitchMetalness: 0.20,
+    outerGroundHex: 0x08121c, apronHex: 0x0e1c26, standConcreteHex: 0x111d29, roofHex: 0x202b38,
     snowOverlayOpacity: 0, turfDragMult: 0.78, airDragMult: 1.05, particleMode: 'rain',
   };
   if (weather === 'snow') return {
-    id: 'snow', label: 'Snow', shortDesc: 'Cold winter light, frost & falling snow',
-    skyHex: 0x71879d, fogHex: 0xa8bdcf, fogDensity: 0.0038, exposure: 0.96,
-    hemiSkyHex: 0xd5e4f2, hemiGroundHex: 0x708697, hemiIntensity: 1.10,
-    keyHex: 0xe5eff9, keyIntensity: 1.28, rimHex: 0xcbdced, rimIntensity: 0.72,
-    pitchTintHex: 0xc7d8cf, pitchRoughness: 0.96, pitchMetalness: 0,
-    outerGroundHex: 0xb6c7d4, apronHex: 0x8298a8, standConcreteHex: 0x3d5060, roofHex: 0xb9c8d5,
-    snowOverlayOpacity: 0.18, turfDragMult: 1.28, airDragMult: 1.08, particleMode: 'snow',
+    id: 'snow', label: 'Snow', shortDesc: 'Bright cold winter sky, falling snow and a frost-covered stadium',
+    skyHex: 0x9bb4c9, fogHex: 0xc5d6e3, fogDensity: 0.0061, exposure: 0.94,
+    hemiSkyHex: 0xe1edf6, hemiGroundHex: 0x8299aa, hemiIntensity: 1.16,
+    keyHex: 0xdce9f5, keyIntensity: 1.24, rimHex: 0xc5d9e9, rimIntensity: 0.64,
+    pitchTintHex: 0xc3d5ce, pitchRoughness: 0.98, pitchMetalness: 0,
+    outerGroundHex: 0xb8cbd8, apronHex: 0x91a8b8, standConcreteHex: 0x536779, roofHex: 0xe0e9f0,
+    snowOverlayOpacity: 0.44, turfDragMult: 1.28, airDragMult: 1.08, particleMode: 'snow',
   };
   return {
-    id: 'sunny', label: 'Sunny', shortDesc: 'Cool daylight & crisp natural turf',
-    skyHex: 0x376b9d, fogHex: 0x6792b7, fogDensity: 0.0015, exposure: 1.0,
+    id: 'sunny', label: 'Sunny', shortDesc: 'Cool natural daylight and clean dry turf',
+    skyHex: 0x376b9d, fogHex: 0x6792b7, fogDensity: 0.0014, exposure: 1.0,
     hemiSkyHex: 0xb6d1e8, hemiGroundHex: 0x285a34, hemiIntensity: 1.02,
     keyHex: 0xfff3df, keyIntensity: 2.15, rimHex: 0x9fc9ed, rimIntensity: 0.68,
     pitchTintHex: 0xffffff, pitchRoughness: 0.86, pitchMetalness: 0.02,

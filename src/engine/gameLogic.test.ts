@@ -165,6 +165,22 @@ test('ball flight uses earth gravity and a restrained Magnus curve', () => {
   assert.ok(rollingCurve.vz > 0 && rollingCurve.vz < 0.06, 'Grounded side spin should make a much subtler curve');
 });
 
+test('rain, snow and sunny presets have distinct stadium atmospheres and surface properties', () => {
+  const sunny = getWeatherProfile('sunny');
+  const rain = getWeatherProfile('rain');
+  const snow = getWeatherProfile('snow');
+
+  assert.notEqual(rain.skyHex, snow.skyHex);
+  assert.notEqual(rain.fogHex, snow.fogHex);
+  assert.notEqual(rain.pitchTintHex, snow.pitchTintHex);
+  assert.notEqual(rain.pitchRoughness, snow.pitchRoughness);
+  assert.ok(rain.fogDensity > sunny.fogDensity);
+  assert.ok(snow.fogDensity > sunny.fogDensity);
+  assert.equal(rain.particleMode, 'rain');
+  assert.equal(snow.particleMode, 'snow');
+  assert.equal(sunny.particleMode, 'none');
+});
+
 test('paused match loop keeps the stadium rendered without simulating', () => {
   assert.deepEqual(getMatchLoopPolicy('playing'), { simulation: true, render: true });
   assert.deepEqual(getMatchLoopPolicy('walkout'), { simulation: true, render: true });
