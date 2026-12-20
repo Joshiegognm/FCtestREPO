@@ -3170,9 +3170,9 @@ export class PlayCanvasMatchEngine {
       (value & 255) / 255
     );
     const scene = this.app.scene;
-    scene.fog = pc.FOG_EXP2;
-    scene.fogColor = asColor(profile.fogHex);
-    scene.fogDensity = profile.fogDensity;
+    scene.fog.type = pc.FOG_EXP2;
+    scene.fog.color = asColor(profile.fogHex);
+    scene.fog.density = profile.fogDensity;
     const isAllianzArena = this.matchConfig?.stadiumId === 'allianz_arena';
     scene.exposure = profile.exposure * (isAllianzArena ? 0.98 : 1);
     const ambientLight = asColor(profile.hemiSkyHex);
