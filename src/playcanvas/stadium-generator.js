@@ -447,7 +447,7 @@ function createAdvertising(root, mats, device) {
 }
 
 
-function createStands(root, mats, device) {function createStands(root, mats, device) {
+function createStands(root, mats, device) {
     const seats = [];
     const depths = [0.85, 0.80, 0.80];
     const rises = [0.42, 0.52, 0.52];
@@ -613,6 +613,51 @@ function createStands(root, mats, device) {function createStands(root, mats, dev
     scoreboard(HALF_LENGTH + 20, -(HALF_WIDTH + 25), [0, -22, 0]);
     scoreboard(-HALF_LENGTH - 20, HALF_WIDTH + 25, [0, 158, 0]);
     return { seatCount: seatBank.totalInstances };
+}
+
+
+function createFloodlights(root, mats, device) {
+    const braces = [];
+    for (const x of [-(HALF_LENGTH + 42), HALF_LENGTH + 42]) {
+        for (const z of [-(HALF_WIDTH + 42), HALF_WIDTH + 42]) {
+            box(root, 'Corner floodlight steel pylon', [x, 17, z], [0.85, 34, 0.85], mats.structureDark);
+            box(root, 'Floodlight pylon brushed steel facing', [x, 17, z], [0.98, 34.1, 0.98], mats.structureHighlight);
+            box(root, 'Floodlight fixture crossbar', [x, 33, z], [8.2, 0.9, 1.3], mats.structure);
+            braces.push({ a: [x - 3.5, 25, z], b: [x + 3.5, 33, z] });
+            for (let lens = 0; lens < 8; lens += 1) {
+                box(root, '5700K floodlight optic ' + lens, [x - 3.5 + lens, 33.1, z - 0.15],
+                    [0.62, 0.46, 0.30], mats.lamp);
+                box(root, 'Floodlight reflector ' + lens, [x - 3.5 + lens, 32.78, z - 0.28],
+                    [0.72, 0.10, 0.40], mats.structureDark);
+            }
+            const spot = new pc.Entity('Soft-edged stadium spotlight rig');
+            spot.setPosition(x, 32.6, z);
+            spot.addComponent('light', {
+                type: 'spot',
+                color: new pc.Color(0.82, 0.90, 1.0),
+                intensity: 0.72,
+                range: 118,
+                angle: 68,
+                castShadows: false
+            });
+            spot.lookAt(new pc.Vec3(0, 0, 0));
+            root.addChild(spot);
+        }
+    }
+    createBeamBatch(device, root, 'Floodlight pylon diagonal braces', braces, 0.22, mats.structureHighlight);
+
+    // Inner canopy arrays are modelled as repeated LED housings and lenses,
+    // while only the corner rigs carry dynamic spot lights to protect GPU budget.
+    for (const sign of [-1, 1]) {
+        const z = sign * (HALF_WIDTH + 37);
+        for (let index = 0; index < 12; index += 1) {
+            const x = -HALF_LENGTH - 6 + index * ((PITCH_LENGTH + 12) / 11);
+            box(root, 'Roof-edge floodlight die-cast housing ' + sign + '-' + index,
+                [x, 18.4, z], [0.72, 0.42, 0.62], mats.structureDark);
+            box(root, 'Roof-edge cool-white emitter panel ' + sign + '-' + index,
+                [x, 18.35, z - sign * 0.32], [0.62, 0.20, 0.08], mats.lamp);
+        }
+    }
 }
 
 function createCornerFlags(root, mats) {
@@ -1489,11 +1534,6 @@ export function buildStadium(app) {
         snow: material('Fresh packed snow', '#e7f0f6', { shininess: 8 }),
         snowFilm: material('Snow blanket on pitch', '#e5edf0', { shininess: 8, opacity: 0.47 }),
         seatHighlight: material('Seat row edge trim', '#5e7787', { metalness: 0.18, shininess: 44 }),
-        safetyYellow: material('Safety yellow stair nosing', '#f1c40f', { shininess: 30 }),
-        track: material('Royal blue run-off track', '#1a4b8c', { shininess: 36 }),
-        drainage: material('Recessed concrete drainage', '#2c3539', { shininess: 18 }),
-        drainageGrate: material('Cast iron grate metal', '#1e2226', { metalness: 0.85, shininess: 52 }),
-        goalCollar: material('Black anodized fittings', '#111315', { metalness: 0.72, shininess: 46 }),
         roof: material('Roof structure', '#202a35', { metalness: 0.35, shininess: 75 }),
         roofUnderside: material('Roof acoustic underside', '#34414c', { metalness: 0.08, shininess: 30 }),
         roofEdge: material('Roof edge', '#778492', { metalness: 0.5, shininess: 90 }),
