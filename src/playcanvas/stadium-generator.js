@@ -55,76 +55,312 @@ function capsule(parent, name, position, scale, mat) {
     return entity;
 }
 
-function createPitch(root, mats) {
-    box(root, 'Pitch foundation', [0, -0.32, 0], [PITCH_LENGTH + 6, 0.64, PITCH_WIDTH + 6], mats.grassDark);
+
+function createBeamBatch(device, parent, name, segments, width, mat) {
+    if (!segments.length) return null;
+    const positions = [], normals = [], uvs = [], indices = [];
+    const radius = width * 0.5;
+    const cross = (a, b) => [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0]
+    ];
+    const normalize = (v) => {
+        const length = Math.hypot(v[0], v[1], v[2]) || 1;
+        return [v[0] / length, v[1] / length, v[2] / length];
+    };
+    const face = (vertices) => {
+        const a = vertices[1].map((v, i) => v - vertices[0][i]);
+        const b = vertices[2].map((v, i) => v - vertices[0][i]);
+        const n = normalize(cross(a, b));
+        const base = positions.length / 3;
+        for (let i = 0; i < 4; i += 1) {
+            positions.push(vertices[i][0], vertices[i][1], vertices[i][2]);
+            normals.push(n[0], n[1], n[2]);
+            uvs.push(i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0);
+        }
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    for (const segment of segments) {
+        const start = segment.a, end = segment.b;
+        const direction = normalize(end.map((v, i) => v - start[i]));
+        const reference = Math.abs(direction[1]) < 0.92 ? [0, 1, 0] : [0, 0, 1];
+        const side = normalize(cross(direction, reference));
+        const up = normalize(cross(side, direction));
+        const offset = (p, a, b) => [
+            p[0] + side[0] * radius * a + up[0] * radius * b,
+            p[1] + side[1] * radius * a + up[1] * radius * b,
+            p[2] + side[2] * radius * a + up[2] * radius * b
+        ];
+        const a = offset(start, -1, -1), b = offset(start, 1, -1);
+        const c = offset(start, 1, 1), d = offset(start, -1, 1);
+        const e = offset(end, -1, -1), g = offset(end, 1, -1);
+        const h = offset(end, 1, 1), j = offset(end, -1, 1);
+        face([a, b, c, d]); face([e, j, h, g]);
+        face([a, e, g, b]); face([d, c, h, j]);
+        face([b, g, h, c]); face([a, d, j, e]);
+    }
+    const mesh = new pc.Mesh(device);
+    mesh.setPositions(new Float32Array(positions));
+    mesh.setNormals(new Float32Array(normals));
+    mesh.setUvs(0, new Float32Array(uvs));
+    mesh.setIndices(new Uint32Array(indices));
+    mesh.update();
+    const entity = new pc.Entity(name);
+    entity.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, mat)] });
+    parent.addChild(entity);
+    return entity;
+}
+
+function appendSeatCuboid(data, center, half, rotationX = 0) {
+    const source = [
+        [-half[0], -half[1], -half[2]], [half[0], -half[1], -half[2]],
+        [half[0], half[1], -half[2]], [-half[0], half[1], -half[2]],
+        [-half[0], -half[1], half[2]], [half[0], -half[1], half[2]],
+        [half[0], half[1], half[2]], [-half[0], half[1], half[2]]
+    ];
+    const c = Math.cos(rotationX), sn = Math.sin(rotationX);
+    const vertices = source.map(([x, y, z]) => [
+        center[0] + x, center[1] + y * c - z * sn, center[2] + y * sn + z * c
+    ]);
+    const faces = [[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[1,5,6,2],[0,3,7,4]];
+    const cross = (a, b) => [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0]
+    ];
+    for (const indexes of faces) {
+        const v = indexes.map((i) => vertices[i]);
+        const ab = v[1].map((n, i) => n - v[0][i]);
+        const ac = v[2].map((n, i) => n - v[0][i]);
+        const raw = cross(ab, ac), length = Math.hypot(raw[0], raw[1], raw[2]) || 1;
+        const n = raw.map((x) => x / length);
+        const base = data.positions.length / 3;
+        for (let i = 0; i < 4; i += 1) {
+            data.positions.push(v[i][0], v[i][1], v[i][2]);
+            data.normals.push(n[0], n[1], n[2]);
+            data.uvs.push(i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0);
+        }
+        data.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+}
+
+function createStadiumSeatMesh(device) {
+    const data = { positions: [], normals: [], uvs: [], indices: [] };
+    appendSeatCuboid(data, [0, 0.50, 0.015], [0.23, 0.065, 0.205]);
+    appendSeatCuboid(data, [0, 0.79, -0.145], [0.218, 0.27, 0.055], -0.13);
+    appendSeatCuboid(data, [-0.185, 0.66, 0.015], [0.042, 0.145, 0.19], -0.08);
+    appendSeatCuboid(data, [0.185, 0.66, 0.015], [0.042, 0.145, 0.19], -0.08);
+    appendSeatCuboid(data, [0, 1.075, -0.19], [0.155, 0.075, 0.065], -0.13);
+    appendSeatCuboid(data, [0, 0.33, -0.02], [0.17, 0.035, 0.15]);
+    appendSeatCuboid(data, [-0.17, 0.19, 0], [0.018, 0.19, 0.018]);
+    appendSeatCuboid(data, [0.17, 0.19, 0], [0.018, 0.19, 0.018]);
+    appendSeatCuboid(data, [0, 0.12, 0], [0.20, 0.018, 0.17]);
+    const mesh = new pc.Mesh(device);
+    mesh.setPositions(new Float32Array(data.positions));
+    mesh.setNormals(new Float32Array(data.normals));
+    mesh.setUvs(0, new Float32Array(data.uvs));
+    mesh.setIndices(new Uint32Array(data.indices));
+    mesh.update();
+    return mesh;
+}
+
+function createInstancedSeatBank(parent, device, placements, palette) {
+    if (!placements.length) return { totalInstances: 0 };
+    const groups = palette.map(() => []);
+    for (const seat of placements) {
+        const tone = Math.max(0, Math.min(groups.length - 1, seat.tone || 0));
+        groups[tone].push(seat);
+    }
+    const mesh = createStadiumSeatMesh(device);
+    const format = pc.VertexFormat.getDefaultInstancingFormat(device);
+    let totalInstances = 0;
+    groups.forEach((group, tone) => {
+        if (!group.length) return;
+        const matrices = new Float32Array(group.length * 16);
+        const transform = new pc.Mat4();
+        const rotation = new pc.Quat();
+        const scale = new pc.Vec3(1, 1, 1);
+        group.forEach((seat, index) => {
+            rotation.setFromEulerAngles(0, seat.yaw || 0, 0);
+            transform.setTRS(new pc.Vec3(seat.x, seat.y, seat.z), rotation, scale);
+            matrices.set(transform.data, index * 16);
+        });
+        const buffer = new pc.VertexBuffer(device, format, group.length, { data: matrices });
+        const instance = new pc.MeshInstance(mesh, palette[tone]);
+        instance.setInstancing(buffer, false);
+        const entity = new pc.Entity('Instanced stadium seats - tone ' + tone);
+        entity.addComponent('render', { meshInstances: [instance] });
+        parent.addChild(entity);
+        totalInstances += group.length;
+    });
+    return { mesh, totalInstances };
+}
+
+
+function createPitch(root, mats, device) {
+    // Flat playing surface only. The visual budget is spent on markings and infrastructure.
+    box(root, 'Flat regulation pitch base', [0, -0.075, 0],
+        [PITCH_LENGTH + 2.4, 0.15, PITCH_WIDTH + 2.4], mats.grassDark);
     const stripeCount = 16;
     const stripeWidth = PITCH_LENGTH / stripeCount;
     for (let i = 0; i < stripeCount; i += 1) {
-        box(root, `Mown grass stripe ${i + 1}`,
-            [-HALF_LENGTH + stripeWidth * (i + 0.5), 0.012, 0],
-            [stripeWidth + 0.025, 0.025, PITCH_WIDTH],
+        box(root, 'Mowing tone strip ' + i,
+            [-HALF_LENGTH + stripeWidth * (i + 0.5), 0.006, 0],
+            [stripeWidth + 0.02, 0.012, PITCH_WIDTH],
             i % 2 === 0 ? mats.grass : mats.grassAlt);
     }
-
-    const lineY = 0.055;
+    const lineY = 0.018, lineWidth = 0.12;
     const line = (name, x, z, width, depth) =>
-        box(root, name, [x, lineY, z], [width, 0.045, depth], mats.marking);
+        box(root, name, [x, lineY, z], [width, 0.012, depth], mats.marking);
+    line('North touchline', 0, -HALF_WIDTH, PITCH_LENGTH, lineWidth);
+    line('South touchline', 0, HALF_WIDTH, PITCH_LENGTH, lineWidth);
+    line('West goal line', -HALF_LENGTH, 0, lineWidth, PITCH_WIDTH);
+    line('East goal line', HALF_LENGTH, 0, lineWidth, PITCH_WIDTH);
+    line('Halfway line', 0, 0, lineWidth, PITCH_WIDTH);
 
-    line('Near touchline', 0, -HALF_WIDTH, PITCH_LENGTH, 0.16);
-    line('Far touchline', 0, HALF_WIDTH, PITCH_LENGTH, 0.16);
-    line('Left goal line', -HALF_LENGTH, 0, 0.16, PITCH_WIDTH);
-    line('Right goal line', HALF_LENGTH, 0, 0.16, PITCH_WIDTH);
-    line('Halfway line', 0, 0, 0.16, PITCH_WIDTH);
-
-    for (let i = 0; i < 48; i += 1) {
-        const angle = (i / 48) * Math.PI * 2;
-        const x = Math.cos(angle) * 9.15;
-        const z = Math.sin(angle) * 9.15;
-        box(root, `Centre circle segment ${i}`, [x, lineY, z],
-            [1.22, 0.045, 0.12], mats.marking, [0, -angle * 180 / Math.PI, 0]);
-    }
-
+    const arcs = [];
+    const addArc = (cx, cz, radius, start, end) => {
+        const steps = Math.max(8, Math.ceil(Math.abs(end - start) * radius / 0.38));
+        for (let i = 0; i < steps; i += 1) {
+            const a = start + (end - start) * i / steps;
+            const b = start + (end - start) * (i + 1) / steps;
+            arcs.push({
+                a: [cx + Math.cos(a) * radius, lineY, cz + Math.sin(a) * radius],
+                b: [cx + Math.cos(b) * radius, lineY, cz + Math.sin(b) * radius]
+            });
+        }
+    };
+    addArc(0, 0, 9.15, 0, Math.PI * 2);
     for (const sign of [-1, 1]) {
-        const edgeX = sign * HALF_LENGTH;
-        const penaltyInnerX = sign * (HALF_LENGTH - 16.5);
-        const sixInnerX = sign * (HALF_LENGTH - 5.5);
-        const zHalf = 20.16;
-        const sixHalf = 9.16;
-        line(`Penalty box front ${sign}`, penaltyInnerX, 0, 0.16, zHalf * 2);
-        line(`Penalty box top ${sign}`, (edgeX + penaltyInnerX) / 2, zHalf, Math.abs(edgeX - penaltyInnerX), 0.16);
-        line(`Penalty box bottom ${sign}`, (edgeX + penaltyInnerX) / 2, -zHalf, Math.abs(edgeX - penaltyInnerX), 0.16);
-        line(`Six-yard front ${sign}`, sixInnerX, 0, 0.16, sixHalf * 2);
-        line(`Six-yard top ${sign}`, (edgeX + sixInnerX) / 2, sixHalf, Math.abs(edgeX - sixInnerX), 0.16);
-        line(`Six-yard bottom ${sign}`, (edgeX + sixInnerX) / 2, -sixHalf, Math.abs(edgeX - sixInnerX), 0.16);
-        sphere(root, `Penalty spot ${sign}`, [sign * (HALF_LENGTH - 11), 0.09, 0],
-            [0.22, 0.08, 0.22], mats.marking);
+        const goalX = sign * HALF_LENGTH;
+        const penaltyFront = sign * (HALF_LENGTH - 16.5);
+        const sixFront = sign * (HALF_LENGTH - 5.5);
+        const penaltyHalf = 20.16, sixHalf = 9.16;
+        line('Penalty box front ' + sign, penaltyFront, 0, lineWidth, penaltyHalf * 2);
+        line('Penalty box top ' + sign, (goalX + penaltyFront) / 2, penaltyHalf,
+            Math.abs(goalX - penaltyFront), lineWidth);
+        line('Penalty box bottom ' + sign, (goalX + penaltyFront) / 2, -penaltyHalf,
+            Math.abs(goalX - penaltyFront), lineWidth);
+        line('Six-yard box front ' + sign, sixFront, 0, lineWidth, sixHalf * 2);
+        line('Six-yard box top ' + sign, (goalX + sixFront) / 2, sixHalf,
+            Math.abs(goalX - sixFront), lineWidth);
+        line('Six-yard box bottom ' + sign, (goalX + sixFront) / 2, -sixHalf,
+            Math.abs(goalX - sixFront), lineWidth);
+        sphere(root, 'Penalty spot ' + sign, [sign * (HALF_LENGTH - 11), 0.035, 0],
+            [0.22, 0.018, 0.22], mats.marking);
+        if (sign > 0) addArc(HALF_LENGTH - 11, 0, 9.15, 2.22, 4.06);
+        else addArc(-HALF_LENGTH + 11, 0, 9.15, -0.92, 0.92);
     }
-    sphere(root, 'Centre spot', [0, 0.09, 0], [0.22, 0.08, 0.22], mats.marking);
+    for (const xSign of [-1, 1]) {
+        for (const zSign of [-1, 1]) {
+            const cx = xSign * HALF_LENGTH, cz = zSign * HALF_WIDTH;
+            for (let i = 0; i < 10; i += 1) {
+                const a = i * Math.PI / 20, b = (i + 1) * Math.PI / 20;
+                arcs.push({
+                    a: [cx - xSign * Math.cos(a), lineY + 0.001, cz - zSign * Math.sin(a)],
+                    b: [cx - xSign * Math.cos(b), lineY + 0.001, cz - zSign * Math.sin(b)]
+                });
+            }
+            line('Corner hash goal line ' + xSign + '-' + zSign,
+                xSign * (HALF_LENGTH - 9.15), zSign * HALF_WIDTH, 0.40, lineWidth);
+            line('Corner hash touchline ' + xSign + '-' + zSign,
+                xSign * HALF_LENGTH, zSign * (HALF_WIDTH - 9.15), lineWidth, 0.40);
+        }
+    }
+    createBeamBatch(device, root, 'Continuous centre, penalty and corner arcs', arcs, lineWidth, mats.marking);
+
+    // Rubber apron and recessed 35cm perimeter drainage trench with cast-iron slots.
+    box(root, 'Royal blue rubber run-off apron', [0, -0.11, 0],
+        [PITCH_LENGTH + 20, 0.08, PITCH_WIDTH + 18], mats.track);
+    const trenchX = HALF_LENGTH + 1.55, trenchZ = HALF_WIDTH + 1.55;
+    box(root, 'North recessed drainage channel', [0, -0.18, -trenchZ],
+        [PITCH_LENGTH + 3, 0.12, 0.35], mats.drainage);
+    box(root, 'South recessed drainage channel', [0, -0.18, trenchZ],
+        [PITCH_LENGTH + 3, 0.12, 0.35], mats.drainage);
+    box(root, 'West recessed drainage channel', [-trenchX, -0.18, 0],
+        [0.35, 0.12, PITCH_WIDTH + 3], mats.drainage);
+    box(root, 'East recessed drainage channel', [trenchX, -0.18, 0],
+        [0.35, 0.12, PITCH_WIDTH + 3], mats.drainage);
+    const grates = [];
+    for (let x = -HALF_LENGTH; x <= HALF_LENGTH; x += 0.42) {
+        for (const sign of [-1, 1]) grates.push({
+            a: [x, -0.105, sign * trenchZ - 0.13],
+            b: [x, -0.105, sign * trenchZ + 0.13]
+        });
+    }
+    for (let z = -HALF_WIDTH; z <= HALF_WIDTH; z += 0.42) {
+        for (const sign of [-1, 1]) grates.push({
+            a: [sign * trenchX - 0.13, -0.105, z],
+            b: [sign * trenchX + 0.13, -0.105, z]
+        });
+    }
+    createBeamBatch(device, root, 'Slotted cast iron drainage grates', grates, 0.035, mats.drainageGrate);
 }
 
-function createGoal(root, mats, sign) {
-    const x = sign * HALF_LENGTH;
-    const backX = sign * (HALF_LENGTH + GOAL_DEPTH);
-    // Goal dimensions describe the clear opening; frame centres sit one radius outside it.
-    const postZ = HALF_GOAL_WIDTH + GOAL_FRAME_RADIUS;
-    const crossbarY = GOAL_HEIGHT + GOAL_FRAME_RADIUS;
-    const postHeight = GOAL_HEIGHT + GOAL_FRAME_RADIUS * 2;
-    const postSize = GOAL_FRAME_RADIUS * 2;
-    const frame = mats.goal;
-    box(root, `Goal ${sign} left post`, [x, postHeight / 2, -postZ], [postSize, postHeight, postSize], frame);
-    box(root, `Goal ${sign} right post`, [x, postHeight / 2, postZ], [postSize, postHeight, postSize], frame);
-    box(root, `Goal ${sign} crossbar`, [x, crossbarY, 0], [postSize, postSize, GOAL_WIDTH + postSize], frame);
-    box(root, `Goal ${sign} net roof`, [backX, GOAL_HEIGHT + 0.04, 0], [0.10, 0.08, GOAL_WIDTH], mats.net);
-    box(root, `Goal ${sign} net back`, [backX, GOAL_HEIGHT / 2, 0], [0.10, GOAL_HEIGHT, GOAL_WIDTH], mats.net);
-    box(root, `Goal ${sign} net side A`, [(x + backX) / 2, GOAL_HEIGHT / 2, -HALF_GOAL_WIDTH], [GOAL_DEPTH, GOAL_HEIGHT, 0.08], mats.net);
-    box(root, `Goal ${sign} net side B`, [(x + backX) / 2, GOAL_HEIGHT / 2, HALF_GOAL_WIDTH], [GOAL_DEPTH, GOAL_HEIGHT, 0.08], mats.net);
-    for (let z = -3; z <= 3; z += 1) {
-        box(root, `Goal ${sign} net vertical ${z}`, [backX, GOAL_HEIGHT / 2, z], [0.06, GOAL_HEIGHT - 0.08, 0.025], mats.net);
+function createGoal(root, mats, sign, device) {
+    const x = sign * HALF_LENGTH, backX = sign * (HALF_LENGTH + GOAL_DEPTH);
+    const postZ = HALF_GOAL_WIDTH + 0.06;
+    const crossbarY = GOAL_HEIGHT + 0.06, postHeight = GOAL_HEIGHT + 0.12;
+    const makePost = (name, z) => {
+        const post = new pc.Entity(name);
+        post.addComponent('render', { type: 'cylinder', material: mats.goal });
+        post.setLocalPosition(x, postHeight / 2, z);
+        post.setLocalScale(0.12, postHeight, 0.12);
+        root.addChild(post);
+    };
+    makePost('Cylindrical aluminium goal post ' + sign + ' A', -postZ);
+    makePost('Cylindrical aluminium goal post ' + sign + ' B', postZ);
+    const crossbar = new pc.Entity('Regulation cylindrical goal crossbar ' + sign);
+    crossbar.addComponent('render', { type: 'cylinder', material: mats.goal });
+    crossbar.setLocalPosition(x, crossbarY, 0);
+    crossbar.setLocalScale(0.12, GOAL_WIDTH + 0.12, 0.12);
+    crossbar.setEulerAngles(90, 0, 0);
+    root.addChild(crossbar);
+    for (const z of [-postZ, postZ]) {
+        const collar = new pc.Entity('Black anodized goal post collar ' + sign);
+        collar.addComponent('render', { type: 'cylinder', material: mats.goalCollar });
+        collar.setLocalPosition(x, 0.10, z);
+        collar.setLocalScale(0.15, 0.20, 0.15);
+        root.addChild(collar);
     }
-    for (let h = 0; h < 4; h += 1) {
-        box(root, `Goal ${sign} net horizontal ${h}`, [backX, 0.35 + h * 0.56, 0], [0.06, 0.025, GOAL_WIDTH - 0.12], mats.net);
+
+    const net = [];
+    for (let z = -GOAL_WIDTH / 2; z <= GOAL_WIDTH / 2 + 0.001; z += 0.10) {
+        net.push({ a: [backX, 0.03, z], b: [backX, GOAL_HEIGHT, z] });
+    }
+    for (let y = 0.03; y <= GOAL_HEIGHT + 0.001; y += 0.10) {
+        net.push({ a: [backX, y, -GOAL_WIDTH / 2], b: [backX, y, GOAL_WIDTH / 2] });
+    }
+    const depthSteps = Math.max(1, Math.ceil(GOAL_DEPTH / 0.10));
+    for (let step = 0; step <= depthSteps; step += 1) {
+        const t = step / depthSteps, px = x + (backX - x) * t;
+        const sag = 0.18 * Math.sin(Math.PI * t);
+        for (let z = -GOAL_WIDTH / 2; z < GOAL_WIDTH / 2; z += 0.10) {
+            net.push({ a: [px, GOAL_HEIGHT - sag, z], b: [px, GOAL_HEIGHT - sag, Math.min(GOAL_WIDTH / 2, z + 0.10)] });
+        }
+    }
+    for (const z of [-HALF_GOAL_WIDTH, HALF_GOAL_WIDTH]) {
+        for (let y = 0.10; y <= GOAL_HEIGHT; y += 0.10) {
+            net.push({ a: [x, y, z], b: [backX, Math.max(0.05, y - 0.08 * (y / GOAL_HEIGHT)), z] });
+        }
+    }
+    createBeamBatch(device, root, 'Braided 10cm goal net lattice ' + sign, net, 0.008, mats.net);
+
+    const support = [];
+    for (const z of [-HALF_GOAL_WIDTH, HALF_GOAL_WIDTH]) {
+        support.push({ a: [x, GOAL_HEIGHT, z], b: [backX, GOAL_HEIGHT - 0.20, z] });
+        support.push({ a: [backX, GOAL_HEIGHT - 0.20, z], b: [backX, 0.08, z] });
+        support.push({ a: [backX, 0.08, z], b: [x, 0.08, z] });
+        support.push({ a: [x, GOAL_HEIGHT, z], b: [sign * (HALF_LENGTH + GOAL_DEPTH + 2.5), 0.40, z * 1.10] });
+    }
+    createBeamBatch(device, root, 'Goal net steel stanchions and tension stays ' + sign, support, 0.055, mats.structureDark);
+    for (let z = -HALF_GOAL_WIDTH; z <= HALF_GOAL_WIDTH + 0.001; z += 0.30) {
+        sphere(root, 'Goal net clip ' + sign + '-' + z.toFixed(2),
+            [x, GOAL_HEIGHT + 0.06, z], [0.045, 0.035, 0.035], mats.goal);
     }
 }
+
 
 function createAdvertising(root, mats) {
     const adPalette = [mats.adBlue, mats.adDark, mats.adWhite];
@@ -886,13 +1122,20 @@ export function buildStadium(app) {
         marking: material('Pitch markings', '#f4f6ed'),
         goal: material('Goal frame', '#f5f5ed'),
         net: material('Goal net', '#d8e2dd'),
-        concourse: material('Concrete concourse', '#35404a'),
-        concourseTrim: material('Concourse edge trim', '#aab7c2', { metalness: 0.28, shininess: 58 }),
-        glass: material('Stadium glass facade', '#405d6b', { metalness: 0.62, shininess: 96, opacity: 0.34 }),
-        seatBlue: material('Seats - deep blue', '#153b66'),
-        seatRed: material('Seats - red', '#a52e3b'),
-        seatDark: material('Seats - charcoal', '#26323d'),
-        seatHighlight: material('Seat row edge highlights', '#5e7787', { metalness: 0.18, shininess: 44 }),
+        concourse: material('Concrete concourse', '#7f8c8d'),
+        concourseTrim: material('Brushed concourse trim', '#aab7c2', { metalness: 0.48, shininess: 58 }),
+        glass: material('Smoked stadium glass', '#405d6b', { metalness: 0.62, shininess: 96, opacity: 0.34 }),
+        seatBlue: material('Cobalt moulded seats', '#154360', { shininess: 38 }),
+        seatRed: material('Crimson moulded seats', '#b0171f', { shininess: 38 }),
+        seatDark: material('Charcoal moulded seats', '#26323d', { shininess: 32 }),
+        seatWhite: material('White mosaic seats', '#ecf0f1', { shininess: 36 }),
+        seatVip: material('VIP leather seats', '#512e5f', { shininess: 68 }),
+        seatHighlight: material('Seat row edge trim', '#5e7787', { metalness: 0.18, shininess: 44 }),
+        safetyYellow: material('Safety yellow stair nosing', '#f1c40f', { shininess: 30 }),
+        track: material('Royal blue run-off track', '#1a4b8c', { shininess: 36 }),
+        drainage: material('Recessed concrete drainage', '#2c3539', { shininess: 18 }),
+        drainageGrate: material('Cast iron grate metal', '#1e2226', { metalness: 0.85, shininess: 52 }),
+        goalCollar: material('Black anodized fittings', '#111315', { metalness: 0.72, shininess: 46 }),
         roof: material('Roof structure', '#202a35', { metalness: 0.35, shininess: 75 }),
         roofUnderside: material('Roof acoustic underside', '#34414c', { metalness: 0.08, shininess: 30 }),
         roofEdge: material('Roof edge', '#778492', { metalness: 0.5, shininess: 90 }),
@@ -946,9 +1189,9 @@ export function buildStadium(app) {
     };
 
     box(proceduralArchitecture, 'Stadium exterior ground', [0, -0.92, 0], [320, 0.5, 280], mats.ground);
-    createPitch(proceduralPitchAndGoals, mats);
-    createGoal(proceduralPitchAndGoals, mats, -1);
-    createGoal(proceduralPitchAndGoals, mats, 1);
+    createPitch(proceduralPitchAndGoals, mats, app.graphicsDevice);
+    createGoal(proceduralPitchAndGoals, mats, -1, app.graphicsDevice);
+    createGoal(proceduralPitchAndGoals, mats, 1, app.graphicsDevice);
     createAdvertising(proceduralArchitecture, mats);
     createStands(proceduralArchitecture, mats);
     createFloodlights(proceduralArchitecture, mats);
