@@ -405,8 +405,8 @@ function createAdvertising(root, mats, device) {
     const addLongRibbon = (sign) => {
         const z = sign * (HALF_WIDTH + 3.65);
         const ranges = sign > 0
-            ? [[-HALF_LENGTH - 4, -4.4], [4.4, HALF_LENGTH + 4]]
-            : [[-HALF_LENGTH - 4, HALF_LENGTH + 4]];
+            ? [[-HALF_LENGTH - 4, -13.8], [13.8, HALF_LENGTH + 4]]
+            : [[-HALF_LENGTH - 4, -17.2], [17.2, HALF_LENGTH + 4]];
         for (const [start, end] of ranges) {
             box(root, 'LED aluminium cabinet bank ' + sign + '-' + start,
                 [(start + end) / 2, 0.58, z], [end - start, 1.02, 0.52], mats.adCabinet);
@@ -465,12 +465,20 @@ function createStands(root, mats, device) {
 
     // Long stands: three precast tiers with a central walkout opening in the main stand.
     for (const sign of [-1, 1]) {
-        box(root, 'Long stand lower concourse structure ' + sign,
-            [0, 1.35, sign * (HALF_WIDTH + 10)], [standLength, 2.7, 9.8], mats.concourse);
-        box(root, 'Long stand glazed hospitality frontage ' + sign,
-            [0, 3.35, sign * (HALF_WIDTH + 15)], [standLength - 2, 2.5, 0.20], mats.glass);
-        box(root, 'Long stand brushed metal sill ' + sign,
-            [0, 2.10, sign * (HALF_WIDTH + 15.1)], [standLength, 0.18, 0.38], mats.concourseTrim);
+        const lowerGap = sign > 0 ? tunnelOpening : 36;
+        const lowerHalf = (standLength - lowerGap) / 2;
+        const lowerCenter = lowerGap / 2 + lowerHalf / 2;
+        for (const side of [-1, 1]) {
+            box(root, 'Long stand lower concourse structure ' + sign + '-' + side,
+                [side * lowerCenter, 1.35, sign * (HALF_WIDTH + 10)],
+                [lowerHalf, 2.7, 9.8], mats.concourse);
+            box(root, 'Long stand glazed hospitality frontage ' + sign + '-' + side,
+                [side * lowerCenter, 3.35, sign * (HALF_WIDTH + 15)],
+                [lowerHalf - 2, 2.5, 0.20], mats.glass);
+            box(root, 'Long stand brushed metal sill ' + sign + '-' + side,
+                [side * lowerCenter, 2.10, sign * (HALF_WIDTH + 15.1)],
+                [lowerHalf, 0.18, 0.38], mats.concourseTrim);
+        }
 
         for (let tier = 0; tier < 3; tier += 1) {
             const depth = depths[tier], rise = rises[tier];
@@ -791,14 +799,19 @@ function createCrowdBarrier(root, mats, device) {
     const brackets = [];
     for (const sign of [-1, 1]) {
         const z = sign * (HALF_WIDTH + 5.4);
-        box(root, 'Reinforced navy pitch-side separation wall ' + sign, [0, 0.78, z],
-            [PITCH_LENGTH + 18, 0.82, 0.42], mats.barrierWall);
-        box(root, 'Rounded stadium safety handrail ' + sign, [0, 1.27, z],
-            [PITCH_LENGTH + 18, 0.15, 0.48], mats.structureHighlight);
-        box(root, 'Tempered crowd separator glass ' + sign, [0, 2.05, z],
-            [PITCH_LENGTH + 18, 1.35, 0.055], mats.barrierGlass);
-        for (let x = -HALF_LENGTH - 7; x <= HALF_LENGTH + 7; x += 1.5) {
-            brackets.push({ a: [x, 1.34, z], b: [x, 2.75, z] });
+        const gap = sign < 0 ? 36 : 27;
+        const ranges = [[-HALF_LENGTH - 9, -gap / 2], [gap / 2, HALF_LENGTH + 9]];
+        for (const [start, end] of ranges) {
+            const length = end - start, center = (start + end) / 2;
+            box(root, 'Reinforced navy pitch-side separation wall ' + sign + '-' + start,
+                [center, 0.78, z], [length, 0.82, 0.42], mats.barrierWall);
+            box(root, 'Rounded stadium safety handrail ' + sign + '-' + start,
+                [center, 1.27, z], [length, 0.15, 0.48], mats.structureHighlight);
+            box(root, 'Tempered crowd separator glass ' + sign + '-' + start,
+                [center, 2.05, z], [length, 1.35, 0.055], mats.barrierGlass);
+            for (let x = start; x <= end; x += 1.5) {
+                brackets.push({ a: [x, 1.34, z], b: [x, 2.75, z] });
+            }
         }
     }
     for (const sign of [-1, 1]) {
