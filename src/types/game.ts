@@ -65,9 +65,10 @@ export type CardRarity =
   | 'record_breaker'
   | 'fut_birthday'
   | 'iconics'
-  | 'tropical_splash';
+  | 'tropical_splash'
+  | 'ballon_dor';
 
-export type PackEventId = 'iconics' | 'tropical_splash';
+export type PackEventId = 'iconics' | 'tropical_splash' | 'ballon_dor';
 
 export type PlayStyleId =
   | 'finesse'
@@ -144,6 +145,9 @@ export interface PlayerCard {
   eventId?: PackEventId;
   eventCategory?: 'ATT' | 'MID' | 'DEF';
   eventEdition?: 'young' | 'prime';
+  awardYears?: number[];
+  careerAwardYears?: number[];
+  awardCategory?: 'men' | 'women';
   playstyles?: PlayerPlayStyle[];
   level?: number;
 }
@@ -198,7 +202,8 @@ export type PackType =
   | 'event_tots'
   | 'event_festival'
   | 'event_iconics'
-  | 'event_tropical_splash';
+  | 'event_tropical_splash'
+  | 'event_ballon_dor';
 
 export interface PackDefinition {
   id: PackType;
@@ -275,6 +280,8 @@ export interface MatchConfig {
   difficulty: 'semi-pro' | 'professional' | 'world-class';
   halfDurationSec: number; // real-time seconds per half (e.g. 90s = 45m game clock)
   tournamentMatchId?: string;
+  eventId?: 'ballon_dor_masterclass';
+  eventPlayerCardId?: string;
   weather?: MatchWeather;
   stadiumId?: StadiumId;
 }
@@ -318,6 +325,14 @@ export interface TournamentState {
   matches: TournamentMatch[];
 }
 
+export interface BallonDorRunProgress {
+  matchesPlayed: number;
+  wins: number;
+  goals: number;
+  shotsOnTarget: number;
+  claimedQuests: string[];
+}
+
 export interface UltimateTeamState {
   clubName: string;
   coins: number;
@@ -330,4 +345,5 @@ export interface UltimateTeamState {
   futWins: number;
   futLosses: number;
   futDraws: number;
+  ballonDorRunProgress?: Record<string, BallonDorRunProgress>;
 }

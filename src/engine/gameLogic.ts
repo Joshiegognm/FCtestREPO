@@ -1,4 +1,5 @@
 import { ALL_PLAYER_CARDS, ICONICS_EVENT_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS, TROPICAL_SPLASH_EVENT_CARDS } from '../data/retroDatabase';
+import { BALLON_DOR_MASTERCLASS_CARDS } from '../data/ballonDorMasterclass';
 import {
   FormationName,
   KeyBindings,
@@ -306,6 +307,18 @@ export const PACK_CATALOG: PackDefinition[] = [
     isEvent: true,
     badgeText: 'TROPICAL SPLASH · 99–105',
     eventTheme: 'tropical_splash',
+  },
+  {
+    id: 'event_ballon_dor',
+    name: 'Ballon d’Or Masterclass Pack',
+    subtitle: '3 Golden Ball legends · Guaranteed 103–109 OVR Ballon d’Or winners',
+    cost: 85000,
+    cardCount: 3,
+    guaranteedMinOvr: 103,
+    accentColor: '#d4af37',
+    isEvent: true,
+    badgeText: 'BALLON D’OR · 103–109',
+    eventTheme: 'ballon_dor',
   },
 ];
 
@@ -2359,7 +2372,8 @@ export function calculateTeamChemistry(
       card.rarity === 'record_breaker' ||
       card.rarity === 'fut_birthday' ||
       card.rarity === 'iconics' ||
-      card.rarity === 'tropical_splash';
+      card.rarity === 'tropical_splash' ||
+      card.rarity === 'ballon_dor';
     const iconBonus = isSpecialLink ? 5 : 0;
     chem += Math.min(5, leagueLinks * 1.1 + nationLinks * 1.4 + iconBonus);
   });
@@ -2376,6 +2390,18 @@ export function generatePackCards(
     Math.max(0, Math.min(pool.length - 1, Math.floor(rng() * pool.length)));
   const pick = <T,>(pool: T[]): T | undefined =>
     pool.length ? pool[indexFrom(pool)] : undefined;
+
+  if (packType === 'event_ballon_dor') {
+    const remainingPool = [...BALLON_DOR_MASTERCLASS_CARDS];
+    const picked: PlayerCard[] = [];
+    while (picked.length < packDef.cardCount && remainingPool.length) {
+      const chosen = pick(remainingPool);
+      if (!chosen) break;
+      picked.push(chosen);
+      remainingPool.splice(remainingPool.findIndex((card) => card.id === chosen.id), 1);
+    }
+    return picked.sort((a, b) => b.ovr - a.ovr);
+  }
 
   // These event packs are sealed pools. They must never leak into a regular
   // pack, market rotation or the other event's player list.
