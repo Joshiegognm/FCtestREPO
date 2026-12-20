@@ -874,7 +874,7 @@ function createWeatherLayers(root, mats, device) {
     };
     const setColour = (mat, colour, shininess) => {
         if (!mat) return;
-        mat.diffuse = hexColor(colour);
+        mat.diffuse = hex(colour);
         if (shininess !== undefined) mat.shininess = shininess;
         mat.update();
     };
