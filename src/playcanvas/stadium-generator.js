@@ -380,120 +380,174 @@ function createAdvertising(root, mats) {
     }
 }
 
-function createStands(root, mats) {
-    const tunnelOpeningWidth = 26;
+
+function createStands(root, mats, device) {
+    const seats = [];
+    const depths = [0.85, 0.80, 0.80];
+    const rises = [0.42, 0.52, 0.52];
+    const tierStartZ = [HALF_WIDTH + 7.0, HALF_WIDTH + 13.0, HALF_WIDTH + 18.8];
+    const tierStartY = [3.25, 6.65, 10.25];
     const standLength = PITCH_LENGTH + 16;
-    const longStandZ = HALF_WIDTH + 9;
+    const tunnelOpening = 27;
+    const addSeat = (x, y, z, yaw, tier, row, column) => {
+        let tone = (Math.floor(column / 18) + row + tier) % 3;
+        if (Math.abs(x) < 8.5 && tier === 1 && row < 3) tone = column % 9 < 3 ? 3 : 0;
+        if (Math.abs(x) < 8.5 && tier === 2 && row < 2) tone = 4;
+        if (Math.abs(x) > 44 && (row + tier) % 4 === 0) tone = 3;
+        seats.push({ x, y, z, yaw, tone });
+    };
 
+    // Long stands: three precast tiers with a central walkout opening in the main stand.
     for (const sign of [-1, 1]) {
-        if (sign === 1) {
-            const halfConcourse = (standLength - tunnelOpeningWidth) / 2;
-            const concourseCenter = tunnelOpeningWidth / 2 + halfConcourse / 2;
-            for (const side of [-1, 1]) {
-                box(root, `Long stand lower concourse ${sign} side ${side}`,
-                    [side * concourseCenter, 2.1, sign * longStandZ],
-                    [halfConcourse, 3.0, 9], mats.concourse);
-            }
-        } else {
-            box(root, `Long stand lower concourse ${sign}`, [0, 2.1, sign * longStandZ],
-                [standLength, 3.0, 9], mats.concourse);
-        }
+        box(root, 'Long stand lower concourse structure ' + sign,
+            [0, 1.35, sign * (HALF_WIDTH + 10)], [standLength, 2.7, 9.8], mats.concourse);
+        box(root, 'Long stand glazed hospitality frontage ' + sign,
+            [0, 3.35, sign * (HALF_WIDTH + 15)], [standLength - 2, 2.5, 0.20], mats.glass);
+        box(root, 'Long stand brushed metal sill ' + sign,
+            [0, 2.10, sign * (HALF_WIDTH + 15.1)], [standLength, 0.18, 0.38], mats.concourseTrim);
 
-        for (let row = 0; row < 11; row += 1) {
-            const z = sign * (HALF_WIDTH + 6.5 + row * 2.25);
-            const y = 4.2 + row * 1.28;
-            const rowWidth = PITCH_LENGTH + 11 - row * 0.9;
-            const seatMaterial = row % 3 === 0 ? mats.seatBlue : row % 3 === 1 ? mats.seatRed : mats.seatDark;
-            if (sign === 1) {
-                const halfRow = (rowWidth - tunnelOpeningWidth) / 2;
-                const center = tunnelOpeningWidth / 2 + halfRow / 2;
-                for (const side of [-1, 1]) {
-                    box(root, `Long stand tier ${sign}-${row} side ${side}`,
-                        [side * center, y, z], [halfRow, 1.0, 2.65], seatMaterial);
+        for (let tier = 0; tier < 3; tier += 1) {
+            const depth = depths[tier], rise = rises[tier];
+            const width = standLength - tier * 5.5;
+            const rowCount = tier === 2 ? 5 : 6;
+            const firstZ = sign * (HALF_WIDTH + 6.8 + [0, 5.9, 11.4][tier]);
+            const firstY = tierStartY[tier];
+            box(root, 'Long stand tier landing ' + sign + '-' + tier,
+                [0, firstY - 0.18, firstZ], [width, 0.36, 1.18], mats.concourseTrim);
+
+            for (let row = 0; row < rowCount; row += 1) {
+                const rowZ = firstZ + sign * (1.05 + row * depth);
+                const rowY = firstY + row * rise;
+                const rowWidth = width - row * 0.85;
+                const halfWidth = rowWidth / 2;
+                if (sign > 0) {
+                    const halfSegment = (rowWidth - tunnelOpening) / 2;
+                    const center = tunnelOpening / 2 + halfSegment / 2;
+                    for (const side of [-1, 1]) {
+                        box(root, 'Concrete riser ' + sign + '-' + tier + '-' + row + '-' + side,
+                            [side * center, rowY + rise / 2, rowZ], [halfSegment, rise, depth], mats.concourse);
+                        box(root, 'Safety yellow nosing ' + sign + '-' + tier + '-' + row + '-' + side,
+                            [side * center, rowY + rise + 0.012, rowZ - sign * (depth / 2 - 0.035)],
+                            [halfSegment, 0.024, 0.07], mats.safetyYellow);
+                    }
+                } else {
+                    box(root, 'Concrete riser ' + sign + '-' + tier + '-' + row,
+                        [0, rowY + rise / 2, rowZ], [rowWidth, rise, depth], mats.concourse);
+                    box(root, 'Safety yellow nosing ' + sign + '-' + tier + '-' + row,
+                        [0, rowY + rise + 0.012, rowZ - sign * (depth / 2 - 0.035)],
+                        [rowWidth, 0.024, 0.07], mats.safetyYellow);
                 }
-            } else {
-                box(root, `Long stand tier ${sign}-${row}`, [0, y, z],
-                    [rowWidth, 1.0, 2.65], seatMaterial);
+                const columns = Math.floor(rowWidth / 0.50);
+                const firstX = -halfWidth + 0.25;
+                for (let column = 0; column < columns; column += 1) {
+                    if (column % 21 >= 18) continue;
+                    const x = firstX + column * 0.50;
+                    if (sign > 0 && Math.abs(x) < tunnelOpening / 2 + 0.7) continue;
+                    addSeat(x, rowY + rise + 0.025, rowZ + sign * 0.02,
+                        sign > 0 ? 180 : 0, tier, row, column);
+                }
             }
         }
-        box(root, `Long stand roof fascia ${sign}`, [0, 20.0, sign * (HALF_WIDTH + 29)],
-            [PITCH_LENGTH + 20, 1.25, 12], mats.roof);
-        box(root, `Long stand roof lip ${sign}`, [0, 20.7, sign * (HALF_WIDTH + 23.5)],
-            [PITCH_LENGTH + 22, 0.35, 1.1], mats.roofEdge);
-    }
 
-    for (const sign of [-1, 1]) {
-        box(root, `End stand lower concourse ${sign}`,
-            [sign * (HALF_LENGTH + 7), 2.1, 0], [9, 3.0, PITCH_WIDTH + 14], mats.concourse);
-        for (let row = 0; row < 11; row += 1) {
-            const x = sign * (HALF_LENGTH + 8.5 + row * 2.15);
-            const y = 4.2 + row * 1.28;
-            box(root, `End stand tier ${sign}-${row}`, [x, y, 0],
-                [2.65, 1.0, PITCH_WIDTH + 11 - row * 0.75],
-                row % 3 === 0 ? mats.seatBlue : row % 3 === 1 ? mats.seatRed : mats.seatDark);
-        }
-        box(root, `End stand roof fascia ${sign}`,
-            [sign * (HALF_LENGTH + 32), 20.0, 0], [12, 1.25, PITCH_WIDTH + 26], mats.roof);
-    }
-
-    for (const sign of [-1, 1]) {
-        for (const x of [-48, -16, 16, 48]) {
-            box(root, `Stand support ${sign}-${x}`, [x, 7, sign * (HALF_WIDTH + 18)],
-                [1.2, 13, 1.5], mats.structure);
-        }
-    }
-    // The bowl has a continuous lower fascia, glazed concourse, and a layered roof soffit.
-    for (const sign of [-1, 1]) {
-        const longZ = sign * (HALF_WIDTH + 14.2);
-        box(root, 'Long stand glass concourse fascia ' + sign, [0, 4.2, longZ], [PITCH_LENGTH + 14, 3.0, 0.20], mats.glass);
-        box(root, 'Long stand concourse sill ' + sign, [0, 2.55, longZ], [PITCH_LENGTH + 16, 0.24, 0.42], mats.concourseTrim);
-        box(root, 'Long stand upper canopy soffit ' + sign, [0, 19.25, sign * (HALF_WIDTH + 24.5)], [PITCH_LENGTH + 18, 0.24, 8.6], mats.roofUnderside);
-        box(root, 'Long stand roof front lip ' + sign, [0, 19.7, sign * (HALF_WIDTH + 20.1)], [PITCH_LENGTH + 20, 0.42, 0.52], mats.structureHighlight);
-        // Roof cross-ribs divide the large flat canopy into visible structural bays.
-        for (let rib = 0; rib < 9; rib += 1) {
-            const x = -HALF_LENGTH - 4 + rib * ((PITCH_LENGTH + 8) / 8);
-            box(root, 'Long stand roof transverse rib ' + sign + '-' + rib,
-                [x, 18.8, sign * (HALF_WIDTH + 27.4)], [0.52, 1.75, 16.2], mats.structureDark);
-            box(root, 'Long stand roof inner rib cap ' + sign + '-' + rib,
-                [x, 19.68, sign * (HALF_WIDTH + 19.8)], [0.74, 0.12, 0.76], mats.structureHighlight);
-        }
-        // Section dividers and row nosings keep the seating bowl from reading as one block.
-        for (let row = 0; row < 11; row += 1) {
-            const z = sign * (HALF_WIDTH + 6.5 + row * 2.25);
-            const y = 4.72 + row * 1.28;
-            for (let section = 0; section < 5; section += 1) {
-                const x = -42 + section * 21;
-                box(root, 'Long stand section divider ' + sign + '-' + row + '-' + section,
-                    [x, y, z], [0.16, 0.34, 2.45], mats.structureDark);
+        const rails = [];
+        for (let aisle = 0; aisle < 7; aisle += 1) {
+            const x = -56 + aisle * 18.7;
+            for (let tier = 0; tier < 3; tier += 1) {
+                const z0 = sign * (HALF_WIDTH + 6.8 + [0, 5.9, 11.4][tier]);
+                const z1 = z0 + sign * depths[tier] * (tier === 2 ? 4 : 5);
+                const y0 = tierStartY[tier];
+                const y1 = y0 + rises[tier] * (tier === 2 ? 4 : 5) + 0.9;
+                rails.push({ a: [x - 0.58, y0, z0], b: [x - 0.58, y1, z1] });
+                rails.push({ a: [x + 0.58, y0, z0], b: [x + 0.58, y1, z1] });
+                rails.push({ a: [x - 0.58, y1, z1], b: [x + 0.58, y1, z1] });
             }
         }
-        for (let aisle = 0; aisle < 5; aisle += 1) {
-            const x = -48 + aisle * 24;
-            box(root, 'Long stand illuminated aisle ' + sign + '-' + aisle,
-                [x, 10.9, sign * (HALF_WIDTH + 18)], [0.22, 12.5, 0.18], mats.walkoutLight);
+        createBeamBatch(device, root, 'Stainless aisle handrails ' + sign, rails, 0.045, mats.structureHighlight);
+
+        // Recessed vomitories and exit signage between seating blocks.
+        for (let portal = 0; portal < 3; portal += 1) {
+            const x = -43 + portal * 43;
+            const y = 9.2 + (portal === 1 ? 3.2 : 0);
+            box(root, 'Vomitory recessed portal ' + sign + '-' + portal,
+                [x, y, sign * (HALF_WIDTH + 25.3)], [2.4, 2.3, 0.75], mats.structureDark);
+            box(root, 'Illuminated EXIT sign ' + sign + '-' + portal,
+                [x, y + 1.28, sign * (HALF_WIDTH + 24.85)], [1.3, 0.22, 0.05], mats.walkoutSignage);
         }
-    }
-    for (const sign of [-1, 1]) {
-        const endX = sign * (HALF_LENGTH + 14.2);
-        box(root, 'End stand glass concourse fascia ' + sign, [sign * (HALF_LENGTH + 13.4), 4.2, 0],
-            [0.20, 3.0, PITCH_WIDTH + 10], mats.glass);
-        box(root, 'End stand roof underside ' + sign, [sign * (HALF_LENGTH + 24.5), 19.25, 0],
-            [8.6, 0.24, PITCH_WIDTH + 20], mats.roofUnderside);
-        for (let rib = 0; rib < 7; rib += 1) {
-            const z = -HALF_WIDTH - 4 + rib * ((PITCH_WIDTH + 8) / 6);
-            box(root, 'End stand roof transverse rib ' + sign + '-' + rib,
-                [sign * (HALF_LENGTH + 27.4), 18.8, z], [16.2, 1.75, 0.52], mats.structureDark);
-            box(root, 'End stand roof rib cap ' + sign + '-' + rib,
-                [sign * (HALF_LENGTH + 19.8), 19.68, z], [0.76, 0.12, 0.74], mats.structureHighlight);
+
+        const roofZ = sign * (HALF_WIDTH + 32);
+        box(root, 'Cantilever roof cladding ' + sign, [0, 20.0, roofZ],
+            [standLength + 18, 1.0, 13.5], mats.roof);
+        box(root, 'Acoustic roof underside ' + sign,
+            [0, 19.36, sign * (HALF_WIDTH + 24)], [standLength + 12, 0.16, 8.3], mats.roofUnderside);
+        box(root, 'Anodized roof front lip ' + sign,
+            [0, 19.85, sign * (HALF_WIDTH + 19.5)], [standLength + 16, 0.30, 0.48], mats.structureHighlight);
+        box(root, 'Roof maintenance catwalk ' + sign,
+            [0, 18.15, sign * (HALF_WIDTH + 22.3)], [standLength + 12, 0.12, 1.15], mats.structureDark);
+        const trusses = [];
+        const guardrails = [];
+        for (let bay = 0; bay < 11; bay += 1) {
+            const x = -HALF_LENGTH - 7 + bay * ((PITCH_LENGTH + 14) / 10);
+            trusses.push({ a: [x, 18.7, sign * (HALF_WIDTH + 19)], b: [x, 20.5, sign * (HALF_WIDTH + 34)] });
+            trusses.push({ a: [x, 20.5, sign * (HALF_WIDTH + 34)], b: [x + 3.5, 19.7, sign * (HALF_WIDTH + 48)] });
+            trusses.push({ a: [x + 3.5, 19.7, sign * (HALF_WIDTH + 48)], b: [x + 6, 18.8, sign * (HALF_WIDTH + 21)] });
         }
+        guardrails.push({ a: [-HALF_LENGTH - 7, 19, sign * (HALF_WIDTH + 22)], b: [HALF_LENGTH + 7, 19, sign * (HALF_WIDTH + 22)] });
+        guardrails.push({ a: [-HALF_LENGTH - 7, 19.9, sign * (HALF_WIDTH + 22)], b: [HALF_LENGTH + 7, 19.9, sign * (HALF_WIDTH + 22)] });
+        createBeamBatch(device, root, 'Cantilever roof space frame ' + sign, trusses, 0.20, mats.structure);
+        createBeamBatch(device, root, 'Catwalk safety guardrails ' + sign, guardrails, 0.045, mats.structureHighlight);
     }
 
-    box(root, 'Scoreboard housing', [HALF_LENGTH + 28.5, 16.0, 0], [1.0, 8.4, 22], mats.scoreboard);
-    box(root, 'Scoreboard inner display', [HALF_LENGTH + 27.92, 16.2, 0], [0.12, 6.5, 17], mats.scoreGlow);
-    box(root, 'Scoreboard display header', [HALF_LENGTH + 27.84, 19.0, 0], [0.08, 0.42, 16.6], mats.walkoutLight);
-    box(root, 'Scoreboard support', [HALF_LENGTH + 28.5, 8.0, 0], [1.4, 11, 1.4], mats.structure);
+    // End stands share the same three-tier rise and individually instanced seat geometry.
+    for (const sign of [-1, 1]) {
+        box(root, 'End stand lower concourse ' + sign,
+            [sign * (HALF_LENGTH + 8), 1.35, 0], [9.8, 2.7, PITCH_WIDTH + 18], mats.concourse);
+        box(root, 'End stand glazed frontage ' + sign,
+            [sign * (HALF_LENGTH + 15), 3.35, 0], [0.2, 2.5, PITCH_WIDTH + 16], mats.glass);
+        for (let tier = 0; tier < 3; tier += 1) {
+            const depth = depths[tier], rise = rises[tier];
+            const width = PITCH_WIDTH + 16 - tier * 5.2;
+            const rows = tier === 2 ? 5 : 6;
+            for (let row = 0; row < rows; row += 1) {
+                const rowX = sign * (HALF_LENGTH + 8 + [0, 5.9, 11.4][tier] + row * depth);
+                const rowY = tierStartY[tier] + row * rise;
+                box(root, 'End stand concrete riser ' + sign + '-' + tier + '-' + row,
+                    [rowX, rowY + rise / 2, 0], [depth, rise, width], mats.concourse);
+                box(root, 'End stand safety nosing ' + sign + '-' + tier + '-' + row,
+                    [rowX - sign * (depth / 2 - 0.035), rowY + rise + 0.012, 0],
+                    [0.07, 0.024, width], mats.safetyYellow);
+                const columns = Math.floor(width / 0.50);
+                const firstZ = -width / 2 + 0.25;
+                for (let column = 0; column < columns; column += 1) {
+                    if (column % 21 >= 18) continue;
+                    const z = firstZ + column * 0.50;
+                    addSeat(rowX + sign * 0.02, rowY + rise + 0.025, z,
+                        sign < 0 ? 90 : -90, tier, row, column);
+                }
+            }
+        }
+        box(root, 'End stand cantilever canopy fascia ' + sign,
+            [sign * (HALF_LENGTH + 34), 20.0, 0], [13.5, 1.0, PITCH_WIDTH + 28], mats.roof);
+        box(root, 'End stand acoustic canopy underside ' + sign,
+            [sign * (HALF_LENGTH + 24), 19.36, 0], [8.5, 0.16, PITCH_WIDTH + 20], mats.roofUnderside);
+    }
+
+    const seatBank = createInstancedSeatBank(root, device, seats, [
+        mats.seatBlue, mats.seatRed, mats.seatDark, mats.seatWhite, mats.seatVip
+    ]);
+    box(root, 'VIP directors box padded bench', [0, 14.6, -(HALF_WIDTH + 61)],
+        [23, 0.45, 3.5], mats.seatVip);
+    box(root, 'VIP directors box smoked glass', [0, 16, -(HALF_WIDTH + 63)],
+        [23, 2.5, 0.14], mats.glass);
+
+    const scoreboard = (x, z, rotation) => {
+        box(root, 'Giant 16:9 jumbotron casing', [x, 21, z], [16, 9.2, 2.3], mats.scoreboard);
+        box(root, 'Live scoreboard LED face', [x, 21, z - 1.18], [14.8, 8.1, 0.08], mats.scoreGlow, rotation);
+        box(root, 'Jumbotron structural cradle', [x, 25.8, z], [17.4, 0.38, 3.0], mats.structureHighlight);
+    };
+    scoreboard(HALF_LENGTH + 20, -(HALF_WIDTH + 25), [0, -22, 0]);
+    scoreboard(-HALF_LENGTH - 20, HALF_WIDTH + 25, [0, 158, 0]);
+    return { seatCount: seatBank.totalInstances };
 }
-
 function createFloodlights(root, mats) {
     for (const x of [-(HALF_LENGTH + 38), HALF_LENGTH + 38]) {
         for (const z of [-(HALF_WIDTH + 38), HALF_WIDTH + 38]) {
