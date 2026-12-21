@@ -362,7 +362,7 @@ export function attachPlayerCharacter(unit, entry, manifestHeight = STANDARD_HEI
 
     // Procedural parent units are scaled to a realistic 1.94 m body.
     // Counter-scale the imported child so its measured GLB height remains metres.
-    const parentScale = unit.__fcProceduralScale || 0.70;
+    const parentScale = unit.__fcProceduralScale || 0.75;
     const heightScale = entry.heightM / (manifestHeight || STANDARD_HEIGHT);
     const childScale = heightScale / parentScale;
     modelRoot.setLocalScale(childScale, childScale, childScale);

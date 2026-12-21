@@ -1014,9 +1014,9 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats, device) {
     // existing joint pivots. Named parts keep the card appearance and LOD hooks.
     unit.rig = createPlayerBody(unit, name, shirt, shorts, mats, device);
 
-    // Slightly taller, longer-limbed fallback player; imported models are counter-scaled.
-    unit.__fcProceduralScale = 0.70;
-    unit.setLocalScale(0.70, 0.70, 0.70);
+    // Broad, tall fallback player (~1.94 m); imported models are counter-scaled.
+    unit.__fcProceduralScale = 0.75;
+    unit.setLocalScale(0.75, 0.75, 0.75);
     return unit;
 }
 

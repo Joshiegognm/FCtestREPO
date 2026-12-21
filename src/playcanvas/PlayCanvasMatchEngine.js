@@ -596,7 +596,7 @@ export class PlayCanvasMatchEngine {
     );
     const bodyWidth = 0.96 + (faceSeed % 6) * 0.016;
     const bodyHeight = 0.975 + ((faceSeed >>> 3) % 5) * 0.014;
-    unit.setLocalScale(0.70 * bodyWidth, 0.70 * bodyHeight, 0.70 * bodyWidth);
+    unit.setLocalScale(0.75 * bodyWidth, 0.75 * bodyHeight, 0.75 * bodyWidth);
     const head = unit.findByName(name + ' head');
     if (head) {
       // The lofted head mesh is already life-size; scale it around 1.0.
