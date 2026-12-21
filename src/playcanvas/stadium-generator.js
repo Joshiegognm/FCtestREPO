@@ -935,8 +935,8 @@ function createWeatherLayers(root, mats, app) {
         rain.enabled = weather === 'rain';
         snow.enabled = weather === 'snow';
         if (weather === 'rain') {
-            setColour(mats.grass, '#f5fbf8', 100);
-            setColour(mats.grassAlt, '#e7f1eb', 100);
+            setColour(mats.grass, '#f7fbf8', 100);
+            setColour(mats.grassAlt, '#eaf3ed', 100);
             setColour(mats.grassDark, '#1a302b', 74);
             setColour(mats.ground, '#0b151e', 86);
             setColour(mats.concourse, '#17232d', 94);
@@ -951,8 +951,8 @@ function createWeatherLayers(root, mats, app) {
             if (mats.grass) mats.grass.specular = hex('#91aeb2');
             if (mats.grassAlt) mats.grassAlt.specular = hex('#829fa5');
         } else if (weather === 'snow') {
-            setColour(mats.grass, '#ffffff', 12);
-            setColour(mats.grassAlt, '#f4f7f9', 12);
+            setColour(mats.grass, '#f2f6fa', 12);
+            setColour(mats.grassAlt, '#edf3f7', 12);
             setColour(mats.grassDark, '#a6bac7', 8);
             setColour(mats.ground, '#d7e3ea', 8);
             setColour(mats.concourse, '#71889a', 16);
