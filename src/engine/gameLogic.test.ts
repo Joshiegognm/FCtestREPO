@@ -58,6 +58,7 @@ import {
 import { ALL_PLAYER_CARDS, ICONICS_EVENT_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS, TROPICAL_SPLASH_EVENT_CARDS } from '../data/retroDatabase';
 import { BALLON_DOR_MASTERCLASS_CARDS } from '../data/ballonDorMasterclass';
 import { findTeamKit, getClubKit, getTeamKit } from '../data/teamKits';
+import { WALKOUT_THEMES, WALKOUT_THEME_ORDER, resolveWalkoutTheme, resolveWalkoutThemeId } from '../playcanvas/walkoutThemes.js';
 
 test('stepBallPhysics applies turf friction and detects home goal without clipping outOfBounds', () => {
   const ball: BallState = {
@@ -1353,4 +1354,42 @@ test('club kit lookup handles season, boost and custom-club names, and never ret
   const generated = getTeamKit('Brand New Team', 'BNT');
   assert.match(generated.shirt, /^#[0-9a-f]{6}$/i);
   assert.equal(getTeamKit('Brand New Team', 'BNT'), generated, 'generated kits are stable');
+});
+
+
+test('walkout theme registry defines all 7 event themes with complete palettes and card art', () => {
+  assert.equal(WALKOUT_THEME_ORDER.length, 7);
+  for (const id of WALKOUT_THEME_ORDER) {
+    const theme = WALKOUT_THEMES[id];
+    assert.ok(theme, 'Missing walkout theme ' + id);
+    assert.equal(theme.id, id);
+    for (const field of ['sky', 'floor', 'runway', 'primary', 'secondary', 'accent', 'fogColor']) {
+      assert.match(theme[field], /^#[0-9a-f]{6}$/i, id + ' has an invalid ' + field);
+    }
+    for (const field of ['rim', 'rim2', 'inner', 'glow']) {
+      assert.match(theme.card[field], /^#[0-9a-f]{6}$/i, id + ' card.' + field);
+    }
+    assert.ok(theme.arch.kind && theme.arch.glow && theme.card.backdrop && theme.card.emblem, id + ' is incomplete');
+    assert.ok(theme.particles.kind && theme.particles.colors.length >= 2 && theme.particles.count > 0, id + ' particle rig');
+    assert.ok(theme.arch.glowIntensity > 0 && theme.ambient.length === 3, id + ' lighting');
+  }
+  assert.equal(WALKOUT_THEME_ORDER.filter((id) => WALKOUT_THEMES[id].vaultDoor).length, 1, 'only TOTS has a vault door');
+  assert.equal(WALKOUT_THEMES.TOTS_CHAMPIONS_VAULT.vaultDoor, true);
+});
+
+test('walkout theme resolution maps every pack event, card event and rarity to a theme', () => {
+  assert.equal(resolveWalkoutThemeId('ucl_hero'), 'UCL_HERO');
+  assert.equal(resolveWalkoutThemeId('UCL_HERO'), 'UCL_HERO');
+  assert.equal(resolveWalkoutThemeId('fut_birthday'), 'FUT_BIRTHDAY');
+  assert.equal(resolveWalkoutThemeId('festival'), 'FUT_BIRTHDAY');
+  assert.equal(resolveWalkoutThemeId('tots'), 'TOTS_CHAMPIONS_VAULT');
+  assert.equal(resolveWalkoutThemeId(null, 'tots'), 'TOTS_CHAMPIONS_VAULT');
+  assert.equal(resolveWalkoutThemeId('iconics'), 'ICONICS_THREE_GENERATIONS');
+  assert.equal(resolveWalkoutThemeId(null, 'icon'), 'ICONICS_THREE_GENERATIONS');
+  assert.equal(resolveWalkoutThemeId('tropical_splash'), 'TROPICAL_SPLASH_JOGA_BONITO');
+  assert.equal(resolveWalkoutThemeId('ballon_dor'), 'BALLON_DOR_MASTERCLASS');
+  assert.equal(resolveWalkoutThemeId(null, 'ballon_dor'), 'BALLON_DOR_MASTERCLASS');
+  assert.equal(resolveWalkoutThemeId('unknown_event', 'gold'), 'DEFAULT_STANDARD');
+  assert.equal(resolveWalkoutThemeId(null, null), 'DEFAULT_STANDARD');
+  assert.equal(resolveWalkoutTheme('tots'), WALKOUT_THEMES.TOTS_CHAMPIONS_VAULT);
 });
