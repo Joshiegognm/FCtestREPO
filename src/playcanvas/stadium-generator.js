@@ -853,8 +853,8 @@ function createWeatherLayers(root, mats) {
             [0, 19.85, sign * (HALF_WIDTH + 32)], [PITCH_LENGTH + 30, 0.06, 13.5], mats.wetRoof);
     }
 
-    // Snow is now carried by the snow/grass albedo itself. Do not place the old
-    // translucent white rectangle over it or the generated snow detail disappears.
+    // Do not cover the pitch with a flat white overlay. A dedicated snow surface
+    // texture can be supplied independently without changing the stadium geometry.
     for (const sign of [-1, 1]) {
         box(snow, 'Snow-capped long roof ' + sign,
             [0, 20.55, sign * (HALF_WIDTH + 32)], [PITCH_LENGTH + 32, 0.16, 13.2], mats.snow);
