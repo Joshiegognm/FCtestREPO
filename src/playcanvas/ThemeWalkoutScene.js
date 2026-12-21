@@ -4,12 +4,13 @@ import { getTeamKit } from '../data/teamKits';
 import { WALKOUT_THEMES, WALKOUT_THEME_ORDER, resolveWalkoutThemeId } from './walkoutThemes.js';
 
 // ------------------------------------------------------------------ constants
-// Five cinematic beats, in seconds from triggerWalkout(): pack drop and crack,
-// tunnel reveal, blast door and silhouette, card materialisation, showcase.
+// FC Mobile style beats, in seconds from triggerWalkout(): pack crack, tunnel
+// sprint, gate opens with a player silhouette, camera goes straight through the
+// gate and the card materialises on the stage behind it.
 export const WALKOUT_TIMELINE = Object.freeze({
   PACK_END: 1.8,
   TUNNEL_END: 3.4,
-  DOOR_END: 5.0,
+  DOOR_END: 4.8,
   CARD_END: 6.8,
 });
 export { WALKOUT_THEMES, WALKOUT_THEME_ORDER, resolveWalkoutThemeId };
@@ -20,7 +21,14 @@ const ARCH_GAP = 1.5;
 const ARCH_START_Z = -2.0;
 const DOOR_Z = -19.6;
 const PACK_POS = [0, 0, 0.9];
-const CARD_POS = [0, 2.45, -12.3];
+// The reveal stage sits behind the blast door. The camera never swings back
+// from a side angle: it flies through the open gate to the reveal mark.
+const REVEAL_Z = -31.0;
+const CARD_POS = [0, 2.45, REVEAL_Z];
+const CAM_START_Z = 9.8;
+const CAM_TUNNEL_END_Z = -8.6;
+const CAM_DOOR_END_Z = -15.0;
+const CAM_REVEAL_Z = REVEAL_Z + 7.4;
 const archZ = (index) => ARCH_START_Z - index * ARCH_GAP;
 
 // --------------------------------------------------------------------- easing
@@ -47,10 +55,10 @@ export const themeSwatch = (themeId) => WALKOUT_THEMES[themeId]?.primary || '#ff
 /** Short caption for the current timeline beat, for HUD text. */
 export function phaseCaption(phase) {
   if (phase === 1) return 'The pack is dropping';
-  if (phase === 2) return 'Into the walkout tunnel';
-  if (phase === 3) return 'The doors are opening';
-  if (phase === 4) return 'The card takes shape';
-  return 'Drag the card to inspect it';
+  if (phase === 2) return 'Sprint down the tunnel';
+  if (phase === 3) return 'The gate is opening';
+  if (phase === 4) return 'Through the gate — the card is revealed';
+  return 'Tap to continue — drag the card to inspect it';
 }
 
 /**
@@ -171,12 +179,33 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
       shock: this.mat('#ffffff', { emissive: '#ffffff', emissiveIntensity: 1.5, opacity: 0.8 }),
     };
 
-    // Reflective obsidian stage floor, runway and glowing edge strips.
-    this.prim('Walkout stage floor', 'box', this.shared.floor, this.app.root, [0, -0.3, -6], [46, 0.6, 48]);
-    this.prim('Walkout runway', 'box', this.shared.runway, this.app.root, [0, 0.02, -6], [4.4, 0.06, 28]);
+    // Reflective obsidian stage floor, runway and glowing edge strips. The floor
+    // and runway continue behind the blast door to the reveal stage.
+    this.prim('Walkout stage floor', 'box', this.shared.floor, this.app.root, [0, -0.3, -13.5], [46, 0.6, 63]);
+    this.prim('Walkout runway', 'box', this.shared.runway, this.app.root, [0, 0.02, -11], [4.4, 0.06, 38]);
     for (const side of [-1, 1]) {
-      this.prim('Runway neon edge ' + side, 'box', this.shared.edge, this.app.root, [side * 2.16, 0.07, -6], [0.06, 0.035, 27.4]);
-      this.prim('Runway outer rail ' + side, 'box', this.shared.trim, this.app.root, [side * 2.4, 0.13, -6], [0.1, 0.16, 27]);
+      this.prim('Runway neon edge ' + side, 'box', this.shared.edge, this.app.root, [side * 2.16, 0.07, -11], [0.06, 0.035, 37.4]);
+      this.prim('Runway outer rail ' + side, 'box', this.shared.trim, this.app.root, [side * 2.4, 0.13, -11], [0.1, 0.16, 37]);
+    }
+
+    // Reveal stage behind the blast door: a lit dais, halo ring, light bars and
+    // side pylons that frame the card once the camera is through the gate.
+    const stageDark = this.mat(mixHex(theme.card.rim2, '#080b11', 0.7), { metalness: 0.7, gloss: 72 });
+    this.prim('Reveal stage dais', 'box', stageDark, this.app.root, [0, 0.18, REVEAL_Z], [11.5, 0.36, 7.2]);
+    this.prim('Reveal stage top', 'box', this.shared.runway, this.app.root, [0, 0.37, REVEAL_Z], [8.8, 0.04, 4.9]);
+    this.prim('Reveal stage front edge', 'box', this.shared.edge, this.app.root, [0, 0.385, REVEAL_Z + 2.42], [8.8, 0.05, 0.09]);
+    this.prim('Reveal stage step upper', 'box', stageDark, this.app.root, [0, 0.13, REVEAL_Z + 3.62], [6.6, 0.26, 1.1]);
+    this.prim('Reveal stage step lower', 'box', stageDark, this.app.root, [0, 0.07, REVEAL_Z + 4.44], [8.4, 0.14, 0.9]);
+    this.prim('Reveal stage back wall', 'box', stageDark, this.app.root, [0, 3.6, REVEAL_Z - 3.6], [22, 7.6, 0.5]);
+    this.prim('Reveal stage halo ring', 'torus', this.shared.edge, this.app.root, [0, 2.6, REVEAL_Z - 2.9], [8.2, 0.55, 8.2], [90, 0, 0]);
+    this.prim('Reveal stage halo core', 'torus', this.shared.trim, this.app.root, [0, 2.6, REVEAL_Z - 2.8], [6.3, 0.22, 6.3], [90, 0, 0]);
+    for (let bar = -2; bar <= 2; bar += 1) {
+      this.prim('Reveal stage light bar ' + bar, 'box', bar % 2 === 0 ? this.shared.white : this.shared.edge, this.app.root,
+        [bar * 1.15, 4.9, REVEAL_Z - 3.2], [0.14, 2.9 - Math.abs(bar) * 0.45, 0.08]);
+    }
+    for (const side of [-1, 1]) {
+      this.prim('Reveal stage pylon ' + side, 'box', this.shared.trim, this.app.root, [side * 5.2, 2.7, REVEAL_Z + 0.4], [0.6, 5.4, 0.6]);
+      this.prim('Reveal stage pylon glow ' + side, 'box', this.shared.edge, this.app.root, [side * 4.86, 2.7, REVEAL_Z + 0.4], [0.08, 5.0, 0.08]);
     }
 
     this.buildLights(theme);
@@ -229,7 +258,8 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
     this.sideLightLeft = this.addLight('Walkout side spot left', 'spot', theme.secondary, 2.4, [-7.2, 7.0, 3.4], [-40, 34, 0], 40);
     this.sideLightRight = this.addLight('Walkout side spot right', 'spot', theme.secondary, 2.4, [7.2, 7.0, 3.4], [-40, -34, 0], 40);
     this.backLight = this.addLight('Walkout tunnel backlight', 'omni', theme.primary, 2.6, [0, 4.2, -18.2], null, 18);
-    this.cardLight = this.addLight('Walkout card fill', 'omni', theme.accent, 2.0, [0, 3.4, -8.4], null, 12);
+    this.cardLight = this.addLight('Walkout card fill', 'omni', theme.accent, 2.0, [0, 3.4, REVEAL_Z + 2.6], null, 18);
+    this.revealLight = this.addLight('Walkout reveal key spot', 'spot', theme.primary, 5.0, [0, 8.8, REVEAL_Z + 4.8], [-56, 0, 0], 48);
     this.dirLight = this.addLight('Walkout rim directional', 'directional', theme.directional.color, theme.directional.intensity, [0, 6, 4], [28, 18, 0], 40);
     this.cameraLight = this.addLight('Walkout camera travelling light', 'omni', theme.primary, 1.8, [0, 4, 10], null, 16);
     this.lightTargets = {
@@ -238,6 +268,7 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
       sideRight: { color: theme.secondary, intensity: 2.4 },
       back: { color: theme.primary, intensity: 2.6 },
       card: { color: theme.accent, intensity: 2.0 },
+      reveal: { color: theme.primary, intensity: 5.0 },
       dir: { color: theme.directional.color, intensity: theme.directional.intensity },
       camera: { color: theme.primary, intensity: 1.8 },
     };
@@ -252,7 +283,7 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
       clearColor: pcColour(WALKOUT_THEMES[this.currentThemeId].sky),
     });
     this.app.root.addChild(this.camera);
-    this.camera.setPosition(0, 3.3, 9.8);
+    this.camera.setPosition(0, 3.3, CAM_START_Z);
     this.camera.lookAt(0, 2.0, 0.9);
     try {
       if (pc.TONEMAP_ACES !== undefined) {
@@ -527,19 +558,21 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
       part('shin ' + side, [side * 0.19, 0.17, 0.46 + side * 0.26], [0.15, 0.52, 0.15], [84, 0, 0]);
       part('boot ' + side, [side * 0.19, 0.1, 0.7 + side * 0.3], [0.14, 0.26, 0.12], [70, 0, 0]);
     }
-    this.athleteBaseZ = DOOR_Z + 0.7;
+    this.athleteBaseZ = DOOR_Z - 0.1;
     this.athleteRoot.setLocalPosition(0, 0, this.athleteBaseZ);
   }
 
   updateAthlete(t) {
     if (!this.athleteRoot) return;
+    // The silhouette dashes out of the open gate toward the camera, then the
+    // camera keeps going through the gate to the card reveal.
     const start = 3.85;
-    const fade = span(t, 4.86, 5.08);
+    const fade = span(t, 4.35, 4.75);
     const active = t > start && fade < 1;
     this.athleteRoot.enabled = active;
     if (!active) return;
-    const run = easeOutCubic(span(t, start, 4.86));
-    this.athleteRoot.setLocalPosition(0, Math.abs(Math.sin(t * 11)) * 0.06 * (1 - run * 0.5), lerp(this.athleteBaseZ, -13.4, run));
+    const run = easeOutCubic(span(t, start, 4.75));
+    this.athleteRoot.setLocalPosition(0, Math.abs(Math.sin(t * 11)) * 0.06 * (1 - run * 0.5), lerp(this.athleteBaseZ, DOOR_Z + 2.8, run));
     this.athleteRoot.setLocalEulerAngles(0, 0, Math.sin(t * 8) * 4);
     const scale = (0.95 + run * 0.1) * (1 - smooth(fade));
     this.athleteRoot.setLocalScale(scale, scale, scale);
@@ -1298,6 +1331,7 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
       sideRight: { color: theme.secondary, intensity: 2.4 },
       back: { color: theme.primary, intensity: 2.6 },
       card: { color: theme.accent, intensity: 2.0 },
+      reveal: { color: theme.primary, intensity: 5.0 },
       dir: { color: to.dirColor, intensity: to.dirIntensity },
       camera: { color: theme.primary, intensity: 1.8 },
     };
@@ -1319,7 +1353,7 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
     }
     // Vault lasers switch off in sequence as the camera flies past them.
     if (group.lasers.length) {
-      const passed = span(t, 1.5, 3.6) * (group.lasers.length + 0.6);
+      const passed = span(t, 1.6, 4.5) * (group.lasers.length + 0.6);
       group.lasers.forEach((laser, index) => {
         laser.enabled = index > passed;
         laser.setLocalScale(7.2 * (1 - clamp01(passed - index + 1)), 0.035, 0.035);
@@ -1347,40 +1381,36 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
     this.shake = Math.max(0, this.shake - delta * 0.85);
     const shakeX = Math.sin(t * 97) * this.shake;
     const shakeY = Math.sin(t * 71 + 1.3) * this.shake * 0.8;
-    let x = 0, y = 3.3, z = 9.8, lx = 0, ly = 2.0, lz = 0.9, fov = 45;
+    let x = 0, y = 3.3, z = CAM_START_Z, lx = 0, ly = 2.0, lz = 0.9, fov = 45;
 
     if (t < WALKOUT_TIMELINE.PACK_END) {
       // Phase 1: pack drop and crack. Slow push-in on the sealed pack.
       const u = smooth(span(t, 0, 1.8));
-      x = 0; y = 3.25 - u * 0.15; z = 9.8 - u * 1.0;
+      x = 0; y = 3.25 - u * 0.15; z = CAM_START_Z - u * 1.0;
       lx = 0; ly = 1.95; lz = 0.9; fov = 45;
     } else if (t < WALKOUT_TIMELINE.TUNNEL_END) {
       // Phase 2: punch forward down the tunnel, FOV widens 45 -> 62 degrees.
       const u = easeInOutCubic(span(t, 1.55, 3.4));
-      x = 0; y = lerp(3.1, 2.5, u); z = lerp(8.8, -6.2, u);
-      lx = 0; ly = lerp(1.95, 2.55, u); lz = lerp(0.9, -19.0, u); fov = lerp(45, 62, smooth(span(t, 1.55, 3.0)));
+      x = 0; y = lerp(3.1, 2.45, u); z = lerp(CAM_START_Z - 1.0, CAM_TUNNEL_END_Z, u);
+      lx = 0; ly = lerp(1.95, 2.5, u); lz = lerp(0.9, DOOR_Z, u); fov = lerp(45, 62, smooth(span(t, 1.55, 3.0)));
     } else if (t < WALKOUT_TIMELINE.DOOR_END) {
-      // Phase 3: door and silhouette. Camera settles facing the blast door.
-      const u = smooth(span(t, 3.4, 5.0));
-      x = 0; y = lerp(2.5, 2.3, u); z = lerp(-6.2, -5.2, u);
-      lx = 0; ly = lerp(2.55, 2.5, u); lz = lerp(-19.0, -16.5, u); fov = lerp(62, 52, u);
+      // Phase 3: keep driving toward the gate while it opens. No stop, no reset.
+      const u = easeInOutCubic(span(t, 3.4, 4.8));
+      x = 0; y = lerp(2.45, 2.42, u); z = lerp(CAM_TUNNEL_END_Z, CAM_DOOR_END_Z, u);
+      lx = 0; ly = 2.45; lz = DOOR_Z; fov = lerp(62, 50, u);
     } else if (t < WALKOUT_TIMELINE.CARD_END) {
-      // Phase 4: low-angle hero orbit around the 3D card.
-      const u = easeInOutCubic(span(t, 5.0, 6.8));
-      const angle = lerp(-42, 0, u) * DEG;
-      const radius = lerp(8.4, 7.5, u);
-      const height = lerp(2.95, 2.4, u);
-      x = CARD_POS[0] + Math.sin(angle) * radius;
-      z = CARD_POS[2] + Math.cos(angle) * radius;
-      y = height;
-      lx = CARD_POS[0]; ly = CARDPOS_LOOK_Y; lz = CARD_POS[2]; fov = lerp(52, 36, u);
+      // Phase 4: straight through the open gate to the reveal mark, looking at
+      // the card. The gate plane passes around the middle of this phase.
+      const u = easeInOutCubic(span(t, 4.8, 6.8));
+      x = 0; z = lerp(CAM_DOOR_END_Z, CAM_REVEAL_Z, u);
+      y = lerp(2.42, 2.40, u);
+      lx = 0; ly = CARDPOS_LOOK_Y; lz = lerp(DOOR_Z, CARD_POS[2], smooth(span(t, 4.7, 5.3)));
+      fov = lerp(50, 36, u);
     } else {
-      // Phase 5: showcase hover; the player drags the card to inspect it.
-      const angle = Math.sin(this.wallTime * 0.26) * 5 * DEG;
-      const radius = 7.5;
-      x = CARD_POS[0] + Math.sin(angle) * radius;
-      z = CARD_POS[2] + Math.cos(angle) * radius;
-      y = 2.42 + Math.sin(this.wallTime * 0.5) * 0.07;
+      // Phase 5: centred showcase; the player drags the card to inspect it.
+      x = Math.sin(this.wallTime * 0.26) * 0.35;
+      z = CAM_REVEAL_Z;
+      y = 2.40 + Math.sin(this.wallTime * 0.5) * 0.07;
       lx = CARD_POS[0]; ly = CARDPOS_LOOK_Y; lz = CARD_POS[2]; fov = 36;
     }
     this.camera.setPosition(x + shakeX, y + shakeY, z);
@@ -1395,39 +1425,40 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
     const damp = Math.min(1, delta * 10);
     orbit.yaw += (orbit.targetYaw - orbit.yaw) * damp;
     orbit.pitch += (orbit.targetPitch - orbit.pitch) * damp;
-    if (t < 4.86) {
+    if (t < 5.2) {
       this.cardRoot.enabled = false;
       return;
     }
     this.cardRoot.enabled = true;
-    const pop = easeOutBack(span(t, 4.9, 5.7));
-    const settle = easeOutCubic(span(t, 4.9, 6.4));
-    const scale = 0.55 + 0.45 * pop;
+    const pop = easeOutBack(span(t, 5.2, 5.95));
+    const settle = easeOutCubic(span(t, 5.2, 6.3));
+    const scale = 0.5 + 0.5 * pop;
     this.cardRoot.setLocalScale(scale, scale, scale);
     this.cardRoot.setLocalPosition(CARD_POS[0], CARD_POS[1] + Math.sin(this.wallTime * 0.9) * 0.035, CARD_POS[2]);
     if (t < WALKOUT_TIMELINE.CARD_END) {
-      this.cardRoot.setLocalEulerAngles(0, lerp(-82, 0, settle) + Math.sin(t * 2.2) * 2.5 * (1 - settle), 0);
+      // The card turns front-on to the camera. No side swing.
+      this.cardRoot.setLocalEulerAngles(0, lerp(16, 0, settle), 0);
     } else {
       this.cardRoot.setLocalEulerAngles(orbit.pitch, orbit.yaw + Math.sin(this.wallTime * 0.35) * 2.5, 0);
     }
     // Card layers materialise in order: backdrop, portrait, frame, badge, stats.
     this.cardRimMat.opacity = 1;
-    const portraitIn = easeOutCubic(span(t, 5.12, 5.6));
-    this.cardPortrait.enabled = t > 5.12;
+    const portraitIn = easeOutCubic(span(t, 5.4, 5.85));
+    this.cardPortrait.enabled = t > 5.4;
     this.cardPortrait.setLocalPosition(0, 0, lerp(-0.075, -0.012, portraitIn));
     this.cardPortrait.setLocalScale(1.44, 2.16 * Math.max(0.02, portraitIn), 0.012);
-    const badgeIn = easeOutBack(span(t, 5.7, 6.15));
-    this.badgeEntity.enabled = t > 5.7;
-    this.positionEntity.enabled = t > 5.7;
+    const badgeIn = easeOutBack(span(t, 5.9, 6.3));
+    this.badgeEntity.enabled = t > 5.9;
+    this.positionEntity.enabled = t > 5.9;
     this.badgeEntity.setLocalScale(0.42 * Math.max(0.02, badgeIn), 0.42 * Math.max(0.02, badgeIn), 0.05 + badgeIn * 0.02);
     this.positionEntity.setLocalScale(0.34 * Math.max(0.02, badgeIn), 0.13 * Math.max(0.02, badgeIn), 0.045);
-    const statsIn = smooth(span(t, 5.95, 6.5));
-    this.statsPanel.enabled = t > 5.95;
-    this.statsGlass.enabled = t > 5.95;
+    const statsIn = smooth(span(t, 6.1, 6.55));
+    this.statsPanel.enabled = t > 6.1;
+    this.statsGlass.enabled = t > 6.1;
     this.statsPanel.setLocalScale(1.3 * Math.max(0.02, statsIn), 0.32 * Math.max(0.02, statsIn), 0.012);
     this.statsGlass.setLocalScale(1.36 * Math.max(0.02, statsIn), 0.375 * Math.max(0.02, statsIn), 0.022);
     // A soft emissive flash as the card finishes materialising.
-    const flash = t > 5.0 && t < 6.4 ? Math.max(0, 1 - Math.abs(t - 5.35) / 0.55) : 0;
+    const flash = t > 5.2 && t < 6.5 ? Math.max(0, 1 - Math.abs(t - 5.55) / 0.6) : 0;
     this.cardLight.intensity = (this.lightTargets?.card?.intensity ?? 2) + flash * 5.5;
   }
 
@@ -1448,6 +1479,7 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
     apply(this.sideLightLeft, targets.sideLeft);
     apply(this.sideLightRight, targets.sideRight);
     apply(this.backLight, targets.back);
+    apply(this.revealLight, targets.reveal);
     apply(this.dirLight, targets.dir);
     apply(this.cameraLight, targets.camera);
     if (this.cardLight?.light) {
@@ -1460,7 +1492,7 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
   }
 
   // -------------------------------------------------------- public controls
-  /** HUD theme swap: morph the tunnel and restart the walkout with a new theme. */
+  /** Replay the walkout. The theme always comes from the pack or card. */
   triggerWalkout(eventTheme, playerData) {
     if (this.disposed) return;
     if (playerData) this.card = playerData;
@@ -1535,7 +1567,7 @@ export class PlayCanvasThemeWalkoutScene extends BaseWalkoutScene {
     this.impulse(0.45, 0.1);
     this.impulse(1.18, 0.28);
     this.impulse(3.55, 0.14);
-    this.impulse(5.0, 0.2);
+    this.impulse(5.8, 0.22);
     this.updateCamera(t, delta);
     this.updateLights(t, delta);
     this.updateGroup(t, delta);

@@ -7,7 +7,6 @@ import { PlayerCardGraphic } from './PlayerCardGraphic';
 import {
   PlayCanvasThemeWalkoutScene,
   WALKOUT_THEMES,
-  WALKOUT_THEME_ORDER,
   phaseCaption,
   resolveWalkoutThemeId,
 } from '../playcanvas/ThemeWalkoutScene.js';
@@ -20,8 +19,8 @@ interface PackWalkoutModalProps {
   eventTheme?: PackEventId | null;
 }
 
-// The 5-phase walkout runs for 6.8 s, then the card stays interactive for a
-// few seconds before the summary list opens by itself.
+// The walkout runs for 7 s, then the card stays interactive for a few seconds
+// before the summary list opens by itself.
 const SUMMARY_DELAY_MS = 13000;
 
 function getWalkoutLabel(tier: 'standard' | 'board' | 'walkout', card: PlayerCard, eventTheme?: PackEventId | null) {
@@ -49,14 +48,15 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
   const topCard = cards[0];
   const tier = useMemo(() => getPackRevealTier(topCard), [topCard]);
   const walkoutLabel = useMemo(() => getWalkoutLabel(tier, topCard, eventTheme), [tier, topCard, eventTheme]);
-  const initialThemeId = useMemo(
+  // The walkout theme comes from the pack: its event theme, then the best
+  // card's event, then its rarity. Players do not pick a theme.
+  const themeId = useMemo(
     () => resolveWalkoutThemeId(eventTheme || topCard?.eventId, topCard?.rarity),
     [eventTheme, topCard],
   );
   const sceneMountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<PlayCanvasThemeWalkoutScene | null>(null);
   const summaryTimerRef = useRef<number | null>(null);
-  const [themeId, setThemeId] = useState(initialThemeId);
   const [phase, setPhase] = useState(1);
   const [finished, setFinished] = useState(false);
 
@@ -73,7 +73,7 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
     const container = sceneMountRef.current;
     if (!container || !topCard) return;
     const scene = new PlayCanvasThemeWalkoutScene(container, topCard, tier, {
-      theme: initialThemeId,
+      theme: themeId,
       onPhaseChange: (next: number) => setPhase(next),
     });
     sceneRef.current = scene;
@@ -81,9 +81,9 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
       if (sceneRef.current === scene) sceneRef.current = null;
       scene.dispose();
     };
-    // The scene is built once for each opened pack; theme swaps go through triggerWalkout().
+    // The scene is built once for each opened pack.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topCard, tier]);
+  }, [topCard, tier, themeId]);
 
   useEffect(() => {
     armSummaryTimer();
@@ -112,17 +112,6 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [finished, onClose]);
 
-  // HUD theme button: morph the tunnel and replay the walkout with that event theme.
-  const handleThemeSelect = (nextThemeId: string) => {
-    if (!topCard) return;
-    soundEngine.playMenuClick();
-    setThemeId(nextThemeId);
-    setPhase(1);
-    setFinished(false);
-    sceneRef.current?.triggerWalkout(nextThemeId, topCard);
-    armSummaryTimer();
-  };
-
   if (!topCard) return null;
 
   const themeLabel = WALKOUT_THEMES[themeId]?.label ?? 'Standard';
@@ -140,39 +129,11 @@ export const PackWalkoutModal: React.FC<PackWalkoutModalProps> = ({
             {packName} · {themeLabel} · {walkoutLabel}
           </div>
           <div className="mt-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-300/80">
-            Pack drop · Tunnel · Blast door · 3D card materialisation
+            Pack crack · Tunnel sprint · Gate open · Card reveal
           </div>
         </div>
         <div className="absolute bottom-5 left-1/2 z-10 -translate-x-1/2 text-center text-xs font-semibold uppercase tracking-[0.18em] text-white/75 pointer-events-none">
           {phaseCaption(phase)}
-        </div>
-
-        {/* Floating HUD theme bar: hot-swaps all 7 walkout themes live. */}
-        <div className="absolute bottom-14 left-1/2 z-20 flex max-w-[94%] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#050914]/75 px-2.5 py-2 backdrop-blur-sm">
-          {WALKOUT_THEME_ORDER.map((id) => {
-            const theme = WALKOUT_THEMES[id];
-            const active = id === themeId;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => handleThemeSelect(id)}
-                aria-pressed={active}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider transition-colors ${
-                  active
-                    ? 'border-amber-300 bg-white/15 text-white'
-                    : 'border-white/15 bg-slate-950/60 text-slate-300 hover:border-white/40 hover:text-white'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-2.5 w-2.5 rounded-full border border-white/40"
-                  style={{ background: theme.primary, boxShadow: `0 0 8px ${theme.primary}` }}
-                />
-                {theme.chip}
-              </button>
-            );
-          })}
         </div>
 
         <button
