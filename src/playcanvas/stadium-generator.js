@@ -828,28 +828,34 @@ function createCrowdBarrier(root, mats, device) {
     createBeamBatch(device, root, 'Brushed stainless barrier spigots', brackets, 0.055, mats.structureHighlight);
 }
 
-function createWeatherLayers(root, mats, device) {
+function createWeatherLayers(root, mats, app) {
+    const device = app.graphicsDevice;
     const rain = new pc.Entity('Rain stadium surfaces');
     const snow = new pc.Entity('Winter snow stadium surfaces');
     root.addChild(rain);
     root.addChild(snow);
+
+    // Keep the rain layer almost transparent: wetness comes mainly from the
+    // grass material's specular response, not a flat blue sheet over the pitch.
     box(rain, 'Wet pitch reflective water film', [0, 0.065, 0],
         [PITCH_LENGTH + 0.2, 0.008, PITCH_WIDTH + 0.2], mats.rainFilm);
     const puddles = [
-        [-42,-25],[-32,18],[-21,-12],[-12,30],[-4,-29],[8,18],[19,-21],
-        [31,27],[43,-8],[51,22],[-50,4],[2,5],[24,-2],[-28,2],[41,8]
+        [-42, -25], [-30, 19], [-16, -12], [-3, 28], [13, -22],
+        [27, 23], [43, -8], [51, 20], [1, 4]
     ];
     puddles.forEach(([x, z], index) => {
+        const width = 0.85 + (index % 3) * 0.38;
+        const depth = 0.28 + (index % 2) * 0.12;
         sphere(rain, 'Standing rainwater pool ' + index, [x, 0.075, z],
-            [1.1 + (index % 4) * 0.45, 0.012, 0.4 + (index % 3) * 0.15], mats.puddle);
+            [width, 0.009, depth], mats.puddle);
     });
     for (const sign of [-1, 1]) {
         box(rain, 'Rain-darkened roof cladding ' + sign,
             [0, 19.85, sign * (HALF_WIDTH + 32)], [PITCH_LENGTH + 30, 0.06, 13.5], mats.wetRoof);
     }
 
-    box(snow, 'Fresh snow layer across the playing field', [0, 0.078, 0],
-        [PITCH_LENGTH + 0.2, 0.008, PITCH_WIDTH + 0.2], mats.snowFilm);
+    // Snow is now carried by the snow/grass albedo itself. Do not place the old
+    // translucent white rectangle over it or the generated snow detail disappears.
     for (const sign of [-1, 1]) {
         box(snow, 'Snow-capped long roof ' + sign,
             [0, 20.55, sign * (HALF_WIDTH + 32)], [PITCH_LENGTH + 32, 0.16, 13.2], mats.snow);
@@ -867,8 +873,53 @@ function createWeatherLayers(root, mats, device) {
     rain.enabled = false;
     snow.enabled = false;
 
+    let currentWeather = 'sunny';
+    let grassTexture = null;
+    let snowTexture = null;
+    const applyPitchTexture = () => {
+        const texture = currentWeather === 'snow' ? snowTexture : grassTexture;
+        for (const grassMaterial of [mats.grass, mats.grassAlt]) {
+            if (!grassMaterial) continue;
+            grassMaterial.diffuseMap = texture;
+            // Each mowing strip is 7.5m wide and the pitch is 80m long.
+            // Repeat the 512px texture at roughly 7.5m x 5m per tile.
+            grassMaterial.diffuseMapTiling = new pc.Vec2(1, 16);
+            grassMaterial.diffuseMapOffset = new pc.Vec2(0, 0);
+            grassMaterial.update();
+        }
+    };
+    const loadPitchTexture = (name, url, onLoad) => {
+        const asset = new pc.Asset(name, 'texture', { url });
+        asset.once('load', () => {
+            const texture = asset.resource;
+            if (!texture) return;
+            texture.addressU = pc.ADDRESS_REPEAT;
+            texture.addressV = pc.ADDRESS_REPEAT;
+            texture.minFilter = pc.FILTER_LINEAR_MIPMAP_LINEAR;
+            texture.magFilter = pc.FILTER_LINEAR;
+            texture.mipmaps = true;
+            const maxAnisotropy = Number.isFinite(device.maxAnisotropy) ? device.maxAnisotropy : 1;
+            texture.anisotropy = Math.max(1, Math.min(4, maxAnisotropy));
+            texture.upload();
+            onLoad(texture);
+        });
+        asset.once('error', (error) => {
+            console.warn('Pitch texture could not be loaded: ' + url, error);
+        });
+        app.assets.add(asset);
+        app.assets.load(asset);
+    };
+    loadPitchTexture('FC Stadium grass albedo', '/assets/textures/fc-pitch-grass.webp', (texture) => {
+        grassTexture = texture;
+        applyPitchTexture();
+    });
+    loadPitchTexture('FC Stadium snow albedo', '/assets/textures/fc-pitch-snow.webp', (texture) => {
+        snowTexture = texture;
+        applyPitchTexture();
+    });
+
     const reset = {
-        grass: '#2f8a49', grassAlt: '#247a3e', grassDark: '#1e6033',
+        grass: '#ffffff', grassAlt: '#edf4ee', grassDark: '#1e6033',
         ground: '#17252a', concourse: '#7f8c8d', roof: '#202a35',
         roofEdge: '#778492', structure: '#596675', seatBlue: '#154360',
         seatRed: '#b0171f', seatDark: '#26323d', glass: '#405d6b'
@@ -880,11 +931,12 @@ function createWeatherLayers(root, mats, device) {
         mat.update();
     };
     const setWeather = (weather) => {
+        currentWeather = weather;
         rain.enabled = weather === 'rain';
         snow.enabled = weather === 'snow';
         if (weather === 'rain') {
-            setColour(mats.grass, '#55796b', 96);
-            setColour(mats.grassAlt, '#416556', 96);
+            setColour(mats.grass, '#f5fbf8', 100);
+            setColour(mats.grassAlt, '#e7f1eb', 100);
             setColour(mats.grassDark, '#1a302b', 74);
             setColour(mats.ground, '#0b151e', 86);
             setColour(mats.concourse, '#17232d', 94);
@@ -896,9 +948,11 @@ function createWeatherLayers(root, mats, device) {
             setColour(mats.seatDark, '#17222c', 42);
             setColour(mats.glass, '#344d5d', 100);
             setColour(mats.walkoutFloor, '#162a34', 98);
+            if (mats.grass) mats.grass.specular = hex('#91aeb2');
+            if (mats.grassAlt) mats.grassAlt.specular = hex('#829fa5');
         } else if (weather === 'snow') {
-            setColour(mats.grass, '#aabfb6', 8);
-            setColour(mats.grassAlt, '#d0ddd7', 8);
+            setColour(mats.grass, '#ffffff', 12);
+            setColour(mats.grassAlt, '#f4f7f9', 12);
             setColour(mats.grassDark, '#a6bac7', 8);
             setColour(mats.ground, '#d7e3ea', 8);
             setColour(mats.concourse, '#71889a', 16);
@@ -910,15 +964,20 @@ function createWeatherLayers(root, mats, device) {
             setColour(mats.seatDark, '#8ea5b6', 26);
             setColour(mats.glass, '#bad0df', 90);
             setColour(mats.walkoutFloor, '#c4d3dd', 10);
+            if (mats.grass) mats.grass.specular = hex('#d8e5ed');
+            if (mats.grassAlt) mats.grassAlt.specular = hex('#d8e5ed');
         } else {
             for (const key of Object.keys(reset)) setColour(mats[key], reset[key], key === 'glass' ? 96 : 32);
             setColour(mats.walkoutFloor, '#253746', 28);
+            if (mats.grass) mats.grass.specular = hex('#405a43');
+            if (mats.grassAlt) mats.grassAlt.specular = hex('#405a43');
         }
+        applyPitchTexture();
+        for (const grassMaterial of [mats.grass, mats.grassAlt]) grassMaterial?.update();
     };
+    applyPitchTexture();
     return { setWeather };
 }
-
-
 function createPlayerUnit(parent, name, position, shirt, shorts, mats, device) {
     const unit = new pc.Entity(name);
     unit.setPosition(position[0], 0, position[1]);
@@ -1467,8 +1526,8 @@ export function buildStadium(app) {
         bottle: material('Translucent sports bottle', '#9ad8e7', { opacity: 0.62, shininess: 75 }),
         scoreRed: material('Substitution board red LEDs', '#ff1e00', { emissive: '#ff1e00' }),
         scoreGreen: material('Substitution board green LEDs', '#00ff66', { emissive: '#00ff66' }),
-        rainFilm: material('Wet pitch sheen', '#90b5bb', { metalness: 0.18, shininess: 100, opacity: 0.15 }),
-        puddle: material('Standing rain water', '#8eb7c0', { metalness: 0.28, shininess: 100, opacity: 0.34 }),
+        rainFilm: material('Subtle wet pitch water film', '#9bb3b7', { metalness: 0.10, shininess: 100, opacity: 0.065 }),
+        puddle: material('Shallow standing rain water', '#91b2b9', { metalness: 0.18, shininess: 100, opacity: 0.20 }),
         wetRoof: material('Rain-slick roof cladding', '#354653', { metalness: 0.6, shininess: 100 }),
         snow: material('Fresh packed snow', '#e7f0f6', { shininess: 8 }),
         snowFilm: material('Snow blanket on pitch', '#e5edf0', { shininess: 8, opacity: 0.47 }),
@@ -1536,7 +1595,7 @@ export function buildStadium(app) {
     createBroadcastProps(root, mats);
     createDugouts(root, mats, app.graphicsDevice);
     createCrowdBarrier(root, mats, app.graphicsDevice);
-    const weatherLayers = createWeatherLayers(root, mats, app.graphicsDevice);
+    const weatherLayers = createWeatherLayers(root, mats, app);
 
     let importedArena = null;
     let arenaAsset = null;
