@@ -828,8 +828,7 @@ function createCrowdBarrier(root, mats, device) {
     createBeamBatch(device, root, 'Brushed stainless barrier spigots', brackets, 0.055, mats.structureHighlight);
 }
 
-function createWeatherLayers(root, mats, app) {
-    const device = app.graphicsDevice;
+function createWeatherLayers(root, mats) {
     const rain = new pc.Entity('Rain stadium surfaces');
     const snow = new pc.Entity('Winter snow stadium surfaces');
     root.addChild(rain);
@@ -874,70 +873,8 @@ function createWeatherLayers(root, mats, app) {
     snow.enabled = false;
 
     let currentWeather = 'sunny';
-    let grassTexture = null;
-    let snowTexture = null;
-    let importedPitchMaterials = [];
-    const applyPitchTexture = () => {
-        const texture = currentWeather === 'snow' ? snowTexture : grassTexture;
-        // Keep the imported Allianz Arena pitch on the same weather texture as
-        // the procedural pitch. If an image has not loaded yet, preserve its
-        // existing material until the requested texture is ready.
-        if (!texture) return;
-        for (const grassMaterial of [mats.grass, mats.grassAlt]) {
-            if (!grassMaterial) continue;
-            grassMaterial.diffuseMap = texture;
-            // Each mowing strip is 7.5m wide and the pitch is 80m long.
-            // Repeat the 512px texture at roughly 7.5m x 5m per tile.
-            grassMaterial.diffuseMapTiling = new pc.Vec2(1, 16);
-            grassMaterial.diffuseMapOffset = new pc.Vec2(0, 0);
-            grassMaterial.update();
-        }
-        for (const pitchMaterial of importedPitchMaterials) {
-            if (!pitchMaterial) continue;
-            pitchMaterial.diffuseMap = texture;
-            // The imported stadium uses a single full-field UV layout rather
-            // than separate mowing-strip meshes.
-            pitchMaterial.diffuseMapTiling = new pc.Vec2(12, 8);
-            pitchMaterial.diffuseMapOffset = new pc.Vec2(0, 0);
-            pitchMaterial.update();
-        }
-    };
-    const setImportedPitchMaterials = (materials) => {
-        importedPitchMaterials = Array.isArray(materials) ? materials : [];
-        applyPitchTexture();
-    };
-    const loadPitchTexture = (name, url, onLoad) => {
-        const asset = new pc.Asset(name, 'texture', { url });
-        asset.once('load', () => {
-            const texture = asset.resource;
-            if (!texture) return;
-            texture.addressU = pc.ADDRESS_REPEAT;
-            texture.addressV = pc.ADDRESS_REPEAT;
-            texture.minFilter = pc.FILTER_LINEAR_MIPMAP_LINEAR;
-            texture.magFilter = pc.FILTER_LINEAR;
-            texture.mipmaps = true;
-            const maxAnisotropy = Number.isFinite(device.maxAnisotropy) ? device.maxAnisotropy : 1;
-            texture.anisotropy = Math.max(1, Math.min(4, maxAnisotropy));
-            texture.upload();
-            onLoad(texture);
-        });
-        asset.once('error', (error) => {
-            console.warn('Pitch texture could not be loaded: ' + url, error);
-        });
-        app.assets.add(asset);
-        app.assets.load(asset);
-    };
-    loadPitchTexture('FC Stadium grass albedo', '/assets/textures/fc-pitch-grass.webp', (texture) => {
-        grassTexture = texture;
-        applyPitchTexture();
-    });
-    loadPitchTexture('FC Stadium snow albedo', '/assets/textures/fc-pitch-snow.webp', (texture) => {
-        snowTexture = texture;
-        applyPitchTexture();
-    });
-
     const reset = {
-        grass: '#ffffff', grassAlt: '#edf4ee', grassDark: '#1e6033',
+        grass: '#2f8a49', grassAlt: '#247a3e', grassDark: '#1e6033',
         ground: '#17252a', concourse: '#7f8c8d', roof: '#202a35',
         roofEdge: '#778492', structure: '#596675', seatBlue: '#154360',
         seatRed: '#b0171f', seatDark: '#26323d', glass: '#405d6b'
@@ -953,8 +890,8 @@ function createWeatherLayers(root, mats, app) {
         rain.enabled = weather === 'rain';
         snow.enabled = weather === 'snow';
         if (weather === 'rain') {
-            setColour(mats.grass, '#f7fbf8', 100);
-            setColour(mats.grassAlt, '#eaf3ed', 100);
+            setColour(mats.grass, '#55796b', 96);
+            setColour(mats.grassAlt, '#416556', 96);
             setColour(mats.grassDark, '#1a302b', 74);
             setColour(mats.ground, '#0b151e', 86);
             setColour(mats.concourse, '#17232d', 94);
@@ -969,8 +906,8 @@ function createWeatherLayers(root, mats, app) {
             if (mats.grass) mats.grass.specular = hex('#91aeb2');
             if (mats.grassAlt) mats.grassAlt.specular = hex('#829fa5');
         } else if (weather === 'snow') {
-            setColour(mats.grass, '#f2f6fa', 12);
-            setColour(mats.grassAlt, '#edf3f7', 12);
+            setColour(mats.grass, '#aabfb6', 8);
+            setColour(mats.grassAlt, '#d0ddd7', 8);
             setColour(mats.grassDark, '#a6bac7', 8);
             setColour(mats.ground, '#d7e3ea', 8);
             setColour(mats.concourse, '#71889a', 16);
@@ -990,11 +927,9 @@ function createWeatherLayers(root, mats, app) {
             if (mats.grass) mats.grass.specular = hex('#405a43');
             if (mats.grassAlt) mats.grassAlt.specular = hex('#405a43');
         }
-        applyPitchTexture();
         for (const grassMaterial of [mats.grass, mats.grassAlt]) grassMaterial?.update();
     };
-    applyPitchTexture();
-    return { setWeather, setImportedPitchMaterials };
+    return { setWeather };
 }
 function createPlayerUnit(parent, name, position, shirt, shorts, mats, device) {
     const unit = new pc.Entity(name);
@@ -1613,7 +1548,7 @@ export function buildStadium(app) {
     createBroadcastProps(root, mats);
     createDugouts(root, mats, app.graphicsDevice);
     createCrowdBarrier(root, mats, app.graphicsDevice);
-    const weatherLayers = createWeatherLayers(root, mats, app);
+    const weatherLayers = createWeatherLayers(root, mats);
 
     let importedArena = null;
     let arenaAsset = null;
@@ -1659,19 +1594,6 @@ export function buildStadium(app) {
                     instance.mesh?.name === 'Football_Pitch'
                 )
             );
-            const importedPitchMaterials = [];
-            for (const instance of pitchComponent?.meshInstances || []) {
-                if (!instance.material || typeof instance.material.clone !== 'function') continue;
-                const pitchMaterial = instance.material.clone();
-                pitchMaterial.diffuse = hex('#ffffff');
-                instance.material = pitchMaterial;
-                importedPitchMaterials.push(pitchMaterial);
-            }
-            if (importedPitchMaterials.length) {
-                weatherLayers.setImportedPitchMaterials(importedPitchMaterials);
-            } else {
-                console.warn('Allianz Arena pitch material was not available for the custom weather textures.');
-            }
             let pitchMinX = Infinity, pitchMinY = Infinity, pitchMinZ = Infinity;
             let pitchMaxX = -Infinity, pitchMaxY = -Infinity, pitchMaxZ = -Infinity;
             for (const instance of pitchComponent?.meshInstances || []) {
