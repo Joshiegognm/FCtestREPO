@@ -604,10 +604,11 @@ export class PlayCanvasMatchEngine {
     unit.setLocalScale(0.70 * bodyWidth, 0.70 * bodyHeight, 0.70 * bodyWidth);
     const head = unit.findByName(name + ' head');
     if (head) {
+      // The lofted head mesh is already life-size; scale it around 1.0.
       head.setLocalScale(
-        0.35 * (0.88 + (faceSeed % 7) * 0.018),
-        0.43 * (1.02 + ((faceSeed >>> 4) % 6) * 0.025),
-        0.32 * (0.96 + ((faceSeed >>> 7) % 4) * 0.018),
+        0.88 + (faceSeed % 7) * 0.018,
+        1.02 + ((faceSeed >>> 4) % 6) * 0.025,
+        0.96 + ((faceSeed >>> 7) % 4) * 0.018,
       );
     }
     const hair = unit.findByName(name + ' hair');
@@ -627,15 +628,15 @@ export class PlayCanvasMatchEngine {
       unit.__fcAfroCurls = [];
       for (let curl = 0; curl < 18; curl += 1) {
         const angle = (curl / 18) * Math.PI * 2;
-        const radius = curl % 3 === 0 ? 0.105 : 0.078;
+        const radius = curl % 3 === 0 ? 0.135 : 0.105;
         const curlEntity = new pc.Entity(name + ' afro curl ' + curl);
         curlEntity.addComponent('render', { type: 'sphere', material: hair.render.material });
         curlEntity.setLocalPosition(
           Math.cos(angle) * radius,
-          0.13 + (curl % 4) * 0.012,
-          -0.012 + Math.sin(angle) * radius * 0.82,
+          0.225 + (curl % 4) * 0.014,
+          -0.030 + Math.sin(angle) * radius * 0.86,
         );
-        curlEntity.setLocalScale(0.078, 0.078, 0.078);
+        curlEntity.setLocalScale(0.085, 0.085, 0.085);
         headPivot.addChild(curlEntity);
         unit.__fcAfroCurls.push(curlEntity);
       }

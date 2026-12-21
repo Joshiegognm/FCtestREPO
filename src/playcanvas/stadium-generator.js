@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { animateImportedCharacter } from './player-model-pipeline.js';
+import { createPlayerBody, PLAYER_PELVIS_Y } from './player-body.js';
 import { computePlayerGait, GOAL_FRAME_RADIUS, GOAL_HEIGHT, GOAL_WIDTH, GOAL_DEPTH, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH, PITCH_LENGTH, PITCH_WIDTH } from '../engine/gameLogic';
 
 const hex = (value) => {
@@ -918,7 +919,7 @@ function createWeatherLayers(root, mats, device) {
 }
 
 
-function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
+function createPlayerUnit(parent, name, position, shirt, shorts, mats, device) {
     const unit = new pc.Entity(name);
     unit.setPosition(position[0], 0, position[1]);
     parent.addChild(unit);
@@ -932,161 +933,9 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     unit.__fcIndicators = { selected: selectedMarker, possession: possessionMarker, next: nextMarker };
     sphere(unit, name + ' player contact shadow', [0, 0.018, 0], [0.96, 0.018, 0.56], mats.playerShadow);
 
-    // Torso is split into a waist, abdomen and chest so the body has a readable
-    // athletic silhouette instead of one oversized capsule.
-    const torso = new pc.Entity(name + ' torso pivot');
-    torso.setLocalPosition(0, 1.22, 0);
-    unit.addChild(torso);
-    capsule(torso, name + ' waist / lower torso', [0, -0.16, 0], [0.58, 0.39, 0.47], shirt);
-    capsule(torso, name + ' abdomen', [0, 0.10, 0], [0.64, 0.43, 0.52], shirt);
-    capsule(torso, name + ' chest', [0, 0.47, 0], [0.78, 0.62, 0.62], shirt);
-    box(torso, name + ' lower jersey hem', [0, -0.19, 0.02], [0.66, 0.14, 0.55], mats.trim);
-    box(torso, name + ' jersey collar', [0, 0.91, 0.01], [0.34, 0.10, 0.38], mats.trim);
-    box(torso, name + ' front shirt panel', [0, 0.47, 0.317], [0.31, 0.76, 0.025], mats.trim);
-    box(torso, name + ' chest seam', [0, 0.51, 0.331], [0.72, 0.035, 0.025], mats.trim);
-
-    const neck = capsule(torso, name + ' neck', [0, 0.82, 0], [0.18, 0.24, 0.18], mats.skin);
-    sphere(torso, name + ' left clavicle', [-0.18, 0.70, 0.02], [0.22, 0.12, 0.25], shirt);
-    sphere(torso, name + ' right clavicle', [0.18, 0.70, 0.02], [0.22, 0.12, 0.25], shirt);
-
-    const headPivot = new pc.Entity(name + ' head pivot');
-    headPivot.setLocalPosition(0, 1.12, 0.02);
-    torso.addChild(headPivot);
-    sphere(headPivot, name + ' head', [0, 0.02, 0], [0.35, 0.43, 0.32], mats.skin);
-    sphere(headPivot, name + ' jaw', [0, -0.19, 0.045], [0.28, 0.22, 0.285], mats.skin);
-    sphere(headPivot, name + ' chin', [0, -0.29, 0.10], [0.17, 0.09, 0.18], mats.skin);
-    sphere(headPivot, name + ' hair', [0, 0.25, -0.035], [0.38, 0.19, 0.34], mats.hair);
-    sphere(headPivot, name + ' left ear', [-0.35, -0.02, 0], [0.075, 0.13, 0.10], mats.skin);
-    sphere(headPivot, name + ' right ear', [0.35, -0.02, 0], [0.075, 0.13, 0.10], mats.skin);
-    sphere(headPivot, name + ' left cheek', [-0.16, -0.09, 0.22], [0.12, 0.15, 0.12], mats.skin);
-    sphere(headPivot, name + ' right cheek', [0.16, -0.09, 0.22], [0.12, 0.15, 0.12], mats.skin);
-    sphere(headPivot, name + ' left eye socket', [-0.13, 0.05, 0.285], [0.085, 0.07, 0.035], mats.skin);
-    sphere(headPivot, name + ' right eye socket', [0.13, 0.05, 0.285], [0.085, 0.07, 0.035], mats.skin);
-    sphere(headPivot, name + ' left eye white', [-0.13, 0.05, 0.294], [0.067, 0.050, 0.026], mats.eyeWhite);
-    sphere(headPivot, name + ' right eye white', [0.13, 0.05, 0.294], [0.067, 0.050, 0.026], mats.eyeWhite);
-    sphere(headPivot, name + ' left eye', [-0.13, 0.05, 0.317], [0.038, 0.041, 0.022], mats.iris);
-    sphere(headPivot, name + ' right eye', [0.13, 0.05, 0.317], [0.038, 0.041, 0.022], mats.iris);
-    sphere(headPivot, name + ' left pupil', [-0.13, 0.05, 0.334], [0.018, 0.023, 0.010], mats.eye);
-    sphere(headPivot, name + ' right pupil', [0.13, 0.05, 0.334], [0.018, 0.023, 0.010], mats.eye);
-    box(headPivot, name + ' left eyebrow', [-0.13, 0.145, 0.31], [0.15, 0.035, 0.04], mats.hair);
-    box(headPivot, name + ' right eyebrow', [0.13, 0.145, 0.31], [0.15, 0.035, 0.04], mats.hair);
-    sphere(headPivot, name + ' nose bridge', [0, -0.035, 0.315], [0.065, 0.105, 0.075], mats.skin);
-    sphere(headPivot, name + ' nose tip', [0, -0.09, 0.365], [0.085, 0.055, 0.065], mats.skin);
-    sphere(headPivot, name + ' left nostril', [-0.045, -0.115, 0.402], [0.022, 0.018, 0.018], mats.eye);
-    sphere(headPivot, name + ' right nostril', [0.045, -0.115, 0.402], [0.022, 0.018, 0.018], mats.eye);
-    box(headPivot, name + ' mouth', [0, -0.205, 0.325], [0.13, 0.022, 0.025], mats.eye);
-    sphere(headPivot, name + ' upper lip', [0, -0.18, 0.347], [0.105, 0.025, 0.022], mats.skin);
-    sphere(headPivot, name + ' chin detail', [0, -0.285, 0.24], [0.12, 0.07, 0.06], mats.skin);
-    sphere(headPivot, name + ' hair fringe', [0, 0.15, 0.245], [0.24, 0.085, 0.13], mats.hair);
-    sphere(headPivot, name + ' hair volume', [0, 0.27, -0.045], [0.42, 0.27, 0.40], mats.hair);
-    // Afro curls are created on demand for cards that actually use this hairstyle.
-    capsule(headPivot, name + ' long hair back', [0, -0.10, -0.30], [0.29, 0.44, 0.20], mats.hair);
-    sphere(headPivot, name + ' left sideburn', [-0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
-    sphere(headPivot, name + ' right sideburn', [0.32, -0.04, 0.035], [0.075, 0.20, 0.12], mats.hair);
-    // Facial-hair detail is part of the main-branch likeness pass; individual
-    // player presets may enable or hide these without changing the shared rig.
-    capsule(headPivot, name + ' moustache', [0, -0.15, 0.34], [0.12, 0.045, 0.035], mats.hair);
-    capsule(headPivot, name + ' chin beard', [0, -0.27, 0.29], [0.16, 0.11, 0.07], mats.hair);
-
-    // Retain the existing name-based kit overlays so club recolouring still works.
-    box(torso, name + ' kit vertical stripe left', [-0.24, 0.47, 0.333], [0.13, 0.78, 0.035], mats.kitPattern);
-    box(torso, name + ' kit vertical stripe right', [0.24, 0.47, 0.333], [0.13, 0.78, 0.035], mats.kitPattern);
-    box(torso, name + ' kit centre stripe', [0, 0.47, 0.338], [0.15, 0.78, 0.036], mats.kitPattern);
-    box(torso, name + ' kit chest band', [0, 0.58, 0.345], [0.72, 0.20, 0.035], mats.kitPattern);
-    box(torso, name + ' kit shoulder left', [-0.31, 0.74, 0.16], [0.20, 0.27, 0.22], mats.kitPattern);
-    box(torso, name + ' kit shoulder right', [0.31, 0.74, 0.16], [0.20, 0.27, 0.22], mats.kitPattern);
-    box(torso, name + ' kit sash', [0, 0.46, 0.35], [0.16, 1.10, 0.038], mats.kitPattern, [0, 0, -24]);
-    box(torso, name + ' kit side panel left', [-0.33, 0.12, 0.02], [0.065, 0.68, 0.42], mats.kitPattern);
-    box(torso, name + ' kit side panel right', [0.33, 0.12, 0.02], [0.065, 0.68, 0.42], mats.kitPattern);
-    sphere(torso, name + ' kit badge', [-0.23, 0.66, 0.34], [0.085, 0.11, 0.045], mats.kitPattern);
-
-    box(unit, name + ' shorts', [0, 0.72, 0], [0.69, 0.42, 0.60], shorts);
-    box(unit, name + ' shorts waistband', [0, 0.94, 0], [0.66, 0.09, 0.58], mats.trim);
-
-    const makeArm = (side) => {
-        const sideName = side < 0 ? ' left' : ' right';
-        const pivot = new pc.Entity(name + sideName + ' shoulder pivot');
-        pivot.setLocalPosition(side * 0.46, 0.60, 0);
-        torso.addChild(pivot);
-        sphere(pivot, name + sideName + ' shoulder joint', [0, 0, 0], [0.23, 0.24, 0.24], mats.skin);
-        sphere(pivot, name + sideName + ' shoulder cap', [0, 0.015, 0.015], [0.25, 0.26, 0.27], shirt);
-        capsule(pivot, name + sideName + ' upper arm', [0, -0.29, 0], [0.20, 0.58, 0.21], shirt);
-        box(pivot, name + sideName + ' sleeve cuff', [0, -0.52, 0], [0.22, 0.10, 0.23], mats.trim);
-        box(pivot, name + (side < 0 ? ' kit sleeve cuff left' : ' kit sleeve cuff right'), [0, -0.52, 0.125], [0.22, 0.10, 0.04], mats.kitPattern);
-        sphere(pivot, name + sideName + ' elbow', [0, -0.59, 0], [0.145, 0.15, 0.15], mats.skin);
-
-        const forearm = new pc.Entity(name + sideName + ' forearm / elbow pivot');
-        forearm.setLocalPosition(0, -0.61, 0);
-        pivot.addChild(forearm);
-        capsule(forearm, name + sideName + ' lower arm muscle', [0, -0.18, 0], [0.17, 0.42, 0.18], mats.skin);
-        capsule(forearm, name + sideName + ' forearm', [0, -0.22, 0], [0.15, 0.38, 0.16], mats.skin);
-        sphere(forearm, name + sideName + ' wrist', [0, -0.405, 0.015], [0.115, 0.10, 0.12], mats.skin);
-        sphere(forearm, name + sideName + ' hand palm', [0, -0.49, 0.035], [0.14, 0.16, 0.105], mats.skin);
-        for (let finger = 0; finger < 4; finger += 1) {
-            capsule(forearm, name + sideName + ' finger ' + finger,
-                [(finger - 1.5) * 0.055, -0.615, 0.06],
-                [0.025, 0.095, 0.028], mats.skin);
-        }
-        capsule(forearm, name + sideName + ' thumb',
-            [side * 0.12, -0.52, 0.035], [0.035, 0.075, 0.04], mats.skin);
-        return { pivot, forearm };
-    };
-
-    const leftArmRig = makeArm(-1);
-    const rightArmRig = makeArm(1);
-
-    const makeLeg = (side) => {
-        const sideName = side < 0 ? ' left' : ' right';
-        const hip = new pc.Entity(name + sideName + ' hip / thigh pivot');
-        hip.setLocalPosition(side * 0.205, 1.08, 0);
-        unit.addChild(hip);
-        capsule(hip, name + sideName + ' thigh', [0, -0.23, 0], [0.255, 0.60, 0.27], mats.skin);
-        sphere(hip, name + sideName + ' quadriceps', [0, -0.25, 0.14], [0.20, 0.34, 0.15], mats.skin);
-        box(hip, name + sideName + ' shorts leg', [0, -0.405, 0], [0.31, 0.20, 0.33], shorts);
-
-        const shin = new pc.Entity(name + sideName + ' knee / shin pivot');
-        shin.setLocalPosition(0, -0.49, 0);
-        hip.addChild(shin);
-        sphere(shin, name + sideName + ' knee cap', [0, 0.005, 0.115], [0.16, 0.16, 0.09], mats.skin);
-        capsule(shin, name + sideName + ' calf', [0, -0.19, -0.015], [0.205, 0.43, 0.215], mats.skin);
-        capsule(shin, name + sideName + ' lower leg / shin', [0, -0.22, 0.04], [0.18, 0.42, 0.18], mats.skin);
-        box(shin, name + sideName + ' sock', [0, -0.25, 0.065], [0.245, 0.42, 0.22], mats.socks);
-        box(shin, name + sideName + ' sock cuff', [0, -0.075, 0.065], [0.25, 0.085, 0.23], mats.trim);
-
-        const foot = new pc.Entity(name + sideName + ' ankle / foot pivot');
-        foot.setLocalPosition(0, -0.48, 0.025);
-        shin.addChild(foot);
-        box(foot, name + sideName + ' boot heel', [0, -0.015, 0.015], [0.205, 0.13, 0.20], mats.boots);
-        capsule(foot, name + sideName + ' boot upper', [0, -0.025, 0.16], [0.22, 0.13, 0.30], mats.boots);
-        box(foot, name + sideName + ' boot toe', [0, -0.02, 0.30], [0.21, 0.12, 0.18], mats.boots);
-        box(foot, name + sideName + ' boot stripe', [side * 0.07, 0.055, 0.17], [0.025, 0.045, 0.28], mats.trim);
-        box(foot, name + sideName + ' boot sole', [0, -0.105, 0.16], [0.23, 0.035, 0.43], mats.bootSole);
-        for (let stud = 0; stud < 4; stud += 1) {
-            box(foot, name + sideName + ' boot stud ' + stud,
-                [stud % 2 === 0 ? -0.07 : 0.07, -0.135, 0.03 + Math.floor(stud / 2) * 0.23],
-                [0.045, 0.035, 0.055], mats.bootSole);
-        }
-        return { hip, shin, foot };
-    };
-
-    const leftLegRig = makeLeg(-1);
-    const rightLegRig = makeLeg(1);
-
-    unit.rig = {
-        torso,
-        neck,
-        head: headPivot,
-        leftArm: leftArmRig.pivot,
-        rightArm: rightArmRig.pivot,
-        leftForearm: leftArmRig.forearm,
-        rightForearm: rightArmRig.forearm,
-        leftLeg: leftLegRig.hip,
-        rightLeg: rightLegRig.hip,
-        leftShin: leftLegRig.shin,
-        rightShin: rightLegRig.shin,
-        leftFoot: leftLegRig.foot,
-        rightFoot: rightLegRig.foot,
-    };
+    // Smooth lofted anatomy: one shared mesh per body part, skinned to the
+    // existing joint pivots. Named parts keep the card appearance and LOD hooks.
+    unit.rig = createPlayerBody(unit, name, shirt, shorts, mats, device);
 
     // Slightly taller, longer-limbed fallback player; imported models are counter-scaled.
     unit.__fcProceduralScale = 0.70;
@@ -1094,120 +943,207 @@ function createPlayerUnit(parent, name, position, shirt, shorts, mats) {
     return unit;
 }
 
+function setJoint(entity, x, y, z) {
+    if (entity) entity.setLocalEulerAngles(x, y, z);
+}
+
+// Neutral standing pose with breathing, weight shift and small head movement.
+function poseIdle(rig, phase, calm = 1) {
+    const breath = Math.sin(phase * 0.55);
+    const sway = Math.sin(phase * 0.42);
+    const shift = Math.sin(phase * 0.31);
+    rig.torso.setLocalPosition(shift * 0.012 * calm, PLAYER_PELVIS_Y + breath * 0.004 * calm, 0);
+    rig.torso.setLocalEulerAngles(1.2 + breath * 0.5, 0, shift * 1.6 * calm);
+    setJoint(rig.leftLeg, 2 + shift * 1.2, -2, 1.8);
+    setJoint(rig.rightLeg, -1 - shift * 1.2, 2, -1.8);
+    setJoint(rig.leftShin, 4 + Math.max(0, shift) * 2, 0, 0);
+    setJoint(rig.rightShin, 3 + Math.max(0, -shift) * 2, 0, 0);
+    setJoint(rig.leftFoot, -3, 0, 0);
+    setJoint(rig.rightFoot, -2, 0, 0);
+    setJoint(rig.leftArm, 3 + breath * 1.2, 0, -7.5 - sway * 0.6);
+    setJoint(rig.rightArm, 2 - breath * 1.2, 0, 7.5 - sway * 0.6);
+    setJoint(rig.leftForearm, -13 - sway * 1.8, 0, 0);
+    setJoint(rig.rightForearm, -12 + sway * 1.8, 0, 0);
+    setJoint(rig.head, -0.8 + Math.sin(phase * 0.27) * 1.2, Math.sin(phase * 0.19) * 3.2, -shift * 1.1);
+}
+
+// Shared locomotion solver for walk, jog and sprint.
+function poseLocomotion(rig, phase, amount, gait, turn) {
+    const DEG = 180 / Math.PI;
+    const sprint = gait.sprintFactor;
+    const swingDeg = gait.swingRadians * DEG;
+    const leftForward = Math.max(0, swingDeg);
+    const rightForward = Math.max(0, -swingDeg);
+    const lean = (gait.torsoLeanRadians + 0.028 * sprint) * amount;
+    const leanDeg = lean * DEG;
+    const pelvisYaw = -Math.sin(phase) * (2.4 + 5.8 * sprint) * amount;
+    const pelvisRoll = -Math.sin(phase) * (1.5 + 1.6 * sprint) * amount;
+    const bodyBob = gait.strideLift * 0.55 - 0.022 * sprint * amount;
+    // Knee folds tight as each leg passes under the body on its way forward,
+    // then extends again before the foot lands. This stops the legs hanging
+    // straight at the passing pose.
+    const recoveryL = Math.pow(Math.max(0, 0.5 - 0.5 * Math.cos(phase)), 1.35);
+    const recoveryR = Math.pow(Math.max(0, 0.5 + 0.5 * Math.cos(phase)), 1.35);
+    const recoveryBend = (1.35 + 0.60 * sprint) * amount;
+
+    rig.torso.setLocalPosition(
+        -Math.sin(phase) * 0.016 * amount * (1 - sprint * 0.35),
+        PLAYER_PELVIS_Y + bodyBob,
+        0,
+    );
+    rig.torso.setLocalEulerAngles(leanDeg, pelvisYaw, -turn * DEG + pelvisRoll);
+
+    const hipLift = 1.4 * sprint * Math.abs(Math.cos(phase)) * amount;
+    setJoint(rig.leftLeg, swingDeg + hipLift, -3 - 2 * sprint, 1.6);
+    setJoint(rig.rightLeg, -swingDeg + hipLift, 3 + 2 * sprint, -1.6);
+    setJoint(rig.leftShin, (gait.leftKneeRadians * DEG) + recoveryL * recoveryBend * DEG, 0, 0);
+    setJoint(rig.rightShin, (gait.rightKneeRadians * DEG) + recoveryR * recoveryBend * DEG, 0, 0);
+    const ankleL = amount * ((9 + 11 * sprint) * Math.sin(phase - 0.35) + 3);
+    const ankleR = amount * ((9 + 11 * sprint) * Math.sin(phase + Math.PI - 0.35) + 3);
+    setJoint(rig.leftFoot, ankleL, 0, 0);
+    setJoint(rig.rightFoot, ankleR, 0, 0);
+
+    const armDrive = swingDeg * (0.80 + 0.10 * sprint);
+    const armOut = 7 + 3.5 * sprint;
+    setJoint(rig.leftArm, -armDrive + leanDeg * 0.25 - 3, 2 * sprint, -armOut);
+    setJoint(rig.rightArm, armDrive + leanDeg * 0.25 - 3, -2 * sprint, armOut);
+    setJoint(rig.leftForearm, -(28 + 44 * sprint + leftForward * 0.55 + amount * 5), 0, 0);
+    setJoint(rig.rightForearm, -(28 + 44 * sprint + rightForward * 0.55 + amount * 5), 0, 0);
+
+    // Head stays level and looks down the pitch while the torso leans and twists.
+    setJoint(
+        rig.head,
+        -leanDeg * 0.72 + Math.sin(phase * 2) * 1.1 * amount,
+        -pelvisYaw * 0.9,
+        -pelvisRoll * 0.75 + turn * DEG * 0.65,
+    );
+}
+
 export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', direction = 1, kickData = {}) {
     if (animateImportedCharacter(unit, phase, intensity, action, direction, kickData)) return;
-    if (!unit?.rig) return;
+    const rig = unit?.rig;
+    if (!rig) return;
     const amount = Math.max(0, Math.min(1, intensity));
-    if (action !== 'kick') {
-        unit.rig.leftFoot?.setLocalEulerAngles(0, 0, 0);
-        unit.rig.rightFoot?.setLocalEulerAngles(0, 0, 0);
-    }
+    const DEG = 180 / Math.PI;
+    const turn = Math.max(-0.25, Math.min(0.25, unit.__turnRate || 0));
     // Use actual ground speed so jogging, sprinting and deceleration have distinct
-    // foot cadence and hip swing, matching the Three.js source gait.
+    // foot cadence, hip swing, lean and arm drive.
     const groundSpeed = Number.isFinite(kickData.speed)
         ? Math.max(0, kickData.speed)
-        : amount * 7;
+        : amount * 7.4;
     const gait = computePlayerGait(groundSpeed, phase);
-    const toDegrees = 180 / Math.PI;
-    const swing = gait.swingRadians * toDegrees;
-    const counterSwing = -swing;
-    const kneeLeft = gait.leftKneeRadians * toDegrees;
-    const kneeRight = gait.rightKneeRadians * toDegrees;
 
-    if (action === 'walkout') {
-        const stride = Math.sin(phase) * amount * 13;
-        const counter = -stride;
-        const liftLeft = Math.max(0, Math.sin(phase + 0.45)) * amount * 17;
-        const liftRight = Math.max(0, Math.sin(phase + Math.PI + 0.45)) * amount * 17;
-        unit.rig.leftLeg.setLocalEulerAngles(stride, 0, 0);
-        unit.rig.rightLeg.setLocalEulerAngles(counter, 0, 0);
-        unit.rig.leftShin.setLocalEulerAngles(liftLeft, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(liftRight, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(-stride * 0.46 - 5, 0, -5);
-        unit.rig.rightArm.setLocalEulerAngles(-counter * 0.46 - 5, 0, 5);
-        unit.rig.leftForearm.setLocalEulerAngles(-12, 0, 0);
-        unit.rig.rightForearm.setLocalEulerAngles(-12, 0, 0);
-        unit.rig.torso.setLocalPosition(0, 1.30 + Math.abs(Math.sin(phase * 2)) * amount * 0.025, 0);
-        unit.rig.torso.setLocalEulerAngles(-1.5, 0, Math.sin(phase * 0.5) * 1.2);
-        unit.rig.head.setLocalEulerAngles(Math.sin(phase * 0.35) * 2, Math.sin(phase * 0.2) * 3, 0);
+    if (action === 'idle' || action === 'lineup') {
+        poseIdle(rig, action === 'lineup' ? phase * 0.55 : phase, action === 'lineup' ? 0.9 : 1);
         return;
     }
 
-    if (action === 'lineup') {
-        const weightShift = Math.sin(phase * 0.8) * 2.2;
-        unit.rig.leftLeg.setLocalEulerAngles(weightShift, 0, 0);
-        unit.rig.rightLeg.setLocalEulerAngles(-weightShift, 0, 0);
-        unit.rig.leftShin.setLocalEulerAngles(2, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(2, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(2, 0, -3);
-        unit.rig.rightArm.setLocalEulerAngles(2, 0, 3);
-        unit.rig.leftForearm.setLocalEulerAngles(-8, 0, 0);
-        unit.rig.rightForearm.setLocalEulerAngles(-8, 0, 0);
-        unit.rig.torso.setLocalPosition(0, 1.30, 0);
-        unit.rig.torso.setLocalEulerAngles(0, 0, 0);
-        unit.rig.head.setLocalEulerAngles(Math.sin(phase * 0.28) * 1.5, Math.sin(phase * 0.19) * 2.5, 0);
+    if (action === 'run' || action === 'walk' || action === 'jog' || action === 'sprint') {
+        if (amount <= 0.16) {
+            poseIdle(rig, phase * 0.2 + 1.3, 0.8);
+            return;
+        }
+        poseLocomotion(rig, phase, amount, gait, turn);
+        return;
+    }
+
+    if (action === 'walkout') {
+        const stride = Math.sin(phase) * amount * 21;
+        const counter = -stride;
+        const liftLeft = Math.max(0, Math.sin(phase + 0.55)) * amount * 34;
+        const liftRight = Math.max(0, Math.sin(phase + Math.PI + 0.55)) * amount * 34;
+        const bob = Math.abs(Math.cos(phase)) * amount * 0.022;
+        const sway = Math.sin(phase) * amount;
+        rig.torso.setLocalPosition(sway * 0.010, PLAYER_PELVIS_Y - 0.006 + bob, 0);
+        rig.torso.setLocalEulerAngles(2.2, -sway * 4.2, sway * 1.8);
+        setJoint(rig.leftLeg, stride, -2, 1.6);
+        setJoint(rig.rightLeg, counter, 2, -1.6);
+        setJoint(rig.leftShin, liftLeft, 0, 0);
+        setJoint(rig.rightShin, liftRight, 0, 0);
+        const ankleLeft = (Math.sin(phase - 0.45) * 16 + 4) * amount;
+        const ankleRight = (Math.sin(phase + Math.PI - 0.45) * 16 + 4) * amount;
+        setJoint(rig.leftFoot, ankleLeft, 0, 0);
+        setJoint(rig.rightFoot, ankleRight, 0, 0);
+        setJoint(rig.leftArm, -stride * 0.62 - 3, 0, -7);
+        setJoint(rig.rightArm, -counter * 0.62 - 3, 0, 7);
+        setJoint(rig.leftForearm, -18 - Math.max(0, stride) * 0.3, 0, 0);
+        setJoint(rig.rightForearm, -18 - Math.max(0, -stride) * 0.3, 0, 0);
+        setJoint(rig.head, -1.2, sway * 1.2 + Math.sin(phase * 0.25) * 2.5, -sway * 1.3);
         return;
     }
 
     if (action === 'celebrate') {
         const style = unit.name.length % 3;
-        unit.rig.leftLeg.setLocalEulerAngles(-8 + Math.sin(phase * 1.7) * 12, 0, 0);
-        unit.rig.rightLeg.setLocalEulerAngles(8 - Math.sin(phase * 1.7) * 12, 0, 0);
-        unit.rig.leftShin.setLocalEulerAngles(12, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(12, 0, 0);
+        const bounce = Math.abs(Math.sin(phase * 1.6));
+        const sway = Math.sin(phase * 1.3);
+        rig.torso.setLocalPosition(0, PLAYER_PELVIS_Y + bounce * 0.15, 0);
+        rig.torso.setLocalEulerAngles(-7, Math.sin(phase * 0.65) * 7, sway * 5);
+        setJoint(rig.leftLeg, -9 + sway * 13, -4, 2);
+        setJoint(rig.rightLeg, 9 - sway * 13, 4, -2);
+        setJoint(rig.leftShin, 14 + bounce * 20, 0, 0);
+        setJoint(rig.rightShin, 14 + bounce * 20, 0, 0);
+        setJoint(rig.leftFoot, 8, 0, 0);
+        setJoint(rig.rightFoot, 8, 0, 0);
         if (style === 0) {
-            unit.rig.leftArm.setLocalEulerAngles(-75 + Math.sin(phase * 1.3) * 10, 0, -22);
-            unit.rig.rightArm.setLocalEulerAngles(75 - Math.sin(phase * 1.3) * 10, 0, 22);
-            unit.rig.leftForearm.setLocalEulerAngles(-35, 0, 0);
-            unit.rig.rightForearm.setLocalEulerAngles(-35, 0, 0);
+            setJoint(rig.leftArm, -78 + sway * 9, 0, -24);
+            setJoint(rig.rightArm, 78 - sway * 9, 0, 24);
+            setJoint(rig.leftForearm, -34, 0, 0);
+            setJoint(rig.rightForearm, -34, 0, 0);
         } else if (style === 1) {
-            unit.rig.leftArm.setLocalEulerAngles(-92, 0, -54 + Math.sin(phase) * 8);
-            unit.rig.rightArm.setLocalEulerAngles(-92, 0, 54 - Math.sin(phase) * 8);
-            unit.rig.leftForearm.setLocalEulerAngles(-18, 0, 0);
-            unit.rig.rightForearm.setLocalEulerAngles(-18, 0, 0);
+            setJoint(rig.leftArm, -96, 0, -58 + sway * 9);
+            setJoint(rig.rightArm, -96, 0, 58 - sway * 9);
+            setJoint(rig.leftForearm, -16, 0, 0);
+            setJoint(rig.rightForearm, -16, 0, 0);
         } else {
-            unit.rig.leftArm.setLocalEulerAngles(-78, 0, -18);
-            unit.rig.rightArm.setLocalEulerAngles(-30, 0, 20);
-            unit.rig.leftForearm.setLocalEulerAngles(-28, 0, 0);
-            unit.rig.rightForearm.setLocalEulerAngles(-62 + Math.sin(phase) * 10, 0, 0);
+            setJoint(rig.leftArm, -80, 0, -18);
+            setJoint(rig.rightArm, -32, 0, 22);
+            setJoint(rig.leftForearm, -28, 0, 0);
+            setJoint(rig.rightForearm, -62 + Math.sin(phase) * 10, 0, 0);
         }
-        unit.rig.torso.setLocalPosition(0, 1.34 + Math.abs(Math.sin(phase * 2)) * 0.16, 0);
-        unit.rig.torso.setLocalEulerAngles(-8, 0, Math.sin(phase * 0.7) * 5);
+        setJoint(rig.head, -6, Math.sin(phase * 0.8) * 8, -sway * 4);
         return;
     }
 
     if (action === 'disappoint') {
-        unit.rig.leftLeg.setLocalEulerAngles(Math.sin(phase) * 8, 0, 0);
-        unit.rig.rightLeg.setLocalEulerAngles(-Math.sin(phase) * 8, 0, 0);
-        unit.rig.leftShin.setLocalEulerAngles(8, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(8, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(12, 0, -8);
-        unit.rig.rightArm.setLocalEulerAngles(12, 0, 8);
-        unit.rig.leftForearm.setLocalEulerAngles(-15, 0, 0);
-        unit.rig.rightForearm.setLocalEulerAngles(-15, 0, 0);
-        unit.rig.torso.setLocalPosition(0, 1.24, 0);
-        unit.rig.torso.setLocalEulerAngles(20, 0, 0);
+        const slump = Math.sin(phase) * 1.5;
+        rig.torso.setLocalPosition(0, PLAYER_PELVIS_Y - 0.035, 0);
+        rig.torso.setLocalEulerAngles(16 + slump * 0.4, 0, slump * 0.8);
+        setJoint(rig.leftLeg, Math.sin(phase) * 6, -3, 2.5);
+        setJoint(rig.rightLeg, -Math.sin(phase) * 6, 3, -2.5);
+        setJoint(rig.leftShin, 9, 0, 0);
+        setJoint(rig.rightShin, 9, 0, 0);
+        setJoint(rig.leftFoot, -6, 0, 0);
+        setJoint(rig.rightFoot, -6, 0, 0);
+        setJoint(rig.leftArm, 14, 0, -8);
+        setJoint(rig.rightArm, 14, 0, 8);
+        setJoint(rig.leftForearm, -16, 0, 0);
+        setJoint(rig.rightForearm, -16, 0, 0);
+        setJoint(rig.head, 12, Math.sin(phase * 0.5) * 4, 0);
         return;
     }
+
     if (action === 'dive') {
         const diveProgress = Math.max(0, Math.min(1, kickData.progress ?? phase));
         const diveEnvelope = Math.sin(Math.PI * diveProgress);
         const side = direction < 0 ? -1 : 1;
         const forward = kickData.diveForward < 0 ? -1 : 1;
-        unit.rig.torso.setLocalPosition(0, 1.12, 0);
-        unit.rig.torso.setLocalEulerAngles(
-            -9.2 * forward - diveEnvelope * 6.9,
+        rig.torso.setLocalPosition(0, PLAYER_PELVIS_Y - 0.21, 0);
+        rig.torso.setLocalEulerAngles(
+            4 + 8 * forward - diveEnvelope * 6.9,
             0,
-            -side * (10.3 + diveEnvelope * 52.7)
+            -side * (10.3 + diveEnvelope * 52.7),
         );
-        unit.rig.leftArm.setLocalEulerAngles(-44.7, 0, -side * (52.7 + diveEnvelope * 6.9));
-        unit.rig.rightArm.setLocalEulerAngles(-44.7, 0, side * (52.7 + diveEnvelope * 6.9));
-        unit.rig.leftForearm.setLocalEulerAngles(-43.5 - diveEnvelope * 11.5, 0, 0);
-        unit.rig.rightForearm.setLocalEulerAngles(-43.5 - diveEnvelope * 11.5, 0, 0);
-        unit.rig.leftLeg.setLocalEulerAngles(18.3 + diveEnvelope * 27.5, 0, -side * 10.3);
-        unit.rig.rightLeg.setLocalEulerAngles(-14.9 - diveEnvelope * 20.1, 0, -side * 10.3);
-        unit.rig.leftShin.setLocalEulerAngles(29.8 + diveEnvelope * 9.2, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(19.5 + diveEnvelope * 12.6, 0, 0);
+        setJoint(rig.leftArm, -44.7, 0, -side * (52.7 + diveEnvelope * 6.9));
+        setJoint(rig.rightArm, -44.7, 0, side * (52.7 + diveEnvelope * 6.9));
+        setJoint(rig.leftForearm, -43.5 - diveEnvelope * 11.5, 0, 0);
+        setJoint(rig.rightForearm, -43.5 - diveEnvelope * 11.5, 0, 0);
+        setJoint(rig.leftLeg, 18.3 + diveEnvelope * 27.5, 0, -side * 6);
+        setJoint(rig.rightLeg, -14.9 - diveEnvelope * 20.1, 0, -side * 6);
+        setJoint(rig.leftShin, 29.8 + diveEnvelope * 9.2, 0, 0);
+        setJoint(rig.rightShin, 19.5 + diveEnvelope * 12.6, 0, 0);
+        setJoint(rig.leftFoot, 14, 0, 0);
+        setJoint(rig.rightFoot, 14, 0, 0);
+        setJoint(rig.head, -8 - diveEnvelope * 6, 0, side * (8 + diveEnvelope * 10));
         return;
     }
 
@@ -1222,140 +1158,127 @@ export function animatePlayerUnit(unit, phase, intensity = 0, action = 'run', di
         const kickAngle = -18 - 70 * windUp * powerScale + 40 * followThrough * powerScale;
         const plantAngle = 12 + 12 * windUp;
         const kickKnee = 14 + 34 * windUp + 20 * followThrough;
-        const plantLeg = kickingFoot > 0 ? unit.rig.leftLeg : unit.rig.rightLeg;
-        const swingLeg = kickingFoot > 0 ? unit.rig.rightLeg : unit.rig.leftLeg;
-        const plantShin = kickingFoot > 0 ? unit.rig.leftShin : unit.rig.rightShin;
-        const swingShin = kickingFoot > 0 ? unit.rig.rightShin : unit.rig.leftShin;
-        plantLeg.setLocalEulerAngles(plantAngle, 0, 0);
-        swingLeg.setLocalEulerAngles(kickAngle, 0, 0);
-        plantShin.setLocalEulerAngles(8 + windUp * 10, 0, 0);
-        swingShin.setLocalEulerAngles(kickKnee, 0, 0);
-        const swingFoot = kickingFoot > 0 ? unit.rig.rightFoot : unit.rig.leftFoot;
-        const plantFoot = kickingFoot > 0 ? unit.rig.leftFoot : unit.rig.rightFoot;
-        swingFoot?.setLocalEulerAngles(-10 - followThrough * 28 + windUp * 12, 0, 0);
-        plantFoot?.setLocalEulerAngles(5, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(-28 - windUp * 12, 0, -24);
-        unit.rig.rightArm.setLocalEulerAngles(-28 - windUp * 12, 0, 24);
-        unit.rig.leftForearm.setLocalEulerAngles(-14, 0, 0);
-        unit.rig.rightForearm.setLocalEulerAngles(-14, 0, 0);
-        unit.rig.torso.setLocalPosition(0, 1.30 + windUp * 0.035, 0);
-        unit.rig.torso.setLocalEulerAngles(-5 - windUp * 7 + followThrough * 10, 0, kickingFoot * (8 + windUp * 6));
+        const plantLeg = kickingFoot > 0 ? rig.leftLeg : rig.rightLeg;
+        const swingLeg = kickingFoot > 0 ? rig.rightLeg : rig.leftLeg;
+        const plantShin = kickingFoot > 0 ? rig.leftShin : rig.rightShin;
+        const swingShin = kickingFoot > 0 ? rig.rightShin : rig.leftShin;
+        setJoint(plantLeg, plantAngle, 0, -kickingFoot * 2);
+        setJoint(swingLeg, kickAngle, 0, kickingFoot * 4);
+        setJoint(plantShin, 8 + windUp * 10, 0, 0);
+        setJoint(swingShin, kickKnee, 0, 0);
+        const swingFoot = kickingFoot > 0 ? rig.rightFoot : rig.leftFoot;
+        const plantFoot = kickingFoot > 0 ? rig.leftFoot : rig.rightFoot;
+        setJoint(swingFoot, -10 - followThrough * 28 + windUp * 12, 0, 0);
+        setJoint(plantFoot, 5, 0, 0);
+        setJoint(rig.leftArm, -28 - windUp * 12, 0, -24);
+        setJoint(rig.rightArm, -28 - windUp * 12, 0, 24);
+        setJoint(rig.leftForearm, -22 - windUp * 10, 0, 0);
+        setJoint(rig.rightForearm, -22 - windUp * 10, 0, 0);
+        rig.torso.setLocalPosition(0, PLAYER_PELVIS_Y - 0.03 + windUp * 0.02, 0);
+        rig.torso.setLocalEulerAngles(4 + windUp * 6 - followThrough * 5, kickingFoot * -10 * windUp, kickingFoot * (8 + windUp * 6));
+        setJoint(rig.head, -2 - windUp * 4, kickingFoot * 8 * windUp, -kickingFoot * (4 + windUp * 3));
         return;
     }
 
     if (action === 'tackle') {
-        unit.rig.torso.setLocalPosition(0, 1.12, 0);
-        unit.rig.torso.setLocalEulerAngles(0, 0, 17);
-        unit.rig.leftLeg.setLocalEulerAngles(-52 + Math.sin(phase) * 5, 0, 0);
-        unit.rig.rightLeg.setLocalEulerAngles(18, 0, 0);
-        unit.rig.leftShin.setLocalEulerAngles(18, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(48, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(-42, 0, -34);
-        unit.rig.rightArm.setLocalEulerAngles(-42, 0, 34);
+        const lunge = Math.sin(phase) * 3;
+        rig.torso.setLocalPosition(0, PLAYER_PELVIS_Y - 0.21, 0);
+        rig.torso.setLocalEulerAngles(14, lunge, 17);
+        setJoint(rig.leftLeg, -52 + lunge, 0, 4);
+        setJoint(rig.rightLeg, 18, 0, -6);
+        setJoint(rig.leftShin, 18 + lunge, 0, 0);
+        setJoint(rig.rightShin, 48, 0, 0);
+        setJoint(rig.leftFoot, 10, 0, 0);
+        setJoint(rig.rightFoot, 18, 0, 0);
+        setJoint(rig.leftArm, -42, 0, -34);
+        setJoint(rig.rightArm, -42, 0, 34);
+        setJoint(rig.leftForearm, -48, 0, 0);
+        setJoint(rig.rightForearm, -48, 0, 0);
+        setJoint(rig.head, -10, -lunge, -12);
         return;
     }
 
     if (action === 'stumble') {
-        unit.rig.torso.setLocalPosition(0, 1.20, 0);
-        unit.rig.torso.setLocalEulerAngles(18, 0, Math.sin(phase) * 18);
-        unit.rig.leftLeg.setLocalEulerAngles(Math.sin(phase) * 22, 0, -8);
-        unit.rig.rightLeg.setLocalEulerAngles(-Math.sin(phase) * 22, 0, 8);
-        unit.rig.leftShin.setLocalEulerAngles(34, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(28, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(-35, 0, -40);
-        unit.rig.rightArm.setLocalEulerAngles(-35, 0, 40);
-        unit.rig.leftForearm.setLocalEulerAngles(-52, 0, 0);
-        unit.rig.rightForearm.setLocalEulerAngles(-52, 0, 0);
+        const wobble = Math.sin(phase);
+        rig.torso.setLocalPosition(0, PLAYER_PELVIS_Y - 0.10, 0);
+        rig.torso.setLocalEulerAngles(16, wobble * 6, wobble * 16);
+        setJoint(rig.leftLeg, wobble * 24 + 6, -3, -6);
+        setJoint(rig.rightLeg, -wobble * 24 + 4, 3, 6);
+        setJoint(rig.leftShin, 34 + Math.max(0, wobble) * 12, 0, 0);
+        setJoint(rig.rightShin, 28 + Math.max(0, -wobble) * 12, 0, 0);
+        setJoint(rig.leftFoot, -8, 0, 0);
+        setJoint(rig.rightFoot, -8, 0, 0);
+        setJoint(rig.leftArm, -35, 0, -40);
+        setJoint(rig.rightArm, -35, 0, 40);
+        setJoint(rig.leftForearm, -52, 0, 0);
+        setJoint(rig.rightForearm, -52, 0, 0);
+        setJoint(rig.head, -8, -wobble * 8, -wobble * 10);
         return;
     }
 
     if (action === 'shield') {
-        unit.rig.torso.setLocalPosition(0, 1.24, 0);
-        unit.rig.torso.setLocalEulerAngles(10, 0, Math.sin(phase) * 3);
-        unit.rig.leftLeg.setLocalEulerAngles(12, 0, 0);
-        unit.rig.rightLeg.setLocalEulerAngles(12, 0, 0);
-        unit.rig.leftShin.setLocalEulerAngles(8, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(8, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(-42, 0, -34);
-        unit.rig.rightArm.setLocalEulerAngles(-42, 0, 34);
-        unit.rig.leftForearm.setLocalEulerAngles(-62, 0, 0);
-        unit.rig.rightForearm.setLocalEulerAngles(-62, 0, 0);
+        const brace = Math.sin(phase);
+        rig.torso.setLocalPosition(0, PLAYER_PELVIS_Y - 0.06, 0);
+        rig.torso.setLocalEulerAngles(11, brace * 2, brace * 2.5);
+        setJoint(rig.leftLeg, 14, -6, 2);
+        setJoint(rig.rightLeg, 12, 6, -2);
+        setJoint(rig.leftShin, 14, 0, 0);
+        setJoint(rig.rightShin, 12, 0, 0);
+        setJoint(rig.leftFoot, -6, 0, 0);
+        setJoint(rig.rightFoot, -6, 0, 0);
+        setJoint(rig.leftArm, -42, 0, -34);
+        setJoint(rig.rightArm, -42, 0, 34);
+        setJoint(rig.leftForearm, -62, 0, 0);
+        setJoint(rig.rightForearm, -62, 0, 0);
+        setJoint(rig.head, -7, brace * 3, 0);
         return;
     }
 
     if (action === 'dribble') {
         // Compact, alternating touches keep the boots active around the ball while
         // the torso leans into direction changes instead of using a generic sprint.
-        const turnLean = Math.max(-0.2, Math.min(0.2, unit.__turnRate || 0));
-        const touchBeatLeft = Math.max(0, Math.sin(phase * 2.0 + 0.55));
-        const touchBeatRight = Math.max(0, Math.sin(phase * 2.0 + Math.PI + 0.55));
-        const dribbleSwing = swing * 0.78;
-        unit.rig.leftLeg.setLocalEulerAngles(dribbleSwing, 0, -turnLean * toDegrees * 0.22);
-        unit.rig.rightLeg.setLocalEulerAngles(-dribbleSwing, 0, turnLean * toDegrees * 0.22);
-        unit.rig.leftShin.setLocalEulerAngles(kneeLeft * 0.82 + touchBeatLeft * 9, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(kneeRight * 0.82 + touchBeatRight * 9, 0, 0);
-        unit.rig.leftFoot?.setLocalEulerAngles(-touchBeatLeft * 9, 0, 0);
-        unit.rig.rightFoot?.setLocalEulerAngles(-touchBeatRight * 9, 0, 0);
-        const armSwing = dribbleSwing * 0.68;
-        unit.rig.leftArm.setLocalEulerAngles(-armSwing - 4, 0, -8 - turnLean * 18);
-        unit.rig.rightArm.setLocalEulerAngles(armSwing - 4, 0, 8 - turnLean * 18);
-        unit.rig.leftForearm.setLocalEulerAngles(-25, 0, 0);
-        unit.rig.rightForearm.setLocalEulerAngles(-25, 0, 0);
-        unit.rig.torso.setLocalPosition(0, 1.28 + gait.strideLift * 0.28, 0);
-        unit.rig.torso.setLocalEulerAngles(
-            -gait.torsoLeanRadians * toDegrees * 0.78,
-            0,
-            -turnLean * toDegrees
+        const leftTap = Math.max(0, Math.sin(phase * 2.0 + 0.55));
+        const rightTap = Math.max(0, Math.sin(phase * 2.0 + Math.PI + 0.55));
+        poseLocomotion(rig, phase, Math.max(amount, 0.55), gait, 0);
+        const swingDeg = gait.swingRadians * DEG;
+        setJoint(rig.leftLeg, swingDeg * 0.82 - leftTap * 10 * amount, -5 - turn * 14, 1.6);
+        setJoint(rig.rightLeg, -swingDeg * 0.82 - rightTap * 10 * amount, 5 - turn * 14, -1.6);
+        setJoint(rig.leftShin, (gait.leftKneeRadians * DEG) * 0.85 + leftTap * 16 * amount, 0, 0);
+        setJoint(rig.rightShin, (gait.rightKneeRadians * DEG) * 0.85 + rightTap * 16 * amount, 0, 0);
+        setJoint(rig.leftFoot, -leftTap * 14 * amount, 0, 0);
+        setJoint(rig.rightFoot, -rightTap * 14 * amount, 0, 0);
+        setJoint(rig.leftArm, -swingDeg * 0.42 - 10, 0, -14 - turn * 22);
+        setJoint(rig.rightArm, swingDeg * 0.42 - 10, 0, 14 - turn * 22);
+        setJoint(rig.leftForearm, -42, 0, 0);
+        setJoint(rig.rightForearm, -42, 0, 0);
+        rig.torso.setLocalEulerAngles(
+            gait.torsoLeanRadians * DEG * 0.72 + 4,
+            -Math.sin(phase) * 4.5 * amount,
+            -turn * DEG * 1.15,
         );
-        unit.rig.head.setLocalEulerAngles(
-            gait.torsoLeanRadians * 0.25 * toDegrees,
-            Math.sin(phase * 0.42) * 2.1,
-            turnLean * toDegrees * 0.32
-        );
+        setJoint(rig.head, -gait.torsoLeanRadians * DEG * 0.55 - 3, Math.sin(phase * 0.42) * 3, turn * DEG * 0.5);
         return;
     }
 
     if (action === 'skill') {
-        unit.rig.torso.setLocalPosition(0, 1.34, 0);
-        unit.rig.torso.setLocalEulerAngles(0, Math.sin(phase * 0.5) * 14, Math.sin(phase) * 8);
-        unit.rig.leftLeg.setLocalEulerAngles(Math.sin(phase * 1.7) * 36, 0, -7);
-        unit.rig.rightLeg.setLocalEulerAngles(-Math.sin(phase * 1.7) * 36, 0, 7);
-        unit.rig.leftShin.setLocalEulerAngles(14 + Math.max(0, Math.sin(phase)) * 20, 0, 0);
-        unit.rig.rightShin.setLocalEulerAngles(14 + Math.max(0, -Math.sin(phase)) * 20, 0, 0);
-        unit.rig.leftArm.setLocalEulerAngles(-30, 0, -28);
-        unit.rig.rightArm.setLocalEulerAngles(30, 0, 28);
+        const spin = Math.sin(phase);
+        rig.torso.setLocalPosition(0, PLAYER_PELVIS_Y + Math.abs(spin) * 0.015, 0);
+        rig.torso.setLocalEulerAngles(3, Math.sin(phase * 0.5) * 16, spin * 8);
+        setJoint(rig.leftLeg, Math.sin(phase * 1.7) * 38, -4, 2);
+        setJoint(rig.rightLeg, -Math.sin(phase * 1.7) * 38, 4, -2);
+        setJoint(rig.leftShin, 14 + Math.max(0, Math.sin(phase)) * 24, 0, 0);
+        setJoint(rig.rightShin, 14 + Math.max(0, -Math.sin(phase)) * 24, 0, 0);
+        setJoint(rig.leftFoot, -Math.sin(phase * 1.7) * 12, 0, 0);
+        setJoint(rig.rightFoot, Math.sin(phase * 1.7) * 12, 0, 0);
+        setJoint(rig.leftArm, -32, 0, -30);
+        setJoint(rig.rightArm, 26, 0, 30);
+        setJoint(rig.leftForearm, -38, 0, 0);
+        setJoint(rig.rightForearm, -30, 0, 0);
+        setJoint(rig.head, -2, Math.sin(phase * 0.5) * -10, spin * -5);
         return;
     }
 
-    const runCycle = phase;
-    const leftFlight = Math.max(0, Math.sin(runCycle + 0.28));
-    const rightFlight = Math.max(0, Math.sin(runCycle + Math.PI + 0.28));
-    const bodyBob = gait.strideLift * 0.45;
-    unit.rig.torso.setLocalEulerAngles(
-        -gait.torsoLeanRadians * toDegrees,
-        0,
-        -(unit.__turnRate || 0) * toDegrees
-    );
-    unit.rig.leftLeg.setLocalEulerAngles(swing, 0, 0);
-    unit.rig.rightLeg.setLocalEulerAngles(counterSwing, 0, 0);
-    unit.rig.leftShin.setLocalEulerAngles(kneeLeft, 0, 0);
-    unit.rig.rightShin.setLocalEulerAngles(kneeRight, 0, 0);
-    // Counter-swing and forearm flex now use the same speed-dependent values as main.
-    const armSwing = swing * (0.72 + gait.sprintFactor * 0.12);
-    unit.rig.leftArm.setLocalEulerAngles(-armSwing, 0, (-0.035 - gait.sprintFactor * 0.045) * toDegrees);
-    unit.rig.rightArm.setLocalEulerAngles(armSwing, 0, (0.035 + gait.sprintFactor * 0.045) * toDegrees);
-    const leftForearm = -0.38 - Math.max(0, gait.swingRadians) * 0.25 - gait.sprintFactor * 0.08;
-    const rightForearm = -0.38 - Math.max(0, -gait.swingRadians) * 0.25 - gait.sprintFactor * 0.08;
-    unit.rig.leftForearm.setLocalEulerAngles(leftForearm * toDegrees, 0, 0);
-    unit.rig.rightForearm.setLocalEulerAngles(rightForearm * toDegrees, 0, 0);
-    unit.rig.leftFoot?.setLocalEulerAngles(leftFlight * amount * 24 - amount * 8, 0, 0);
-    unit.rig.rightFoot?.setLocalEulerAngles(rightFlight * amount * 26 - amount * 10, 0, 0);
-    unit.rig.head.setLocalEulerAngles(
-        gait.torsoLeanRadians * 0.34 * toDegrees,
-        Math.sin(runCycle * 0.5) * amount * 2.2,
-        (unit.__turnRate || 0) * 0.42 * toDegrees
-    );
-    unit.rig.torso.setLocalPosition(0, 1.30 + bodyBob, 0);
+    poseLocomotion(rig, phase, amount, gait, turn);
 }
 
 function createWalkoutTunnel(root, mats) {
@@ -1458,7 +1381,7 @@ function createAimMarker(root, mats) {
     return marker;
 }
 
-function createPlayers(root, mats) {
+function createPlayers(root, mats, device) {
     const homeFormation = [
         [-56, 0],
         [-40, -23], [-40, -8], [-40, 8], [-40, 23],
@@ -1474,7 +1397,8 @@ function createPlayers(root, mats) {
         position,
         index === 0 ? mats.homeKeeper : mats.homeKit,
         index === 0 ? mats.homeKeeperShorts : mats.homeShorts,
-        mats
+        mats,
+        device
     ));
 
     const away = awayFormation.map((position, index) => createPlayerUnit(
@@ -1483,7 +1407,8 @@ function createPlayers(root, mats) {
         position,
         index === 0 ? mats.awayKeeper : mats.awayKit,
         index === 0 ? mats.awayKeeperShorts : mats.awayShorts,
-        mats
+        mats,
+        device
     ));
 
     const controlled = createPlayerUnit(
@@ -1492,7 +1417,8 @@ function createPlayers(root, mats) {
         [-4, 10],
         mats.controlledKit,
         mats.controlledShorts,
-        mats
+        mats,
+        device
     );
 
     // The controlled unit occupies the home side's second striker position.
@@ -1759,7 +1685,7 @@ export function buildStadium(app) {
         app.assets.add(arenaAsset);
         app.assets.load(arenaAsset);
     };
-    const teams = createPlayers(root, mats);
+    const teams = createPlayers(root, mats, app.graphicsDevice);
     const walkout = createWalkoutTunnel(root, mats);
     const aimMarker = createAimMarker(root, mats);
     let propTime = 0;
