@@ -59,7 +59,7 @@ export function getWeatherProfile(weather: MatchWeather = 'sunny'): WeatherProfi
     skyHex: 0x192b3c, fogHex: 0x526a7a, fogDensity: 0.0035, exposure: 0.97,
     hemiSkyHex: 0x8699ab, hemiGroundHex: 0x172820, hemiIntensity: 0.84,
     keyHex: 0xb5cadd, keyIntensity: 1.20, rimHex: 0x7799b8, rimIntensity: 0.68,
-    pitchTintHex: 0xffffff, pitchRoughness: 0.26, pitchMetalness: 0.08,
+    pitchTintHex: 0xf7fbf8, pitchRoughness: 0.26, pitchMetalness: 0.08,
     outerGroundHex: 0x15231f, apronHex: 0x20313a, standConcreteHex: 0x293642, roofHex: 0x252f3a,
     snowOverlayOpacity: 0, turfDragMult: 0.78, airDragMult: 1.05, particleMode: 'rain',
   };
@@ -68,7 +68,7 @@ export function getWeatherProfile(weather: MatchWeather = 'sunny'): WeatherProfi
     skyHex: 0xa7bfd2, fogHex: 0xcbd9e5, fogDensity: 0.0044, exposure: 0.98,
     hemiSkyHex: 0xddeaf4, hemiGroundHex: 0x93a7b5, hemiIntensity: 1.05,
     keyHex: 0xe9f2fa, keyIntensity: 1.18, rimHex: 0xcbdce9, rimIntensity: 0.62,
-    pitchTintHex: 0xffffff, pitchRoughness: 0.92, pitchMetalness: 0,
+    pitchTintHex: 0xf2f6fa, pitchRoughness: 0.92, pitchMetalness: 0,
     outerGroundHex: 0x9badba, apronHex: 0x8399a9, standConcreteHex: 0x65788a, roofHex: 0xd9e3eb,
     snowOverlayOpacity: 0, turfDragMult: 1.28, airDragMult: 1.08, particleMode: 'snow',
   };
