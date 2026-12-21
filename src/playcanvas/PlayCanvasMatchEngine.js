@@ -3132,10 +3132,10 @@ export class PlayCanvasMatchEngine {
         const entity = new pc.Entity(mode + ' weather particle ' + index);
         entity.addComponent('render', { type: mode === 'rain' ? 'box' : 'sphere', material });
         const size = mode === 'rain'
-          ? [0.018, 0.42 + Math.random() * 0.35, 0.018]
-          : [0.045 + Math.random() * 0.035, 0.045 + Math.random() * 0.035, 0.045 + Math.random() * 0.035];
+          ? [0.014 + Math.random() * 0.008, 0.50 + Math.random() * 0.40, 0.014 + Math.random() * 0.008]
+          : [0.038 + Math.random() * 0.034, 0.038 + Math.random() * 0.034, 0.038 + Math.random() * 0.034];
         entity.setLocalScale(size[0], size[1], size[2]);
-        entity.setEulerAngles(0, 0, mode === 'rain' ? 9 : 0);
+        entity.setEulerAngles(0, 0, mode === 'rain' ? 9 + (Math.random() - 0.5) * 5 : 0);
         const x = (Math.random() - 0.5) * 52;
         const y = 2.5 + Math.random() * 18;
         const z = (Math.random() - 0.5) * 44;
@@ -3150,10 +3150,10 @@ export class PlayCanvasMatchEngine {
         });
       }
     };
-    // Weather remains visible, but fewer individual render components avoid
-    // hundreds of tiny draw calls on integrated Chromebook GPUs.
-    createDrops('rain', 64, rainMaterial);
-    createDrops('snow', 48, snowMaterial);
+    // Pre-create a restrained pool of weather sprites. Reusing these entities
+    // avoids runtime allocations and keeps draw calls in check on Chromebook GPUs.
+    createDrops('rain', 44, rainMaterial);
+    createDrops('snow', 32, snowMaterial);
   }
 
   applyWeather(weather = 'sunny') {
