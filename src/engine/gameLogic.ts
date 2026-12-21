@@ -55,22 +55,22 @@ export const WEATHER_OPTIONS: Array<{ id: MatchWeather; label: string; shortDesc
 ];
 export function getWeatherProfile(weather: MatchWeather = 'sunny'): WeatherProfile {
   if (weather === 'rain') return {
-    id: 'rain', label: 'Rain', shortDesc: 'Dark storm clouds, rainfall and a saturated reflective pitch',
-    skyHex: 0x0c1724, fogHex: 0x1a2a3a, fogDensity: 0.0048, exposure: 0.90,
-    hemiSkyHex: 0x596f87, hemiGroundHex: 0x0c1c19, hemiIntensity: 0.72,
-    keyHex: 0x9fb9d3, keyIntensity: 1.12, rimHex: 0x668fb6, rimIntensity: 0.82,
-    pitchTintHex: 0x7e9e8e, pitchRoughness: 0.22, pitchMetalness: 0.20,
-    outerGroundHex: 0x08121c, apronHex: 0x0e1c26, standConcreteHex: 0x111d29, roofHex: 0x202b38,
+    id: 'rain', label: 'Rain', shortDesc: 'Overcast storm daylight, rainfall and a saturated reflective pitch',
+    skyHex: 0x192b3c, fogHex: 0x526a7a, fogDensity: 0.0035, exposure: 0.97,
+    hemiSkyHex: 0x8699ab, hemiGroundHex: 0x172820, hemiIntensity: 0.84,
+    keyHex: 0xb5cadd, keyIntensity: 1.20, rimHex: 0x7799b8, rimIntensity: 0.68,
+    pitchTintHex: 0xf7fbf8, pitchRoughness: 0.26, pitchMetalness: 0.08,
+    outerGroundHex: 0x15231f, apronHex: 0x20313a, standConcreteHex: 0x293642, roofHex: 0x252f3a,
     snowOverlayOpacity: 0, turfDragMult: 0.78, airDragMult: 1.05, particleMode: 'rain',
   };
   if (weather === 'snow') return {
-    id: 'snow', label: 'Snow', shortDesc: 'Bright cold winter sky, falling snow and a frost-covered stadium',
-    skyHex: 0x9bb4c9, fogHex: 0xc5d6e3, fogDensity: 0.0061, exposure: 0.94,
-    hemiSkyHex: 0xe1edf6, hemiGroundHex: 0x8299aa, hemiIntensity: 1.16,
-    keyHex: 0xdce9f5, keyIntensity: 1.24, rimHex: 0xc5d9e9, rimIntensity: 0.64,
-    pitchTintHex: 0xc3d5ce, pitchRoughness: 0.98, pitchMetalness: 0,
-    outerGroundHex: 0xb8cbd8, apronHex: 0x91a8b8, standConcreteHex: 0x536779, roofHex: 0xe0e9f0,
-    snowOverlayOpacity: 0.44, turfDragMult: 1.28, airDragMult: 1.08, particleMode: 'snow',
+    id: 'snow', label: 'Snow', shortDesc: 'Clear cold winter daylight, falling snow and a naturally snow-covered pitch',
+    skyHex: 0xa7bfd2, fogHex: 0xcbd9e5, fogDensity: 0.0044, exposure: 0.98,
+    hemiSkyHex: 0xddeaf4, hemiGroundHex: 0x93a7b5, hemiIntensity: 1.05,
+    keyHex: 0xe9f2fa, keyIntensity: 1.18, rimHex: 0xcbdce9, rimIntensity: 0.62,
+    pitchTintHex: 0xf2f6fa, pitchRoughness: 0.92, pitchMetalness: 0,
+    outerGroundHex: 0x9badba, apronHex: 0x8399a9, standConcreteHex: 0x65788a, roofHex: 0xd9e3eb,
+    snowOverlayOpacity: 0, turfDragMult: 1.28, airDragMult: 1.08, particleMode: 'snow',
   };
   return {
     id: 'sunny', label: 'Sunny', shortDesc: 'Cool natural daylight and clean dry turf',
