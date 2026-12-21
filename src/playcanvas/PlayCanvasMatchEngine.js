@@ -1,6 +1,7 @@
 import * as pc from 'playcanvas';
 import { animatePlayerUnit, buildStadium } from './stadium-generator.js';
 import { attachPlayerCharacter, loadPlayerCharacterModels } from './player-model-pipeline.js';
+import { getClubKit } from '../data/teamKits';
 import {
   BALL_RADIUS,
   DEFAULT_KEYBINDINGS,
@@ -499,10 +500,12 @@ export class PlayCanvasMatchEngine {
     const name = unit.name;
     const isKeeper = player.index === 0;
     const skin = player.card.appearance?.skinTone;
+    const kit = getClubKit(club);
     const keeperColour = player.team === 'home' ? '#f59e0b' : '#38bdf8';
-    const kitColour = isKeeper ? keeperColour : club.primaryColor;
-    const shortsColour = isKeeper ? '#0f172a' : (club.shortsColor || club.secondaryColor);
-    const sockColour = isKeeper ? keeperColour : (club.socksColor || club.secondaryColor);
+    const kitColour = isKeeper ? keeperColour : kit.shirt;
+    const shortsColour = isKeeper ? '#0f172a' : kit.shorts;
+    const sockColour = isKeeper ? keeperColour : kit.socks;
+    const trimColour = isKeeper ? '#ffffff' : kit.trim;
     const tintChild = (suffix, color) => {
       const child = unit.findByName(name + suffix);
       if (!child?.render?.material || !color) return;
@@ -514,9 +517,9 @@ export class PlayCanvasMatchEngine {
     tintChild(' waist / lower torso', kitColour);
     tintChild(' abdomen', kitColour);
     tintChild(' chest', kitColour);
-    tintChild(' lower jersey hem', club.secondaryColor || '#ffffff');
-    tintChild(' jersey collar', club.secondaryColor || '#ffffff');
-    tintChild(' chest seam', club.secondaryColor || '#ffffff');
+    tintChild(' lower jersey hem', trimColour);
+    tintChild(' jersey collar', trimColour);
+    tintChild(' chest seam', trimColour);
     tintChild(' left clavicle', kitColour);
     tintChild(' right clavicle', kitColour);
     tintChild(' left upper arm', kitColour);
@@ -561,18 +564,10 @@ export class PlayCanvasMatchEngine {
     tintChild(' right shoulder cap', kitColour);
     tintChild(' left sock', sockColour);
     tintChild(' right sock', sockColour);
-    tintChild(' front shirt panel', isKeeper ? (player.team === 'home' ? '#92400e' : '#075985') : club.secondaryColor);
-    const patternName = String(club.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const code = String(club.shortCode || club.id || '').toLowerCase();
-    let pattern = 'sash';
-    if (isKeeper) pattern = 'keeper';
-    else if (/barcelona|atletico|inter|milan|juventus/.test(patternName)) pattern = 'stripes';
-    else if (/arsenal|liverpool|manchester (united|utd)|bayern|chelsea/.test(patternName)) pattern = 'chest';
-    else if (/real madrid|paris|man city|tottenham/.test(patternName)) pattern = 'shoulder';
-    else {
-      const hash = Array.from(code).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
-      pattern = ['stripes', 'sash', 'chest', 'shoulder', 'side'][hash % 5];
-    }
+    tintChild(' front shirt panel', isKeeper ? (player.team === 'home' ? '#92400e' : '#075985') : trimColour);
+    // Every team gets its kit from the shared registry (src/data/teamKits.ts):
+    // shirt, shorts, socks, trim and printed pattern all come from one definition.
+    const pattern = isKeeper ? 'keeper' : kit.pattern;
     const patternParts = [
       [' kit vertical stripe left', 'stripes'], [' kit vertical stripe right', 'stripes'],
       [' kit centre stripe', 'stripes'], [' kit chest band', 'chest'],
@@ -585,7 +580,7 @@ export class PlayCanvasMatchEngine {
       const part = unit.findByName(name + suffix);
       if (part) part.enabled = style === pattern || style === 'badge';
       if (part) {
-        const trimColor = isKeeper ? (player.team === 'home' ? '#facc15' : '#38bdf8') : (club.secondaryColor || '#ffffff');
+        const trimColor = isKeeper ? (player.team === 'home' ? '#facc15' : '#38bdf8') : trimColour;
         const source = part.__fcBaseMaterial || part.render?.material;
         if (source && part.render) {
           part.__fcBaseMaterial = source;
@@ -728,19 +723,19 @@ export class PlayCanvasMatchEngine {
   recolourKits() {
     if (!this.stadium || !this.matchConfig) return;
     const mats = this.stadium.materials;
-    const home = this.matchConfig.homeClub;
-    const away = this.matchConfig.awayClub;
-    mats.homeKit.diffuse = hexColor(home.primaryColor);
+    const home = getClubKit(this.matchConfig.homeClub);
+    const away = getClubKit(this.matchConfig.awayClub);
+    mats.homeKit.diffuse = hexColor(home.shirt);
     mats.homeKit.update();
-    mats.homeShorts.diffuse = hexColor(home.shortsColor || home.secondaryColor);
+    mats.homeShorts.diffuse = hexColor(home.shorts);
     mats.homeShorts.update();
-    mats.controlledKit.diffuse = hexColor(home.primaryColor);
+    mats.controlledKit.diffuse = hexColor(home.shirt);
     mats.controlledKit.update();
-    mats.controlledShorts.diffuse = hexColor(home.shortsColor || home.secondaryColor);
+    mats.controlledShorts.diffuse = hexColor(home.shorts);
     mats.controlledShorts.update();
-    mats.awayKit.diffuse = hexColor(away.primaryColor);
+    mats.awayKit.diffuse = hexColor(away.shirt);
     mats.awayKit.update();
-    mats.awayShorts.diffuse = hexColor(away.shortsColor || away.secondaryColor);
+    mats.awayShorts.diffuse = hexColor(away.shorts);
     mats.awayShorts.update();
   }
 

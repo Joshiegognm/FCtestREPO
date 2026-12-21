@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { getTeamKit } from '../data/teamKits';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const smoothstep = (value) => {
@@ -403,10 +404,9 @@ export class PlayCanvasPackWalkoutScene {
     const skin = this.card.appearance?.skinTone || '#b77a52';
     const hair = this.card.appearance?.hairColor || '#17191d';
     const hairStyle = this.card.appearance?.hairStyle || 'short';
-    const jersey = this.card.rarity === 'icon' ? '#9b762f'
-      : this.card.rarity === 'tots' ? '#176eaa'
-      : this.card.rarity === 'record_breaker' ? '#7f2026'
-      : this.card.rarity === 'fut_birthday' ? '#a51d70' : base;
+    // The portrait wears the player's real team kit: shirt, shorts, trim and pattern.
+    const kit = getTeamKit(this.card.clubName, this.card.clubShort);
+    const jersey = kit.shirt;
 
     const gradient = ctx.createLinearGradient(60, 0, 964, 1536);
     gradient.addColorStop(0, '#091222');
@@ -456,16 +456,44 @@ export class PlayCanvasPackWalkoutScene {
     ctx.fillStyle = 'rgba(2,6,18,0.42)';
     ctx.beginPath(); ctx.ellipse(0, 786, 255, 250, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = skin; ctx.fillRect(-54, 640, 108, 150);
+    const torsoPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(-265, 970);
+      ctx.quadraticCurveTo(-250, 805, -118, 758);
+      ctx.lineTo(-65, 735); ctx.lineTo(-50, 785); ctx.lineTo(0, 810);
+      ctx.lineTo(50, 785); ctx.lineTo(65, 735); ctx.lineTo(118, 758);
+      ctx.quadraticCurveTo(250, 805, 265, 970); ctx.closePath();
+    };
     ctx.fillStyle = jersey;
-    ctx.beginPath();
-    ctx.moveTo(-265, 970);
-    ctx.quadraticCurveTo(-250, 805, -118, 758);
-    ctx.lineTo(-65, 735); ctx.lineTo(-50, 785); ctx.lineTo(0, 810);
-    ctx.lineTo(50, 785); ctx.lineTo(65, 735); ctx.lineTo(118, 758);
-    ctx.quadraticCurveTo(250, 805, 265, 970); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = accent; ctx.lineWidth = 13;
+    torsoPath(); ctx.fill();
+    // Kit pattern printed on the shirt, clipped to the torso shape.
+    ctx.save();
+    torsoPath(); ctx.clip();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = kit.trim;
+    if (kit.pattern === 'stripes') {
+      [-150, 0, 150].forEach((x) => ctx.fillRect(x - 40, 700, 80, 290));
+    } else if (kit.pattern === 'sash') {
+      ctx.save(); ctx.translate(0, 860); ctx.rotate(-0.5); ctx.fillRect(-320, -42, 640, 84); ctx.restore();
+    } else if (kit.pattern === 'chest') {
+      ctx.fillRect(-270, 880, 540, 66);
+      ctx.fillRect(-270, 730, 118, 240); ctx.fillRect(152, 730, 118, 240);
+    } else if (kit.pattern === 'shoulder') {
+      ctx.beginPath();
+      ctx.moveTo(-270, 990); ctx.quadraticCurveTo(-250, 805, -118, 758); ctx.lineTo(-60, 740); ctx.lineTo(-126, 990); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(270, 990); ctx.quadraticCurveTo(250, 805, 118, 758); ctx.lineTo(60, 740); ctx.lineTo(126, 990); ctx.closePath(); ctx.fill();
+    } else if (kit.pattern === 'side') {
+      ctx.fillRect(-270, 700, 58, 290); ctx.fillRect(212, 700, 58, 290);
+    }
+    ctx.restore();
+    // Trim collar, sleeve cuffs and the shorts waistband hint.
+    ctx.strokeStyle = kit.trim; ctx.lineWidth = 13; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-72, 773); ctx.lineTo(0, 838); ctx.lineTo(72, 773); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(-22, 824, 44, 135);
+    ctx.lineWidth = 20;
+    ctx.beginPath(); ctx.moveTo(-204, 906); ctx.lineTo(-188, 976); ctx.moveTo(204, 906); ctx.lineTo(188, 976); ctx.stroke();
+    ctx.fillStyle = kit.shorts; ctx.fillRect(-150, 976, 300, 40);
+    ctx.fillStyle = kit.socks; ctx.fillRect(-270, 958, 22, 40); ctx.fillRect(248, 958, 22, 40);
 
     ctx.fillStyle = skin;
     ctx.beginPath(); ctx.ellipse(0, 560, 133, 178, 0, 0, Math.PI * 2); ctx.fill();

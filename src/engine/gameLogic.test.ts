@@ -57,6 +57,7 @@ import {
 } from './gameLogic';
 import { ALL_PLAYER_CARDS, ICONICS_EVENT_CARDS, RETRO_CLUBS, RETRO_EVENT_CARDS, TROPICAL_SPLASH_EVENT_CARDS } from '../data/retroDatabase';
 import { BALLON_DOR_MASTERCLASS_CARDS } from '../data/ballonDorMasterclass';
+import { findTeamKit, getClubKit, getTeamKit } from '../data/teamKits';
 
 test('stepBallPhysics applies turf friction and detects home goal without clipping outOfBounds', () => {
   const ball: BallState = {
@@ -1303,4 +1304,53 @@ test('Ballon d’Or Masterclass cards stay in the 103–109 OVR range', () => {
   assert.equal(pack.length, 3);
   assert.ok(pack.every((card) => card.rarity === 'ballon_dor' && card.ovr >= 103 && card.ovr <= 109));
   assert.equal(new Set(pack.map((card) => card.id)).size, pack.length);
+});
+
+test('every team in the game has an authored kit with shirt, shorts, socks and trim', () => {
+  const allCards = [...ALL_PLAYER_CARDS, ...BALLON_DOR_MASTERCLASS_CARDS];
+  const missing: string[] = [];
+  for (const card of allCards) {
+    const kit = findTeamKit(card.clubName, card.clubShort);
+    if (!kit) { missing.push(card.clubName + ' [' + card.clubShort + '] (' + card.name + ')'); continue; }
+    const expected = getTeamKit(card.clubName, card.clubShort);
+    assert.equal(kit, expected, card.clubName + ' should resolve to its registry kit');
+    for (const field of ['shirt', 'trim', 'shorts', 'socks'] as const) {
+      assert.match(kit[field], /^#[0-9a-f]{6}$/i, kit.name + ' has an invalid ' + field + ' colour');
+    }
+    assert.ok(['plain', 'stripes', 'sash', 'chest', 'shoulder', 'side'].includes(kit.pattern), kit.name + ' has an invalid pattern');
+  }
+  assert.deepEqual(missing, [], 'Teams without an authored kit: ' + missing.slice(0, 8).join('; '));
+});
+
+test('every retro club kit matches the colours stored on the club', () => {
+  for (const club of RETRO_CLUBS) {
+    assert.ok(findTeamKit(club.name, club.shortCode), club.name + ' is missing a kit');
+    const kit = getClubKit(club);
+    assert.equal(kit.shirt, club.primaryColor, club.name + ' shirt colour');
+    assert.equal(kit.trim, club.secondaryColor, club.name + ' trim colour');
+    assert.equal(kit.shorts, club.shortsColor || club.secondaryColor, club.name + ' shorts colour');
+    assert.equal(kit.socks, club.socksColor || club.secondaryColor, club.name + ' socks colour');
+  }
+});
+
+test('club kit lookup handles season, boost and custom-club names, and never returns empty colours', () => {
+  assert.equal(findTeamKit('Manchester Utd 08/09', 'MUN')?.id, 'mun');
+  assert.equal(findTeamKit('Bayern Munich 15/16 (100+)', 'BAY')?.id, 'bay');
+  assert.equal(findTeamKit('FC Barcelona 14/15', 'BAR')?.id, 'bar');
+  assert.equal(findTeamKit('Barcelona', 'FCB')?.id, 'bar');
+  assert.equal(findTeamKit('Bayern München', 'FCB')?.id, 'bay');
+  assert.equal(findTeamKit('Dynamo Kyiv', 'DYN')?.id, 'dyn_kyiv');
+  assert.equal(findTeamKit('Dynamo Moscow', 'DYN')?.id, 'dyn_moscow');
+  assert.equal(findTeamKit('Atletico Madrid', 'ATM')?.id, 'atm');
+  assert.equal(findTeamKit('Sunderland 11/12', 'SUN')?.id, 'sun');
+  assert.equal(findTeamKit('Not A Real Club FC', 'NAR'), null);
+
+  const customClub = { id: 'fut_user_club', name: 'My Ultimate Club', shortCode: 'MYU', primaryColor: '#d4af37', secondaryColor: '#0f172a', shortsColor: '#0f172a', socksColor: '#d4af37' };
+  const customKit = getClubKit(customClub as never);
+  assert.equal(customKit.shirt, '#d4af37');
+  assert.equal(customKit.shorts, '#0f172a');
+
+  const generated = getTeamKit('Brand New Team', 'BNT');
+  assert.match(generated.shirt, /^#[0-9a-f]{6}$/i);
+  assert.equal(getTeamKit('Brand New Team', 'BNT'), generated, 'generated kits are stable');
 });

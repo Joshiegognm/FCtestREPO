@@ -1,6 +1,7 @@
 import React from 'react';
 import { PLAYSTYLE_CATALOG } from '../engine/gameLogic';
 import { PlayerCard, PlayerPlayStyle } from '../types/game';
+import { getTeamKit } from '../data/teamKits';
 
 interface PlayerCardGraphicProps {
   card: PlayerCard;
@@ -299,6 +300,8 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
   footerAction,
 }) => {
   const st = RARITY_STYLES[card.rarity];
+  // The portrait wears the team's kit from the shared kit registry.
+  const jerseyFill = getTeamKit(card.clubName, card.clubShort).shirt;
   const level = card.level ?? 0;
   const playstyles = card.playstyles ?? [];
   const isOver100 = card.ovr >= 100;
@@ -340,7 +343,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
           </div>
         </div>
 
-        <PlayerPortrait card={card} jerseyFill={st.jerseyFill} compact />
+        <PlayerPortrait card={card} jerseyFill={jerseyFill} compact />
 
         {playstyles.length > 0 && (
           <div className="relative z-10 flex items-center justify-center gap-0.5 flex-wrap max-w-full">
@@ -394,7 +397,7 @@ export const PlayerCardGraphic: React.FC<PlayerCardGraphicProps> = ({
           <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-widest ${st.badgeBg}`}>
             {st.label} · {card.rarity === 'ballon_dor' ? (card.awardYears ?? []).join(' / ') : card.eraSeason}
           </span>
-          <PlayerPortrait card={card} jerseyFill={st.jerseyFill} />
+          <PlayerPortrait card={card} jerseyFill={jerseyFill} />
         </div>
       </div>
 
