@@ -1321,11 +1321,10 @@ export class PlayCanvasMatchEngine {
   switchPlayer() {
     const user = this.currentUser();
     if (!user) return;
-    let inputX = 0;
-    let inputZ = 0;
-    inputX = (this.heldKeys.has(this.keyBindings.moveRight) ? 1 : 0) -
+
+    let inputX = (this.heldKeys.has(this.keyBindings.moveRight) ? 1 : 0) -
       (this.heldKeys.has(this.keyBindings.moveLeft) ? 1 : 0);
-    inputZ = (this.heldKeys.has(this.keyBindings.moveDown) ? 1 : 0) -
+    let inputZ = (this.heldKeys.has(this.keyBindings.moveDown) ? 1 : 0) -
       (this.heldKeys.has(this.keyBindings.moveUp) ? 1 : 0);
     if (this.cameraPreset === 'pro') {
       const forward = -inputZ;
@@ -1333,18 +1332,20 @@ export class PlayCanvasMatchEngine {
       inputX = forward;
       inputZ = strafe;
     }
-    if (Math.hypot(inputX, inputZ) <= 0.1 &&
-        this.keyBindings.mouseMoveEnabled && this.keyBindings.mouseAimEnabled &&
-        this.mouseTarget.valid && this.mouseMoved) {
-      inputX = this.mouseTarget.x - user.x;
-      inputZ = this.mouseTarget.z - user.z;
-    }
+
+    // With no directional movement input, E selects the best defender for the
+    // predicted ball path. A stationary cursor must not secretly steer switching.
     const target = computeBestSwitchTarget(
       this.activeIndex, user.x, user.z, this.ball.x, this.ball.z,
       this.ball.vx, this.ball.vz, -this.teamAttackSign('home') * HALF_LENGTH,
-      inputX, inputZ, this.home.map((p) => ({ index: p.index, x: p.x, z: p.z }))
+      inputX, inputZ, this.home.map((player) => ({ index: player.index, x: player.x, z: player.z }))
     );
-    this.activeIndex = target;
+    if (target !== this.activeIndex) {
+      this.activeIndex = target;
+      // Prevent smart auto-switch from immediately undoing the player's manual choice.
+      this.autoSwitchCooldown = Math.max(this.autoSwitchCooldown, 0.9);
+    }
+    this.nextSelectionIndex = null;
   }
 
   performSkill(kind) {
@@ -1747,6 +1748,13 @@ export class PlayCanvasMatchEngine {
     );
     targetX = destination.x;
     targetZ = destination.z;
+    const switchToReceiver = Boolean(
+      passer.team === 'home' &&
+      passer.index === this.activeIndex &&
+      receiver &&
+      receiver.index !== 0 &&
+      destination.usedReceiver
+    );
 
     targetX = clamp(targetX, -HALF_LENGTH + 1, HALF_LENGTH - 1);
     targetZ = clamp(targetZ, -HALF_WIDTH + 1, HALF_WIDTH - 1);
@@ -1809,6 +1817,12 @@ export class PlayCanvasMatchEngine {
     this.ball.lastTouchTeam = passer.team;
     this.ball.lastTouchPlayerName = passer.card.name;
     this.owner = null;
+    if (switchToReceiver) {
+      // Hand control to the intended receiver as soon as the pass leaves the foot.
+      this.activeIndex = receiver.index;
+      this.nextSelectionIndex = null;
+      this.autoSwitchCooldown = Math.max(this.autoSwitchCooldown, 0.9);
+    }
     this.ballPickupGraceTimer = Math.max(this.ballPickupGraceTimer, 0.24);
     this.passBufferTimer = 0;
     this.passBufferMode = null;
@@ -2389,7 +2403,7 @@ export class PlayCanvasMatchEngine {
       if (userDistance > 12.5 && (this.owner?.team === 'away' || ballSpeed > 4.5)) {
         const nextIndex = computeBestSwitchTarget(
           this.activeIndex, user.x, user.z,
-          predictedX, predictedZ, this.ball.vx, this.ball.vz,
+          this.ball.x, this.ball.z, this.ball.vx, this.ball.vz,
           -this.teamAttackSign('home') * HALF_LENGTH, 0, 0,
           this.home.map((player) => ({ index: player.index, x: player.x, z: player.z }))
         );
@@ -2493,8 +2507,8 @@ export class PlayCanvasMatchEngine {
     const mouseFacingTarget = pressureTarget || (!keyboardActive && this.keyBindings.mouseAimEnabled &&
       this.mouseTarget.valid && this.mouseMoved ? { x: this.mouseTarget.x, z: this.mouseTarget.z } : null);
 
-    const switchDirX = keyboardActive ? xInput : this.mouseTarget.valid ? this.mouseTarget.x - user.x : 0;
-    const switchDirZ = keyboardActive ? zInput : this.mouseTarget.valid ? this.mouseTarget.z - user.z : 0;
+    const switchDirX = keyboardActive ? xInput : 0;
+    const switchDirZ = keyboardActive ? zInput : 0;
     const nextIndex = computeBestSwitchTarget(
       this.activeIndex, user.x, user.z, this.ball.x, this.ball.z,
       this.ball.vx, this.ball.vz, -this.teamAttackSign('home') * HALF_LENGTH,
