@@ -907,7 +907,9 @@ export function stepBallPhysics(ball: BallState, dt: number, weather: MatchWeath
 
   for (let step = 0; step < steps; step += 1) {
     const speedXZ = Math.hypot(ball.vx, ball.vz);
-    const airborne = ball.y > BALL_RADIUS + 0.025;
+    // An upward rebound is airborne even before it has climbed 2.5cm.
+    // Checking vertical velocity prevents the next substep from flattening a low bounce.
+    const airborne = ball.y > BALL_RADIUS + 0.002 || ball.vy > 0.01;
 
     // Magnus side-spin bends the ball sideways. Blitz Curler carries a stronger,
     // longer-lived spin than an ordinary finesse strike.
@@ -949,10 +951,11 @@ export function stepBallPhysics(ball: BallState, dt: number, weather: MatchWeath
     ball.y += ball.vy * stepDt;
     ball.z += ball.vz * stepDt;
 
-    // Short grass: gentle rolling resistance and a little extra loss while skidding.
+    // Short grass: bounce first, then apply rolling resistance only once the ball settles.
     if (ball.y <= BALL_RADIUS) {
       ball.y = BALL_RADIUS;
-      if (ball.vy < -1.25) {
+      const bounced = ball.vy < -1.25;
+      if (bounced) {
         const impactSpeed = Math.abs(ball.vy);
         ball.vy = impactSpeed * 0.30;
         const landingRetention = Math.max(0.20, Math.min(0.72, ball.landingRetention ?? 0.48));
@@ -962,17 +965,21 @@ export function stepBallPhysics(ball: BallState, dt: number, weather: MatchWeath
       } else {
         ball.vy = 0;
       }
-      const groundSpeed = Math.hypot(ball.vx, ball.vz);
-      const rollingDeceleration = Math.max(0.8, Math.min(6.0, ball.rollingDeceleration ?? BALL_GROUND_DECELERATION)) *
-        weatherProfile.turfDragMult;
-      const nextSpeed = Math.max(0, groundSpeed - rollingDeceleration * stepDt);
-      const frictionScale = groundSpeed > 0.0001 ? nextSpeed / groundSpeed : 0;
-      ball.vx *= frictionScale;
-      ball.vz *= frictionScale;
-      ball.spinY *= Math.exp(-1.7 * stepDt);
-      if (nextSpeed < 0.035 && ball.vy === 0) {
-        ball.vx = 0;
-        ball.vz = 0;
+
+      // Do not drag the ball horizontally on the very substep that launches a rebound.
+      if (!bounced) {
+        const groundSpeed = Math.hypot(ball.vx, ball.vz);
+        const rollingDeceleration = Math.max(0.8, Math.min(6.0, ball.rollingDeceleration ?? BALL_GROUND_DECELERATION)) *
+          weatherProfile.turfDragMult;
+        const nextSpeed = Math.max(0, groundSpeed - rollingDeceleration * stepDt);
+        const frictionScale = groundSpeed > 0.0001 ? nextSpeed / groundSpeed : 0;
+        ball.vx *= frictionScale;
+        ball.vz *= frictionScale;
+        ball.spinY *= Math.exp(-1.7 * stepDt);
+        if (nextSpeed < 0.035 && ball.vy === 0) {
+          ball.vx = 0;
+          ball.vz = 0;
+        }
       }
     }
 
@@ -1129,17 +1136,38 @@ export function computePassVelocity(
   let landingRetention = 0.48;
 
   if (type === 'lob' || type === 'keeper') {
-    // Keep long aerial passes on a flatter, driven arc below the roof line.
-    // Solve horizontal launch speed against the same exponential air drag.
-    flightTime = Math.min(2.25, Math.max(0.95, 0.68 + distance / 38));
-    const effectiveAirTime = (1 - Math.exp(-BALL_AIR_DRAG * flightTime)) / BALL_AIR_DRAG;
-    const speedFactor = (0.93 + power * 0.07) * statFactor * styleFactor;
-    speed = distance / Math.max(0.1, effectiveAirTime * speedFactor);
-    speed = Math.max(11, Math.min(type === 'keeper' ? 26 : 35, speed));
-    // Long lob apex is now approximately 6.2m rather than exceeding 10m.
+    // Stronger passing turns the aerial delivery into a slightly flatter, more driven arc.
+    const qualityFactor = (0.93 + power * 0.07) * statFactor * styleFactor;
+    const nominalFlightTime = Math.min(2.25, Math.max(0.95, 0.68 + distance / 38));
+    flightTime = Math.min(2.25, Math.max(0.88, nominalFlightTime / Math.sqrt(qualityFactor)));
     vy = 9.81 * flightTime * 0.5;
-    rollingDeceleration = 3.4;
-    landingRetention = type === 'keeper' ? 0.24 : 0.30;
+    rollingDeceleration = type === 'keeper' ? 3.0 : 2.5;
+    landingRetention = type === 'keeper' ? 0.56 : 0.68;
+
+    // A lob has two low, diminishing turf contacts before it settles into a roll.
+    // Solve launch speed for the complete flight + bounce + roll distance, rather
+    // than landing at the receiver and then losing all remaining travel on impact.
+    const bounceRestitution = 0.30;
+    const firstBounceFlight = flightTime * bounceRestitution;
+    const secondBounceFlight = firstBounceFlight * bounceRestitution;
+    const effectiveAirTime = (1 - Math.exp(-BALL_AIR_DRAG * flightTime)) / BALL_AIR_DRAG;
+    const firstBounceAirTime = (1 - Math.exp(-BALL_AIR_DRAG * firstBounceFlight)) / BALL_AIR_DRAG;
+    const secondBounceAirTime = (1 - Math.exp(-BALL_AIR_DRAG * secondBounceFlight)) / BALL_AIR_DRAG;
+    const firstBounceSpeedFactor = landingRetention * Math.exp(-BALL_AIR_DRAG * flightTime);
+    const secondBounceSpeedFactor =
+      firstBounceSpeedFactor * landingRetention * Math.exp(-BALL_AIR_DRAG * firstBounceFlight);
+    const finalRollSpeedFactor = secondBounceSpeedFactor * Math.exp(-BALL_AIR_DRAG * secondBounceFlight);
+    const airTravelPerLaunchSpeed =
+      effectiveAirTime +
+      firstBounceSpeedFactor * firstBounceAirTime +
+      secondBounceSpeedFactor * secondBounceAirTime;
+    const rollDistancePerLaunchSpeedSquared =
+      (finalRollSpeedFactor * finalRollSpeedFactor) / (2 * rollingDeceleration);
+    const discriminant = airTravelPerLaunchSpeed * airTravelPerLaunchSpeed +
+      4 * rollDistancePerLaunchSpeedSquared * distance;
+    speed = 2 * distance /
+      (airTravelPerLaunchSpeed + Math.sqrt(discriminant));
+    speed = Math.max(4, Math.min(type === 'keeper' ? 26 : 35, speed));
   } else {
     rollingDeceleration = type === 'through' ? 3.0 : 2.9;
     const arrivalSpeed = (type === 'through' ? 3.1 : 2.2) *
@@ -1199,8 +1227,8 @@ export function computePassAimPoint(
   if (!receiver) return { x: directTargetX, z: directTargetZ, usedReceiver: false };
 
   const cursorDistance = Math.hypot(receiver.x - directTargetX, receiver.z - directTargetZ);
-  const receiverIntent = !cursorAimed ||
-    cursorDistance <= (passType === 'through' ? 5.5 : passType === 'lob' ? 3.8 : 3.8);
+  const receiverAssistRadius = passType === 'through' ? 8.5 : 7.5;
+  const receiverIntent = !cursorAimed || cursorDistance <= receiverAssistRadius;
   if (!receiverIntent) {
     return { x: directTargetX, z: directTargetZ, usedReceiver: false };
   }
@@ -1253,41 +1281,67 @@ export function computePassTarget(
   const aimLen = Math.hypot(aimDirX, aimDirZ);
   const ax = aimLen > 0.01 ? aimDirX / aimLen : 1;
   const az = aimLen > 0.01 ? aimDirZ / aimLen : 0;
-
-  let bestScore = -Infinity;
-  let best: PassCandidate | null = null;
+  const eligible: Array<{
+    mate: PassCandidate;
+    alignment: number;
+    distance: number;
+    cursorDistance: number;
+  }> = [];
 
   for (const mate of teammates) {
     if (mate.index === passerIndex) continue;
     const dx = mate.x - passerX;
     const dz = mate.z - passerZ;
-    const dist = Math.hypot(dx, dz);
-    if (dist < 1.5 || dist > 72) continue;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 1.5 || distance > 72) continue;
 
-    const dirX = dx / dist;
-    const dirZ = dz / dist;
-    const alignment = dirX * ax + dirZ * az;
-    // A deliberate mouse target permits a safe backward pass as well as a forward one.
+    const alignment = (dx / distance) * ax + (dz / distance) * az;
+    // Deliberate cursor aim supports safe backward passes as well as forward ones.
     if (alignment < (aimPoint ? -0.55 : -0.15)) continue;
+    const cursorDistance = aimPoint
+      ? Math.hypot(mate.x - aimPoint.x, mate.z - aimPoint.z)
+      : Infinity;
+    eligible.push({ mate, alignment, distance, cursorDistance });
+  }
 
-    // Directional assist chooses a lane, while cursor proximity resolves which runner
-    // the player actually intended to receive the ball.
-    const distPenalty = dist * 0.008;
-    const cursorDistance = aimPoint ? Math.hypot(mate.x - aimPoint.x, mate.z - aimPoint.z) : 0;
-    const cursorBias = aimPoint ? Math.max(-1.6, 1.8 - cursorDistance * 0.13) : 0;
-    const score = alignment * (aimPoint ? 2.0 : 2.4) - distPenalty + cursorBias;
+  if (!eligible.length) return null;
+
+  // A teammate close to the cursor is the intended receiver. Resolve this first
+  // so a slightly better lane angle cannot steal the pass from the selected player.
+  if (aimPoint) {
+    const cursorTargets = eligible
+      .filter((candidate) => candidate.cursorDistance <= 7.5)
+      .sort((a, b) => {
+        const scoreA = a.cursorDistance + (1 - a.alignment) * 1.6 + a.distance * 0.015;
+        const scoreB = b.cursorDistance + (1 - b.alignment) * 1.6 + b.distance * 0.015;
+        return scoreA - scoreB;
+      });
+    if (cursorTargets.length) {
+      const selected = cursorTargets[0].mate;
+      return { targetIndex: selected.index, targetX: selected.x, targetZ: selected.z };
+    }
+  }
+
+  let bestScore = -Infinity;
+  let best: PassCandidate | null = null;
+  for (const candidate of eligible) {
+    // Outside the direct cursor lock radius, directional assist chooses a lane.
+    const distPenalty = candidate.distance * 0.008;
+    const cursorBias = aimPoint
+      ? Math.max(-1.6, 1.8 - candidate.cursorDistance * 0.13)
+      : 0;
+    const score =
+      candidate.alignment * (aimPoint ? 2.0 : 2.4) -
+      distPenalty +
+      cursorBias;
     if (score > bestScore) {
       bestScore = score;
-      best = mate;
+      best = candidate.mate;
     }
   }
 
   if (!best) return null;
-  return {
-    targetIndex: best.index,
-    targetX: best.x,
-    targetZ: best.z,
-  };
+  return { targetIndex: best.index, targetX: best.x, targetZ: best.z };
 }
 
 export interface SwitchCandidate {
@@ -1315,37 +1369,47 @@ export function computeBestSwitchTarget(
   const hasDirInput = inputLen > 0.25;
   const dirX = hasDirInput ? inputDirX / inputLen : 0;
   const dirZ = hasDirInput ? inputDirZ / inputLen : 0;
+  const fieldCandidates = candidates.filter((candidate) =>
+    candidate.index !== currentIdx &&
+    candidate.index !== 0 &&
+    Number.isFinite(candidate.x) &&
+    Number.isFinite(candidate.z)
+  );
+  if (!fieldCandidates.length) return currentIdx;
+
+  const nearestBallDistance = Math.min(...fieldCandidates.map((candidate) =>
+    Math.hypot(candidate.x - predX, candidate.z - predZ)
+  ));
 
   let bestIdx = currentIdx;
   let bestCost = Infinity;
 
-  for (const c of candidates) {
-    if (c.index === currentIdx || c.index === 0) continue;
-
-    const distToBallPred = Math.hypot(c.x - predX, c.z - predZ);
+  for (const candidate of fieldCandidates) {
+    const distToBallPred = Math.hypot(candidate.x - predX, candidate.z - predZ);
     let cost = distToBallPred * (hasDirInput ? 0.5 : 1.0);
 
-    // Defensive goal-side priority: favor players positioned between ball and own goal
-    const candGoalDist = Math.abs(c.x - ownGoalX);
+    // Defensive goal-side priority: favor players positioned between the ball and own goal.
+    const candidateGoalDist = Math.abs(candidate.x - ownGoalX);
     const ballGoalDist = Math.abs(predX - ownGoalX);
     const goalSideWeight = hasDirInput ? 1.5 : 4.5;
     const behindBallPenalty = hasDirInput ? 0.8 : 2.5;
-    if (candGoalDist <= ballGoalDist + 1.5) {
-      cost -= goalSideWeight;
-    } else {
-      cost += behindBallPenalty;
-    }
+    if (candidateGoalDist <= ballGoalDist + 1.5) cost -= goalSideWeight;
+    else cost += behindBallPenalty;
 
-    // Directional switch weighting (FIFA movement/stick-directed switching)
     if (hasDirInput) {
-      const toCandX = c.x - currentX;
-      const toCandZ = c.z - currentZ;
-      const toCandLen = Math.hypot(toCandX, toCandZ);
-      if (toCandLen > 0.5) {
-        const align = (toCandX / toCandLen) * dirX + (toCandZ / toCandLen) * dirZ;
-        if (align > 0.3) {
-          cost -= align * 26.0;
-        } else if (align < -0.1) {
+      const toCandidateX = candidate.x - currentX;
+      const toCandidateZ = candidate.z - currentZ;
+      const toCandidateLength = Math.hypot(toCandidateX, toCandidateZ);
+      if (toCandidateLength > 0.5) {
+        const alignment = (toCandidateX / toCandidateLength) * dirX +
+          (toCandidateZ / toCandidateLength) * dirZ;
+        // Directional switching is useful only among players who are still credible
+        // options for the ball. A remote teammate must not beat a nearby defender
+        // merely because they happen to sit farther along the input direction.
+        const withinSelectionBand = distToBallPred <= nearestBallDistance + 10;
+        if (withinSelectionBand && alignment > 0.3) {
+          cost -= alignment * 26.0;
+        } else if (withinSelectionBand && alignment < -0.1) {
           cost += 16.0;
         }
       }
@@ -1353,7 +1417,7 @@ export function computeBestSwitchTarget(
 
     if (cost < bestCost) {
       bestCost = cost;
-      bestIdx = c.index;
+      bestIdx = candidate.index;
     }
   }
 
