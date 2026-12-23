@@ -522,6 +522,17 @@ test('computePassTarget prioritizes a teammate directly under the cursor over a 
   assert.equal(target.targetIndex, 8);
 });
 
+test('computePassTarget allows a deliberate cursor-selected backward teammate pass', () => {
+  const mates = [
+    { index: 5, x: 0, z: 0, vx: 0, vz: 0 },
+    { index: 4, x: -12, z: 0, vx: 0, vz: 0 },
+    { index: 9, x: 18, z: 0, vx: 0, vz: 0 },
+  ];
+  const target = computePassTarget(0, 0, 1, 0, mates, 5, { x: -12.3, z: 0.2 });
+  assert.ok(target !== null);
+  assert.equal(target.targetIndex, 4);
+});
+
 test('computePassAimPoint recognizes a clearly intended receiver within the wider cursor-assist zone', () => {
   const destination = computePassAimPoint(
     0, 0, 18, 8,
