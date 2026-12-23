@@ -1296,11 +1296,13 @@ export function computePassTarget(
     if (distance < 1.5 || distance > 72) continue;
 
     const alignment = (dx / distance) * ax + (dz / distance) * az;
-    // Deliberate cursor aim supports safe backward passes as well as forward ones.
-    if (alignment < (aimPoint ? -0.55 : -0.15)) continue;
     const cursorDistance = aimPoint
       ? Math.hypot(mate.x - aimPoint.x, mate.z - aimPoint.z)
       : Infinity;
+    // If the cursor is actually on a teammate, honour that choice even for a
+    // backward pass. Direction limits apply only to assisted/open-space passes.
+    const directlyTargeted = Boolean(aimPoint && cursorDistance <= 7.5);
+    if (alignment < (directlyTargeted ? -1.01 : aimPoint ? -0.55 : -0.15)) continue;
     eligible.push({ mate, alignment, distance, cursorDistance });
   }
 
