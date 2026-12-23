@@ -227,6 +227,42 @@ test('Blitz Curler produces a clear lateral bend and a stronger downward dip', (
   assert.ok(blitz.y < straight.y - 1, 'topspin should pull the ball down more sharply');
 });
 
+test('lofted pass rebounds visibly and keeps enough momentum to roll toward its target', () => {
+  const velocity = computePassVelocity(30, 0, 0.75, 90, 'lob');
+  const ball: BallState = {
+    x: 0,
+    y: BALL_RADIUS,
+    z: 0,
+    vx: velocity.vx,
+    vy: velocity.vy,
+    vz: velocity.vz,
+    spinY: velocity.spinY,
+    rollingDeceleration: velocity.rollingDeceleration,
+    landingRetention: velocity.landingRetention,
+    lastTouchTeam: 'home',
+    lastTouchPlayerName: 'Passer',
+  };
+
+  let firstBounceSeen = false;
+  let firstBounceHorizontalSpeed = 0;
+  let reboundApex = BALL_RADIUS;
+  for (let frame = 0; frame < 600; frame += 1) {
+    const previousVy = ball.vy;
+    stepBallPhysics(ball, 1 / 60);
+    if (!firstBounceSeen && previousVy < -1.25 && ball.vy > 0.1) {
+      firstBounceSeen = true;
+      firstBounceHorizontalSpeed = Math.hypot(ball.vx, ball.vz);
+    }
+    if (firstBounceSeen) reboundApex = Math.max(reboundApex, ball.y);
+  }
+
+  assert.equal(firstBounceSeen, true, 'A lob must rebound instead of being clamped flat to the turf');
+  assert.ok(firstBounceHorizontalSpeed > 5.5, 'The first turf contact must preserve meaningful forward speed');
+  assert.ok(reboundApex > BALL_RADIUS + 0.16, 'The first rebound must rise visibly above the grass');
+  assert.ok(Math.abs(ball.x - 30) < 1.5, 'Flight, bounces and roll should carry the pass into the intended area');
+  assert.ok(Math.abs(ball.vx) < 0.05, 'The ball should eventually settle rather than rolling forever');
+});
+
 test('pass trajectories distinguish ground, through and lofted deliveries', () => {
   const ground = computePassVelocity(30, 0, 0.75, 90, 'pass');
   const through = computePassVelocity(30, 0, 0.75, 90, 'through');
@@ -475,6 +511,26 @@ test('computePassTarget follows the mouse-selected teammate when cursor intent i
   assert.equal(target.targetIndex, 9);
 });
 
+test('computePassTarget prioritizes a teammate directly under the cursor over a stronger lane angle', () => {
+  const mates = [
+    { index: 5, x: 0, z: 0, vx: 0, vz: 0 },
+    { index: 8, x: 18, z: 8, vx: 0, vz: 0 },
+    { index: 9, x: 24, z: 0, vx: 0, vz: 0 },
+  ];
+  const target = computePassTarget(0, 0, 1, 0, mates, 5, { x: 18.5, z: 8.2 });
+  assert.ok(target !== null);
+  assert.equal(target.targetIndex, 8);
+});
+
+test('computePassAimPoint recognizes a clearly intended receiver within the wider cursor-assist zone', () => {
+  const destination = computePassAimPoint(
+    0, 0, 18, 8,
+    { x: 12, z: 8, vx: 2.5, vz: 0.2 },
+    'pass', 1, true,
+  );
+  assert.equal(destination.usedReceiver, true);
+});
+
 test('player acceleration is bounded and braking speed respects stopping distance', () => {
   const firstStep = computeAcceleratedVelocity(0, 0, 8, 0, 4.5, 0.02);
   assert.ok(Math.hypot(firstStep.vx, firstStep.vz) <= 0.091);
@@ -493,20 +549,27 @@ test('player acceleration is bounded and braking speed respects stopping distanc
   assert.equal(computeBrakingLimitedSpeed(8, 0, 6), 0);
 });
 
-test('computeBestSwitchTarget favors goal-side defender and respects directional input', () => {
+test('computeBestSwitchTarget favors goal-side defenders and applies directional input within a credible range', () => {
   const candidates = [
     { index: 0, x: -50, z: 0 }, // GK (ignored)
     { index: 9, x: 10, z: 0 }, // Current striker (upfield of ball)
     { index: 2, x: -16, z: 2 }, // Goal-side CB between ball and own goal (-52)
     { index: 8, x: -8, z: -12 }, // Left winger
   ];
-  // Defending ball at x=-10 moving toward own goal (-52), no directional input -> pick CB #2 goal-side
+  // Defending ball at x=-10 moving toward own goal (-52), no directional input -> pick CB #2 goal-side.
   const defSwitch = computeBestSwitchTarget(9, 10, 0, -10, 1, -8, 0, -HALF_LENGTH, 0, 0, candidates);
   assert.equal(defSwitch, 2);
 
-  // Explicit directional switch toward left wing (-Z) -> pick LW #8
+  // An explicit direction can select a nearby option on that side of the pitch.
   const dirSwitch = computeBestSwitchTarget(9, 10, 0, -10, 1, 0, 0, -HALF_LENGTH, -0.7, -0.7, candidates);
   assert.equal(dirSwitch, 8);
+
+  // A far-away player must not beat both nearer options just because they align with input.
+  const withRemotePlayer = [...candidates, { index: 7, x: 30, z: -28 }];
+  const boundedSwitch = computeBestSwitchTarget(
+    9, 10, 0, -10, 1, 0, 0, -HALF_LENGTH, 0.7, -0.7, withRemotePlayer,
+  );
+  assert.notEqual(boundedSwitch, 7);
 });
 
 test('computeAiTacticalAction drives toward opponent goal, evades defenders, and shoots into open corner', () => {
